@@ -1,4 +1,4 @@
-﻿xSerial 完整版  •  Windows x64  •  0.1.0-rc.1  •  2026-12-28
+﻿xSerial 完整版  •  Windows x64  •  0.1.0-rc.2  •  2026-12-29
 
 快速开始
 
