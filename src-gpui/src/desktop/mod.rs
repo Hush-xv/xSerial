@@ -773,6 +773,18 @@ impl Console {
         state.reading = Some((a.columns, a.delta, l.sim().compact, a.hex_columns));
         self.layout.set(state);
         window_state::flush();
+        let settings = self.settings.take();
+        let toolbox = self.toolbox.take();
+        if settings.is_some() || toolbox.is_some() {
+            cx.defer(move |cx| {
+                if let Some(h) = settings {
+                    let _ = h.update(cx, |_, w, _| w.remove_window());
+                }
+                if let Some(h) = toolbox {
+                    let _ = h.update(cx, |_, w, _| w.remove_window());
+                }
+            });
+        }
         true
     }
 

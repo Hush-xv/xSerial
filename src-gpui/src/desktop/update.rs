@@ -357,6 +357,123 @@ pub(in crate::desktop) fn safe_release_url(raw: &str) -> String {
     }
 }
 
+/// Grants foreground activation right while the click handler is active on the UI thread,
+/// so an already-running browser window can come to the front cleanly.
+pub(in crate::desktop) fn allow_browser_foreground() {
+    #[cfg(windows)]
+    {
+        use windows::Win32::UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow};
+        // SAFETY: AllowSetForegroundWindow(ASFW_ANY) is a stateless Win32 permission grant.
+        let _ = unsafe { AllowSetForegroundWindow(ASFW_ANY) };
+    }
+}
+
+#[cfg(windows)]
+fn default_browser_executable() -> Option<PathBuf> {
+    use windows::Win32::UI::Shell::{ASSOCF_NONE, ASSOCSTR_EXECUTABLE, AssocQueryStringW};
+    use windows::core::{PWSTR, w};
+
+    let mut len: u32 = 0;
+    // SAFETY: Querying required UTF-16 buffer length with null output pointer is documented Win32 API usage.
+    let _ = unsafe {
+        AssocQueryStringW(
+            ASSOCF_NONE,
+            ASSOCSTR_EXECUTABLE,
+            w!("https"),
+            w!("open"),
+            None,
+            &mut len,
+        )
+    };
+    if len == 0 || len > 32_768 {
+        return None;
+    }
+    let mut buf = vec![0u16; len as usize];
+    // SAFETY: `buf` has capacity `len` UTF-16 code units matching the size query above.
+    let hr = unsafe {
+        AssocQueryStringW(
+            ASSOCF_NONE,
+            ASSOCSTR_EXECUTABLE,
+            w!("https"),
+            w!("open"),
+            Some(PWSTR(buf.as_mut_ptr())),
+            &mut len,
+        )
+    };
+    if hr.is_err() {
+        return None;
+    }
+    let nul = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    let raw = String::from_utf16_lossy(&buf[..nul]);
+    let trimmed = raw.trim().trim_matches('"');
+    if trimmed.is_empty() {
+        return None;
+    }
+    let path = PathBuf::from(trimmed);
+    path.is_file().then_some(path)
+}
+
+/// Opens a verified GitHub Releases URL in the default browser on Windows.
+/// Prefers spawning the registered `https` browser executable directly via `AssocQueryStringW`
+/// (avoiding Windows 11 silent drop in background-thread `ShellExecuteExW`), with fallbacks
+/// to `explorer.exe` and STA COM `ShellExecuteExW`.
+pub(in crate::desktop) fn open_release_url(raw_url: &str) -> Result<(), String> {
+    let safe = safe_release_url(raw_url);
+    #[cfg(windows)]
+    {
+        use std::process::Command;
+        use windows::Win32::System::Com::{
+            COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize,
+        };
+        use windows::Win32::UI::Shell::{
+            SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW,
+        };
+        use windows::Win32::UI::WindowsAndMessaging::{
+            ASFW_ANY, AllowSetForegroundWindow, SW_SHOWNORMAL,
+        };
+        use windows::core::{HSTRING, PCWSTR, w};
+
+        // SAFETY: Best-effort foreground handoff for already-running browsers.
+        let _ = unsafe { AllowSetForegroundWindow(ASFW_ANY) };
+
+        if let Some(browser) = default_browser_executable()
+            && Command::new(&browser).arg(&safe).spawn().is_ok()
+        {
+            return Ok(());
+        }
+
+        if Command::new("explorer.exe").arg(&safe).spawn().is_ok() {
+            return Ok(());
+        }
+
+        // SAFETY: Called on a dedicated thread; COM is balanced via CoUninitialize when S_OK/S_FALSE.
+        let com = unsafe {
+            CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE)
+        };
+        let file = HSTRING::from(safe);
+        let mut info = SHELLEXECUTEINFOW {
+            cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+            fMask: SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
+            lpVerb: w!("open"),
+            lpFile: PCWSTR(file.as_ptr()),
+            nShow: SW_SHOWNORMAL.0,
+            ..Default::default()
+        };
+        // SAFETY: `file` and `w!("open")` remain live for the synchronous ShellExecuteExW call.
+        let opened = unsafe { ShellExecuteExW(&mut info) }.map_err(|e| format!("{e}"));
+        if com.is_ok() {
+            // SAFETY: Matches the successful CoInitializeEx call above on the same thread.
+            unsafe { CoUninitialize() };
+        }
+        opened
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = safe;
+        Err("当前平台暂不支持自动打开浏览器".into())
+    }
+}
+
 fn parse_semver(raw: &str) -> Option<Version> {
     let cleaned = raw.trim().trim_start_matches(['v', 'V']);
     Version::parse(cleaned).ok()
@@ -379,9 +496,10 @@ fn summarize_notes(body: Option<&str>) -> String {
     let Some(body) = body else {
         return String::new();
     };
+    let body = body.trim_start_matches('\u{feff}');
     let mut lines = Vec::new();
     for raw_line in body.lines() {
-        let trimmed = raw_line.trim();
+        let trimmed = raw_line.trim().trim_start_matches('\u{feff}');
         if trimmed.is_empty() || trimmed.starts_with("<!--") {
             continue;
         }
@@ -824,5 +942,20 @@ mod tests {
         assert_eq!(format_age_at(10_000 + 300_000, 10_000, false), "5 分钟前");
         assert_eq!(format_age_at(10_000 + 7_200_000, 10_000, false), "2 小时前");
         assert_eq!(format_age_at(10_000 + 172_800_000, 10_000, true), "2 d ago");
+    }
+
+    #[test]
+    fn summarize_notes_strips_utf8_bom_and_markdown_headings() {
+        let bom_notes = "\u{feff}## 本次更新亮点\n- 条目一\n- 条目二";
+        let summary = summarize_notes(Some(bom_notes));
+        assert_eq!(summary, "本次更新亮点\n条目一\n条目二");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn default_browser_executable_resolves_real_file_when_present() {
+        if let Some(path) = default_browser_executable() {
+            assert!(path.is_file(), "resolved browser path must exist: {path:?}");
+        }
     }
 }

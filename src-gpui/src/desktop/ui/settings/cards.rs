@@ -776,8 +776,8 @@ impl Settings {
                     } else {
                         widgets::plain("pref-open-release", p).label(lbl)
                     };
-                    actions = actions.child(open_btn.on_click(cx.listener(move |_, _, _, cx| {
-                        cx.open_url(&safe);
+                    actions = actions.child(open_btn.on_click(cx.listener(move |s, _, _, cx| {
+                        s.open_release_page(safe.clone(), cx);
                     })));
                 }
                 actions = actions.child(
