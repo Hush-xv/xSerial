@@ -1,0 +1,335 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="960" viewBox="0 0 1600 960">
+<style>text{font-family:Segoe UI,Microsoft YaHei UI,sans-serif}.m{font-family:Consolas,Microsoft YaHei UI,monospace}</style>
+<rect x="0" y="0" width="1600" height="960" rx="0" fill="#fff" stroke="none" opacity="1"/>
+<rect x="0" y="0" width="1600" height="40" rx="0" fill="#f7f8fb" stroke="none" opacity="1"/>
+<path d="M0 40L1600 40" fill="none" stroke="#dce1e9" stroke-width="1" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="12" y="8" width="24" height="24" rx="6" fill="#1c2025" stroke="none" opacity="1"/>
+<path d="M18 16l4 4-4 4 M24 24h6" fill="none" stroke="#fff" stroke-width="1.7" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="45" y="25.1" fill="#162236" font-size="15" font-weight="600" text-anchor="start" class="" xml:space="preserve">xSerial</text>
+<rect x="120" y="4" width="142" height="34" rx="5" fill="#fff" stroke="none" opacity="1"/>
+<path d="M130 38L252 38" fill="none" stroke="#125dd4" stroke-width="2" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="136" y="17" width="8" height="8" rx="4" fill="#10764e" stroke="none" opacity="1"/>
+<text x="154" y="25.76" fill="#162236" font-size="14" font-weight="600" text-anchor="start" class="" xml:space="preserve">VIRT1</text>
+<text x="237" y="25.78" fill="#59697e" font-size="17" font-weight="400" text-anchor="start" class="" xml:space="preserve">×</text>
+<rect x="281" y="17" width="8" height="8" rx="4" fill="#10764e" stroke="none" opacity="1"/>
+<text x="297" y="25.76" fill="#162236" font-size="14" font-weight="400" text-anchor="start" class="" xml:space="preserve">VIRT2</text>
+<text x="371" y="25.78" fill="#59697e" font-size="17" font-weight="400" text-anchor="start" class="" xml:space="preserve">×</text>
+<text x="415" y="24.76" fill="#162236" font-size="14" font-weight="400" text-anchor="start" class="" xml:space="preserve">＋ 新建</text>
+<path d="M473 18l4 4 4 -4" fill="none" stroke="#59697e" stroke-width="1.5" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1376" y="24.76" fill="#162236" font-size="14" font-weight="400" text-anchor="start" class="" xml:space="preserve">设置</text>
+<path d="M1412 18l4 4 4 -4" fill="none" stroke="#59697e" stroke-width="1.5" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1460" y="25.44" fill="#162236" font-size="16" font-weight="400" text-anchor="start" class="" xml:space="preserve">─       □       ×</text>
+<rect x="0" y="41" width="218" height="891" rx="0" fill="#f7f8fb" stroke="none" opacity="1"/>
+<text x="16" y="68.1" fill="#162236" font-size="15" font-weight="600" text-anchor="start" class="" xml:space="preserve">虚拟对连</text>
+<text x="192" y="68.8" fill="#59697e" font-size="20" font-weight="400" text-anchor="start" class="" xml:space="preserve">‹</text>
+<path d="M0 83L218 83" fill="none" stroke="#dce1e9" stroke-width="1" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="16" y="106" width="8" height="8" rx="4" fill="#10764e" stroke="none" opacity="1"/>
+<text x="34" y="115.44" fill="#162236" font-size="16" font-weight="600" text-anchor="start" class="" xml:space="preserve">VIRT1</text>
+<text x="157" y="114.76" fill="#10764e" font-size="14" font-weight="400" text-anchor="start" class="" xml:space="preserve">已连接</text>
+<text x="16" y="145.42" fill="#59697e" font-size="13" font-weight="400" text-anchor="start" class="" xml:space="preserve">发送的字节由另一端接收。</text>
+<text x="16" y="185.76" fill="#59697e" font-size="14" font-weight="400" text-anchor="start" class="" xml:space="preserve">数据源</text>
+<text x="199" y="185.76" fill="#162236" font-size="14" font-weight="400" text-anchor="end" class="m" xml:space="preserve">VIRT2</text>
+<text x="16" y="219.76" fill="#59697e" font-size="14" font-weight="400" text-anchor="start" class="" xml:space="preserve">发送编码</text>
+<text x="199" y="219.76" fill="#162236" font-size="14" font-weight="400" text-anchor="end" class="m" xml:space="preserve">UTF-8</text>
+<text x="16" y="253.76" fill="#59697e" font-size="14" font-weight="400" text-anchor="start" class="" xml:space="preserve">日志行数</text>
+<text x="199" y="253.76" fill="#162236" font-size="14" font-weight="400" text-anchor="end" class="m" xml:space="preserve">13,203</text>
+<text x="16" y="287.76" fill="#59697e" font-size="14" font-weight="400" text-anchor="start" class="" xml:space="preserve">待显示</text>
+<text x="199" y="287.76" fill="#162236" font-size="14" font-weight="400" text-anchor="end" class="m" xml:space="preserve">0 B</text>
+<path d="M16 314L202 314" fill="none" stroke="#dce1e9" stroke-width="1" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="16" y="345.76" fill="#162236" font-size="14" font-weight="600" text-anchor="start" class="" xml:space="preserve">通信状态</text>
+<text x="16" y="381.76" fill="#007f84" font-size="14" font-weight="400" text-anchor="start" class="" xml:space="preserve">↓ RX</text>
+<text x="199" y="381.76" fill="#162236" font-size="14" font-weight="400" text-anchor="end" class="m" xml:space="preserve">18.0 kB/s</text>
+<text x="16" y="413.76" fill="#bb550d" font-size="14" font-weight="400" text-anchor="start" class="" xml:space="preserve">↑ TX</text>
+<text x="199" y="413.76" fill="#162236" font-size="14" font-weight="400" text-anchor="end" class="m" xml:space="preserve">0 B/s</text>
+<text x="16" y="858.42" fill="#59697e" font-size="13" font-weight="400" text-anchor="start" class="" xml:space="preserve">断开后需重新建立虚拟对连。</text>
+<rect x="16" y="882" width="186" height="28" rx="5" fill="#fff" stroke="#dce1e9" opacity="1"/>
+<text x="109" y="900.42" fill="#162236" font-size="13" font-weight="400" text-anchor="middle" class="" xml:space="preserve">断开连接</text>
+<path d="M218 40L218 932" fill="none" stroke="#dce1e9" stroke-width="1" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="219" y="41" width="1061" height="42" rx="0" fill="#f7f8fb" stroke="none" opacity="1"/>
+<path d="M219 83L1280 83" fill="none" stroke="#dce1e9" stroke-width="1" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="234" y="48" width="50" height="28" rx="5" fill="#e4efff" stroke="#125dd4" opacity="1"/>
+<text x="259" y="66.42" fill="#125dd4" font-size="13" font-weight="600" text-anchor="middle" class="" xml:space="preserve">文本</text>
+<text x="296" y="66.76" fill="#162236" font-size="14" font-weight="400" text-anchor="start" class="" xml:space="preserve">HEX</text>
+<text x="350" y="66.76" fill="#59697e" font-size="14" font-weight="400" text-anchor="start" class="" xml:space="preserve">UTF-8</text>
+<path d="M424 56h15M424 61h13a3 3 0 0 1 0 6h-5m2-3-3 3 3 3" fill="none" stroke="#59697e" stroke-width="1.5" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="458" y="54" width="16" height="16" rx="8" fill="#59697e" stroke="none" opacity="1"/>
+<rect x="459.5" y="55.5" width="13" height="13" rx="6.5" fill="#f7f8fb" stroke="none" opacity="1"/>
+<path d="M466 58v5l3 1" fill="none" stroke="#59697e" stroke-width="1.5" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M493 58h14m-12 2 1 9h8l1-9m-7-5h4" fill="none" stroke="#59697e" stroke-width="1.5" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="540" y="58" width="8" height="8" rx="4" fill="#10764e" stroke="none" opacity="1"/>
+<text x="555" y="66.76" fill="#162236" font-size="14" font-weight="400" text-anchor="start" class="" xml:space="preserve">Trice</text>
+<text x="632" y="66.42" fill="#10764e" font-size="13" font-weight="400" text-anchor="start" class="" xml:space="preserve">已匹配字典</text>
+<text x="893" y="66.76" fill="#162236" font-size="14" font-weight="400" text-anchor="start" class="" xml:space="preserve">查找</text>
+<text x="950" y="66.76" fill="#162236" font-size="14" font-weight="400" text-anchor="start" class="" xml:space="preserve">暂停显示</text>
+<text x="1041" y="66.76" fill="#162236" font-size="14" font-weight="400" text-anchor="start" class="" xml:space="preserve">收发设置</text>
+<text x="1138" y="66.76" fill="#162236" font-size="14" font-weight="400" text-anchor="start" class="" xml:space="preserve">导出</text>
+<path d="M1174 60l4 4 4 -4" fill="none" stroke="#59697e" stroke-width="1.5" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1209" y="66.76" fill="#162236" font-size="14" font-weight="400" text-anchor="start" class="" xml:space="preserve">更多</text>
+<path d="M1246 60l4 4 4 -4" fill="none" stroke="#59697e" stroke-width="1.5" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="235" y="90" width="355" height="30" rx="5" fill="#fff" stroke="#dce1e9" opacity="1"/>
+<text x="245" y="109.76" fill="#162236" font-size="14" font-weight="400" text-anchor="start" class="" xml:space="preserve">内容、ID、文件</text>
+<text x="605" y="109.76" fill="#162236" font-size="14" font-weight="400" text-anchor="start" class="" xml:space="preserve">筛选</text>
+<text x="671" y="109.76" fill="#162236" font-size="14" font-weight="400" text-anchor="start" class="" xml:space="preserve">全部等级</text>
+<path d="M743 103l4 4 4 -4" fill="none" stroke="#59697e" stroke-width="1.5" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="779" y="109.76" fill="#162236" font-size="14" font-weight="400" text-anchor="start" class="" xml:space="preserve">重置</text>
+<text x="842" y="109.42" fill="#59697e" font-size="13" font-weight="400" text-anchor="start" class="" xml:space="preserve">13,203 条</text>
+<rect x="1150" y="91" width="112" height="28" rx="5" fill="#fff" stroke="#dce1e9" opacity="1"/>
+<text x="1206" y="109.42" fill="#162236" font-size="13" font-weight="400" text-anchor="middle" class="" xml:space="preserve">＋ 添加到波形</text>
+<rect x="219" y="126" width="1061" height="30" rx="0" fill="#f7f8fb" stroke="none" opacity="1"/>
+<path d="M219 156L1280 156" fill="none" stroke="#dce1e9" stroke-width="1" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="238" y="145.42" fill="#59697e" font-size="13" font-weight="400" text-anchor="start" class="" xml:space="preserve">行号</text>
+<text x="324" y="145.42" fill="#59697e" font-size="13" font-weight="400" text-anchor="start" class="" xml:space="preserve">时间 UTC</text>
+<text x="490" y="145.42" fill="#59697e" font-size="13" font-weight="400" text-anchor="start" class="" xml:space="preserve">方向</text>
+<text x="566" y="145.42" fill="#59697e" font-size="13" font-weight="400" text-anchor="start" class="" xml:space="preserve">等级</text>
+<text x="660" y="145.42" fill="#59697e" font-size="13" font-weight="400" text-anchor="start" class="" xml:space="preserve">ID</text>
+<text x="759" y="145.42" fill="#59697e" font-size="13" font-weight="400" text-anchor="start" class="" xml:space="preserve">解码内容</text>
+<text x="238" y="175.1" fill="#59697e" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">13,194</text>
+<text x="324" y="175.1" fill="#162236" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">09:41:12.794</text>
+<text x="490" y="175.1" fill="#007f84" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">↓ RX</text>
+<text x="566" y="175.1" fill="#59697e" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">DATA</text>
+<text x="660" y="175.1" fill="#125dd4" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">#1502</text>
+<text x="759" y="175.1" fill="#162236" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">temp[0] = 32.60 °C</text>
+<path d="M742 166L750 166" fill="none" stroke="#3465dd" stroke-width="2.6" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="238" y="201.1" fill="#59697e" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">13,195</text>
+<text x="324" y="201.1" fill="#162236" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">09:41:12.796</text>
+<text x="490" y="201.1" fill="#007f84" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">↓ RX</text>
+<text x="566" y="201.1" fill="#59697e" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">DATA</text>
+<text x="660" y="201.1" fill="#125dd4" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">#1500</text>
+<text x="759" y="201.1" fill="#162236" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">voltage = 5.029 V</text>
+<path d="M742 192L750 192" fill="none" stroke="#007f84" stroke-width="2.6" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="238" y="227.1" fill="#59697e" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">13,196</text>
+<text x="324" y="227.1" fill="#162236" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">09:41:12.796</text>
+<text x="490" y="227.1" fill="#007f84" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">↓ RX</text>
+<text x="566" y="227.1" fill="#59697e" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">INFO</text>
+<text x="660" y="227.1" fill="#125dd4" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">#1501</text>
+<text x="759" y="227.1" fill="#162236" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">current = 0.418 A</text>
+<path d="M742 218L750 218" fill="none" stroke="#bb550d" stroke-width="2.6" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="238" y="253.1" fill="#59697e" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">13,197</text>
+<text x="324" y="253.1" fill="#162236" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">09:41:12.796</text>
+<text x="490" y="253.1" fill="#007f84" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">↓ RX</text>
+<text x="566" y="253.1" fill="#59697e" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">DATA</text>
+<text x="660" y="253.1" fill="#125dd4" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">#1502</text>
+<text x="759" y="253.1" fill="#162236" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">temp[0] = 32.60 °C</text>
+<path d="M742 244L750 244" fill="none" stroke="#3465dd" stroke-width="2.6" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="238" y="279.1" fill="#59697e" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">13,198</text>
+<text x="324" y="279.1" fill="#162236" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">09:41:12.798</text>
+<text x="490" y="279.1" fill="#007f84" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">↓ RX</text>
+<text x="566" y="279.1" fill="#59697e" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">DATA</text>
+<text x="660" y="279.1" fill="#125dd4" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">#1500</text>
+<text x="759" y="279.1" fill="#162236" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">voltage = 5.039 V</text>
+<path d="M742 270L750 270" fill="none" stroke="#007f84" stroke-width="2.6" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="238" y="305.1" fill="#59697e" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">13,199</text>
+<text x="324" y="305.1" fill="#162236" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">09:41:12.798</text>
+<text x="490" y="305.1" fill="#007f84" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">↓ RX</text>
+<text x="566" y="305.1" fill="#59697e" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">INFO</text>
+<text x="660" y="305.1" fill="#125dd4" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">#1501</text>
+<text x="759" y="305.1" fill="#162236" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">current = 0.447 A</text>
+<path d="M742 296L750 296" fill="none" stroke="#bb550d" stroke-width="2.6" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="238" y="331.1" fill="#59697e" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">13,200</text>
+<text x="324" y="331.1" fill="#162236" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">09:41:12.798</text>
+<text x="490" y="331.1" fill="#007f84" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">↓ RX</text>
+<text x="566" y="331.1" fill="#59697e" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">DATA</text>
+<text x="660" y="331.1" fill="#125dd4" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">#1502</text>
+<text x="759" y="331.1" fill="#162236" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">temp[0] = 32.60 °C</text>
+<path d="M742 322L750 322" fill="none" stroke="#3465dd" stroke-width="2.6" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="238" y="357.1" fill="#59697e" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">13,201</text>
+<text x="324" y="357.1" fill="#162236" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">09:41:12.800</text>
+<text x="490" y="357.1" fill="#007f84" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">↓ RX</text>
+<text x="566" y="357.1" fill="#59697e" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">DATA</text>
+<text x="660" y="357.1" fill="#125dd4" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">#1500</text>
+<text x="759" y="357.1" fill="#162236" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">voltage = 5.036 V</text>
+<path d="M742 348L750 348" fill="none" stroke="#007f84" stroke-width="2.6" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="238" y="383.1" fill="#59697e" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">13,202</text>
+<text x="324" y="383.1" fill="#162236" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">09:41:12.800</text>
+<text x="490" y="383.1" fill="#007f84" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">↓ RX</text>
+<text x="566" y="383.1" fill="#59697e" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">INFO</text>
+<text x="660" y="383.1" fill="#125dd4" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">#1501</text>
+<text x="759" y="383.1" fill="#162236" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">current = 0.437 A</text>
+<path d="M742 374L750 374" fill="none" stroke="#bb550d" stroke-width="2.6" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="219" y="391" width="1054" height="26" rx="0" fill="#e4efff" stroke="none" opacity="1"/>
+<text x="238" y="409.1" fill="#59697e" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">13,203</text>
+<text x="324" y="409.1" fill="#162236" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">09:41:12.800</text>
+<text x="490" y="409.1" fill="#007f84" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">↓ RX</text>
+<text x="566" y="409.1" fill="#59697e" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">DATA</text>
+<text x="660" y="409.1" fill="#125dd4" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">#1502</text>
+<text x="759" y="409.1" fill="#162236" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">temp[0] = 32.59 °C</text>
+<path d="M742 400L750 400" fill="none" stroke="#3465dd" stroke-width="2.6" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="1272" y="351" width="4" height="56" rx="2" fill="#59697e" stroke="none" opacity="1"/>
+<path d="M218 419L1280 419" fill="none" stroke="#dce1e9" stroke-width="1" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="721" y="417" width="56" height="4" rx="2" fill="#59697e" stroke="none" opacity="1"/>
+<rect x="219" y="791" width="1061" height="39" rx="0" fill="#f7f8fb" stroke="none" opacity="1"/>
+<path d="M219 830L1280 830" fill="none" stroke="#dce1e9" stroke-width="1" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="235" y="814.76" fill="#59697e" font-size="14" font-weight="400" text-anchor="start" class="" xml:space="preserve">发送格式</text>
+<rect x="310" y="796" width="48" height="28" rx="5" fill="#e4efff" stroke="#125dd4" opacity="1"/>
+<text x="334" y="814.42" fill="#125dd4" font-size="13" font-weight="600" text-anchor="middle" class="" xml:space="preserve">文本</text>
+<text x="370" y="814.76" fill="#162236" font-size="14" font-weight="400" text-anchor="start" class="" xml:space="preserve">HEX</text>
+<text x="433" y="814.76" fill="#162236" font-size="14" font-weight="400" text-anchor="start" class="" xml:space="preserve">UTF-8</text>
+<text x="519" y="814.76" fill="#59697e" font-size="14" font-weight="400" text-anchor="start" class="" xml:space="preserve">结束符</text>
+<rect x="583" y="796" width="84" height="28" rx="5" fill="#fff" stroke="#dce1e9" opacity="1"/>
+<text x="625" y="814.42" fill="#162236" font-size="13" font-weight="400" text-anchor="middle" class="" xml:space="preserve">CR + LF</text>
+<text x="692" y="814.76" fill="#162236" font-size="14" font-weight="400" text-anchor="start" class="" xml:space="preserve">校验</text>
+<text x="759" y="814.76" fill="#162236" font-size="14" font-weight="400" text-anchor="start" class="" xml:space="preserve">发送文件</text>
+<text x="1044" y="814.76" fill="#59697e" font-size="14" font-weight="400" text-anchor="start" class="" xml:space="preserve">启动定时</text>
+<rect x="1130" y="795" width="128" height="30" rx="5" fill="#fff" stroke="#dce1e9" opacity="1"/>
+<text x="1140" y="814.76" fill="#162236" font-size="14" font-weight="400" text-anchor="start" class="" xml:space="preserve">1000 ms</text>
+<path d="M1239 808l4 4 4 -4" fill="none" stroke="#59697e" stroke-width="1.5" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="234" y="844" width="1030" height="74" rx="6" fill="#fff" stroke="#dce1e9" opacity="1"/>
+<text x="247" y="868.76" fill="#59697e" font-size="14" font-weight="400" text-anchor="start" class="" xml:space="preserve">输入发送内容…</text>
+<text x="247" y="903.42" fill="#59697e" font-size="13" font-weight="400" text-anchor="start" class="" xml:space="preserve">0 B     ·     Enter 换行</text>
+<text x="930" y="900.76" fill="#59697e" font-size="14" font-weight="400" text-anchor="start" class="" xml:space="preserve">清空</text>
+<text x="989" y="900.76" fill="#162236" font-size="14" font-weight="400" text-anchor="start" class="" xml:space="preserve">存为指令</text>
+<rect x="1096" y="877" width="155" height="33" rx="5" fill="#e4efff" stroke="none" opacity="1"/>
+<text x="1110" y="898.76" fill="#59697e" font-size="14" font-weight="400" text-anchor="start" class="" xml:space="preserve">发送    Ctrl + Enter</text>
+<rect x="0" y="932" width="1600" height="28" rx="0" fill="#f7f8fb" stroke="none" opacity="1"/>
+<path d="M0 960L1600 960" fill="none" stroke="#dce1e9" stroke-width="1" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="13" y="942" width="8" height="8" rx="4" fill="#10764e" stroke="none" opacity="1"/>
+<text x="30" y="950.42" fill="#162236" font-size="13" font-weight="400" text-anchor="start" class="" xml:space="preserve">VIRT1   虚拟对连</text>
+<text x="237" y="950.76" fill="#007f84" font-size="14" font-weight="400" text-anchor="start" class="m" xml:space="preserve">↓ RX  18.0 kB/s</text>
+<text x="425" y="950.76" fill="#bb550d" font-size="14" font-weight="400" text-anchor="start" class="m" xml:space="preserve">↑ TX  0 B/s</text>
+<text x="605" y="950.42" fill="#59697e" font-size="13" font-weight="400" text-anchor="start" class="" xml:space="preserve">错误 0   ·   缓冲 2%</text>
+<text x="1238" y="950.42" fill="#10764e" font-size="13" font-weight="400" text-anchor="start" class="" xml:space="preserve">正在跟随</text>
+<text x="1454" y="950.42" fill="#162236" font-size="13" font-weight="400" text-anchor="start" class="m" xml:space="preserve">会话  00:01:12</text>
+<rect x="219" y="420" width="1061" height="40" rx="0" fill="#f7f8fb" stroke="none" opacity="1"/>
+<path d="M219 460L1280 460" fill="none" stroke="#dce1e9" stroke-width="1" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="234" y="445.1" fill="#162236" font-size="15" font-weight="600" text-anchor="start" class="" xml:space="preserve">实时波形</text>
+<text x="320" y="444.42" fill="#59697e" font-size="13" font-weight="400" text-anchor="start" class="" xml:space="preserve">3 路</text>
+<rect x="372" y="426" width="70" height="28" rx="5" fill="#e4efff" stroke="#125dd4" opacity="1"/>
+<text x="407" y="444.42" fill="#125dd4" font-size="13" font-weight="600" text-anchor="middle" class="" xml:space="preserve">多轨道</text>
+<text x="456" y="444.76" fill="#59697e" font-size="14" font-weight="400" text-anchor="start" class="" xml:space="preserve">叠加</text>
+<path d="M505 430L505 450" fill="none" stroke="#dce1e9" stroke-width="1" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="528" y="446.12" fill="#162236" font-size="18" font-weight="400" text-anchor="start" class="" xml:space="preserve">－</text>
+<text x="562" y="444.76" fill="#125dd4" font-size="14" font-weight="600" text-anchor="start" class="" xml:space="preserve">1×</text>
+<text x="596" y="445.78" fill="#162236" font-size="17" font-weight="400" text-anchor="start" class="" xml:space="preserve">＋</text>
+<text x="636" y="444.76" fill="#162236" font-size="14" font-weight="400" text-anchor="start" class="" xml:space="preserve">适应</text>
+<rect x="704" y="426" width="72" height="28" rx="5" fill="#fff" stroke="#dce1e9" opacity="1"/>
+<text x="740" y="444.42" fill="#162236" font-size="13" font-weight="400" text-anchor="middle" class="" xml:space="preserve">双游标</text>
+<rect x="784" y="426" width="61" height="28" rx="5" fill="#fff" stroke="#dce1e9" opacity="1"/>
+<text x="814.5" y="444.42" fill="#162236" font-size="13" font-weight="400" text-anchor="middle" class="" xml:space="preserve">统计</text>
+<text x="898" y="444.76" fill="#162236" font-size="14" font-weight="400" text-anchor="start" class="" xml:space="preserve">接收时间</text>
+<path d="M970 438l4 4 4 -4" fill="none" stroke="#59697e" stroke-width="1.5" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1004" y="444.76" fill="#125dd4" font-size="14" font-weight="400" text-anchor="start" class="" xml:space="preserve">暂停跟随</text>
+<rect x="1104" y="426" width="153" height="28" rx="5" fill="#fff" stroke="#dce1e9" opacity="1"/>
+<text x="1180.5" y="444.42" fill="#162236" font-size="13" font-weight="400" text-anchor="middle" class="" xml:space="preserve">专注分析    F11</text>
+<rect x="218" y="461" width="153" height="244" rx="0" fill="#f7f8fb" stroke="none" opacity="1"/>
+<path d="M371 461L371 705" fill="none" stroke="#dce1e9" stroke-width="1" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="234" y="483.42" fill="#59697e" font-size="13" font-weight="400" text-anchor="start" class="" xml:space="preserve">通道  /  最新值</text>
+<path d="M421 498L421 705" fill="none" stroke="#dce1e9" stroke-width="1" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="421" y="484.08" fill="#59697e" font-size="12" font-weight="400" text-anchor="middle" class="m" xml:space="preserve">0</text>
+<path d="M524.625 498L524.625 705" fill="none" stroke="#dce1e9" stroke-width="1" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="524.625" y="484.08" fill="#59697e" font-size="12" font-weight="400" text-anchor="middle" class="m" xml:space="preserve">100</text>
+<path d="M628.25 498L628.25 705" fill="none" stroke="#dce1e9" stroke-width="1" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="628.25" y="484.08" fill="#59697e" font-size="12" font-weight="400" text-anchor="middle" class="m" xml:space="preserve">200</text>
+<path d="M731.875 498L731.875 705" fill="none" stroke="#dce1e9" stroke-width="1" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="731.875" y="484.08" fill="#59697e" font-size="12" font-weight="400" text-anchor="middle" class="m" xml:space="preserve">300</text>
+<path d="M835.5 498L835.5 705" fill="none" stroke="#dce1e9" stroke-width="1" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="835.5" y="484.08" fill="#59697e" font-size="12" font-weight="400" text-anchor="middle" class="m" xml:space="preserve">400</text>
+<path d="M939.125 498L939.125 705" fill="none" stroke="#dce1e9" stroke-width="1" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="939.125" y="484.08" fill="#59697e" font-size="12" font-weight="400" text-anchor="middle" class="m" xml:space="preserve">500</text>
+<path d="M1042.75 498L1042.75 705" fill="none" stroke="#dce1e9" stroke-width="1" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1042.75" y="484.08" fill="#59697e" font-size="12" font-weight="400" text-anchor="middle" class="m" xml:space="preserve">600</text>
+<path d="M1146.375 498L1146.375 705" fill="none" stroke="#dce1e9" stroke-width="1" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1146.375" y="484.08" fill="#59697e" font-size="12" font-weight="400" text-anchor="middle" class="m" xml:space="preserve">700</text>
+<path d="M1250 498L1250 705" fill="none" stroke="#dce1e9" stroke-width="1" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1250" y="484.08" fill="#59697e" font-size="12" font-weight="400" text-anchor="middle" class="m" xml:space="preserve">800 ms</text>
+<path d="M218 498L1280 498" fill="none" stroke="#dce1e9" stroke-width="1" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M421 532.5L1250 532.5" fill="none" stroke="#dce1e9" stroke-width="1" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="233" y="514.5" width="14" height="14" rx="3" fill="#007f84" stroke="none" opacity="1"/>
+<path d="M236 521.5l3 3 5-6" fill="none" stroke="white" stroke-width="1.6" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="256" y="525.26" fill="#162236" font-size="14" font-weight="600" text-anchor="start" class="" xml:space="preserve">电压</text>
+<text x="361" y="524.92" fill="#59697e" font-size="13" font-weight="400" text-anchor="end" class="m" xml:space="preserve">#1500</text>
+<text x="256" y="550.6" fill="#007f84" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">5.036 V</text>
+<text x="414" y="564.53" fill="#59697e" font-size="11" font-weight="400" text-anchor="end" class="m" xml:space="preserve">4.6</text>
+<text x="414" y="507.95" fill="#59697e" font-size="11" font-weight="400" text-anchor="end" class="m" xml:space="preserve">5.2</text>
+<path d="M421.0 520.2L423.1 519.4L425.1 519.8L427.2 520.3L429.3 520.2L431.4 520.5L433.4 521.0L435.5 520.4L437.6 519.5L439.7 519.6L441.7 520.4L443.8 520.4L445.9 520.4L447.9 520.8L450.0 520.5L452.1 519.6L454.2 519.4L456.2 520.3L458.3 520.7L460.4 520.4L462.4 520.6L464.5 520.6L466.6 519.8L468.7 519.3L470.7 520.1L472.8 520.8L474.9 520.5L477.0 520.4L479.0 520.5L481.1 520.0L483.2 519.3L485.2 520.0L487.3 520.9L489.4 520.7L491.5 520.3L493.5 520.3L495.6 520.1L497.7 519.4L499.8 519.9L501.8 520.9L503.9 520.9L506.0 520.2L508.0 520.1L510.1 520.1L512.2 519.6L514.3 519.7L516.3 520.7L518.4 521.1L520.5 520.3L522.6 520.0L524.6 520.1L526.7 519.8L528.8 519.7L530.8 520.5L532.9 521.2L535.0 520.5L537.1 519.9L539.1 520.0L541.2 520.0L543.3 519.8L545.4 520.4L547.4 521.2L549.5 520.7L551.6 519.8L553.6 519.8L555.7 520.1L557.8 520.0L559.9 520.2L561.9 521.1L564.0 520.9L566.1 519.9L568.1 519.6L570.2 520.1L572.3 520.1L574.4 520.2L576.4 520.9L578.5 521.0L580.6 520.0L582.7 519.4L584.7 520.0L586.8 520.3L588.9 520.2L590.9 520.7L593.0 521.0L595.1 520.1L597.2 519.4L599.2 519.9L601.3 520.4L603.4 520.4L605.5 520.5L607.5 520.9L609.6 520.3L611.7 519.4L613.7 519.7L615.8 520.5L617.9 520.6L620.0 520.4L622.0 520.7L624.1 520.4L626.2 519.5L628.3 519.5L630.3 520.4L632.4 520.8L634.5 520.4L636.5 520.5L638.6 520.4L640.7 519.7L642.8 519.4L644.8 520.2L646.9 520.9L649.0 520.5L651.0 520.3L653.1 520.4L655.2 519.9L657.3 519.4L659.3 520.1L661.4 521.0L663.5 520.7L665.6 520.2L667.6 520.2L669.7 520.1L671.8 519.5L673.8 520.0L675.9 521.0L678.0 520.9L680.1 520.1L682.1 520.1L684.2 520.1L686.3 519.7L688.4 519.8L690.4 520.8L692.5 521.1L694.6 520.2L696.6 519.9L698.7 520.1L700.8 519.9L702.9 519.8L704.9 520.6L707.0 521.2L709.1 520.4L711.1 519.7L713.2 520.0L715.3 520.1L717.4 519.9L719.4 520.4L721.5 521.2L723.6 520.6L725.7 519.7L727.7 519.8L729.8 520.1L731.9 520.1L733.9 520.3L736.0 521.0L738.1 520.8L740.2 519.7L742.2 519.6L744.3 520.1L746.4 520.2L748.5 520.2L750.5 520.9L752.6 520.9L754.7 519.9L756.7 519.4L758.8 520.1L760.9 520.4L763.0 520.3L765.0 520.6L767.1 536.9L769.2 543.0L771.3 547.3L773.3 550.3L775.4 550.6L777.5 547.6L779.5 542.8L781.6 537.6L783.7 531.8L785.8 527.0L787.8 525.2L789.9 526.2L792.0 528.3L794.0 531.3L796.1 535.5L798.2 539.1L800.3 541.4L802.3 543.1L804.4 544.3L806.5 543.4L808.6 540.6L810.6 537.7L812.7 534.8L814.8 531.7L816.8 530.0L818.9 530.7L821.0 532.1L823.1 533.3L825.1 535.0L827.2 537.2L829.3 538.6L831.4 539.4L833.4 540.4L835.5 540.9L837.6 539.4L839.6 537.2L841.7 535.7L843.8 534.2L845.9 532.9L847.9 533.0L850.0 534.2L852.1 534.9L854.2 535.1L856.2 536.2L858.3 537.3L860.4 537.7L862.4 538.3L864.5 539.0L866.6 538.7L868.7 537.0L870.7 535.8L872.8 535.2L874.9 534.6L877.0 534.3L879.0 535.1L881.1 535.9L883.2 535.7L885.2 535.6L887.3 536.5L889.4 537.1L891.5 537.2L893.5 537.8L895.6 538.2L897.7 537.1L899.7 535.7L901.8 535.4L903.9 535.6L906.0 535.3L908.0 535.5L910.1 536.3L912.2 536.3L914.3 535.5L916.3 535.7L918.4 536.6L920.5 537.0L922.5 537.0L924.6 537.4L926.7 537.2L928.8 535.9L930.8 535.2L932.9 535.8L935.0 536.2L937.1 536.0L939.1 536.3L941.2 536.5L943.3 535.9L945.3 535.4L947.4 536.2L949.5 537.0L951.6 536.9L953.6 536.8L955.7 536.9L957.8 536.3L959.9 535.3L961.9 535.6L964.0 536.6L966.1 536.6L968.1 536.2L970.2 520.5L972.3 516.4L974.4 512.9L976.4 511.9L978.5 513.5L980.6 515.7L982.6 518.0L984.7 520.8L986.8 523.4L988.9 524.4L990.9 524.9L993.0 525.2L995.1 524.4L997.2 521.8L999.2 519.4L1001.3 517.8L1003.4 516.5L1005.4 515.9L1007.5 517.1L1009.6 519.0L1011.7 520.1L1013.7 520.7L1015.8 521.8L1017.9 522.4L1020.0 522.1L1022.0 522.2L1024.1 522.3L1026.2 521.2L1028.2 519.4L1030.3 518.4L1032.4 518.4L1034.5 518.2L1036.5 518.6L1038.6 520.1L1040.7 520.9L1042.8 520.6L1044.8 520.6L1046.9 521.2L1049.0 521.2L1051.0 520.9L1053.1 521.2L1055.2 521.1L1057.3 519.8L1059.3 518.8L1061.4 519.0L1063.5 519.4L1065.5 519.6L1067.6 520.3L1069.7 521.1L1071.8 520.8L1073.8 520.0L1075.9 520.2L1078.0 520.8L1080.1 520.6L1082.1 520.6L1084.2 520.9L1086.3 520.3L1088.3 519.2L1090.4 519.1L1092.5 520.0L1094.6 520.2L1096.6 520.3L1098.7 520.8L1100.8 520.9L1102.9 520.0L1104.9 519.7L1107.0 520.4L1109.1 520.8L1111.1 520.5L1113.2 520.5L1115.3 520.5L1117.4 519.7L1119.4 519.1L1121.5 519.9L1123.6 520.7L1125.7 520.6L1127.7 520.4L1129.8 520.6L1131.9 520.1L1133.9 519.5L1136.0 520.0L1138.1 520.9L1140.2 520.8L1142.2 520.2L1144.3 520.2L1146.4 520.1L1148.4 519.4L1150.5 519.6L1152.6 520.7L1154.7 521.0L1156.7 520.4L1158.8 520.2L1160.9 520.2L1163.0 519.8L1165.0 519.7L1167.1 520.6L1169.2 521.1L1171.2 520.4L1173.3 520.0L1175.4 520.1L1177.5 519.9L1179.5 519.6L1181.6 520.4L1183.7 521.2L1185.8 520.7L1187.8 519.9L1189.9 520.0L1192.0 520.1L1194.0 519.8L1196.1 520.2L1198.2 521.1L1200.3 520.8L1202.3 519.9L1204.4 519.7L1206.5 520.1L1208.5 520.0L1210.6 520.1L1212.7 521.0L1214.8 521.0L1216.8 520.0L1218.9 519.6L1221.0 520.1L1223.1 520.1L1225.1 520.1L1227.2 520.8L1229.3 521.0L1231.3 520.1L1233.4 519.4L1235.5 519.9L1237.6 520.3L1239.6 520.2L1241.7 520.6L1243.8 521.0L1245.9 520.3L1247.9 519.4L1250.0 519.7" fill="none" stroke="#007f84" stroke-width="1.65" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M218 567L1280 567" fill="none" stroke="#dce1e9" stroke-width="1" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M421 601.5L1250 601.5" fill="none" stroke="#dce1e9" stroke-width="1" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="233" y="583.5" width="14" height="14" rx="3" fill="#bb550d" stroke="none" opacity="1"/>
+<path d="M236 590.5l3 3 5-6" fill="none" stroke="white" stroke-width="1.6" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="256" y="594.26" fill="#162236" font-size="14" font-weight="600" text-anchor="start" class="" xml:space="preserve">电流</text>
+<text x="361" y="593.92" fill="#59697e" font-size="13" font-weight="400" text-anchor="end" class="m" xml:space="preserve">#1501</text>
+<text x="256" y="619.6" fill="#bb550d" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">0.437 A</text>
+<text x="414" y="633.53" fill="#59697e" font-size="11" font-weight="400" text-anchor="end" class="m" xml:space="preserve">0.0</text>
+<text x="414" y="576.95" fill="#59697e" font-size="11" font-weight="400" text-anchor="end" class="m" xml:space="preserve">2.2</text>
+<path d="M421.0 619.0L423.1 618.3L425.1 618.6L427.2 619.1L429.3 619.0L431.4 619.2L433.4 619.6L435.5 619.1L437.6 618.3L439.7 618.5L441.7 619.1L443.8 619.2L445.9 619.1L447.9 619.5L450.0 619.2L452.1 618.4L454.2 618.3L456.2 619.1L458.3 619.3L460.4 619.1L462.4 619.3L464.5 619.3L466.6 618.6L468.7 618.2L470.7 618.9L472.8 619.5L474.9 619.2L477.0 619.1L479.0 619.2L481.1 618.7L483.2 618.2L485.2 618.8L487.3 619.5L489.4 619.4L491.5 619.0L493.5 619.1L495.6 618.8L497.7 618.3L499.8 618.7L501.8 619.5L503.9 619.6L506.0 619.0L508.0 618.9L510.1 618.9L512.2 618.5L514.3 618.6L516.3 619.4L518.4 619.7L520.5 619.1L522.6 618.8L524.6 618.9L526.7 618.6L528.8 618.5L530.8 619.2L532.9 619.8L535.0 619.2L537.1 618.7L539.1 618.8L541.2 618.8L543.3 618.6L545.4 619.1L547.4 619.7L549.5 619.3L551.6 618.6L553.6 618.6L555.7 618.9L557.8 618.7L559.9 619.0L561.9 619.7L564.0 619.5L566.1 618.7L568.1 618.5L570.2 618.9L572.3 618.9L574.4 619.0L576.4 619.5L578.5 619.6L580.6 618.8L582.7 618.3L584.7 618.8L586.8 619.1L588.9 619.0L590.9 619.3L593.0 619.6L595.1 618.9L597.2 618.3L599.2 618.7L601.3 619.2L603.4 619.1L605.5 619.2L607.5 619.5L609.6 619.0L611.7 618.3L613.7 618.5L615.8 619.2L617.9 619.3L620.0 619.1L622.0 619.4L624.1 619.1L626.2 618.4L628.3 618.3L630.3 619.1L632.4 619.4L634.5 619.2L636.5 619.2L638.6 619.2L640.7 618.5L642.8 618.3L644.8 619.0L646.9 619.6L649.0 619.2L651.0 619.1L653.1 619.1L655.2 618.7L657.3 618.3L659.3 618.9L661.4 619.6L663.5 619.4L665.6 619.0L667.6 619.0L669.7 618.8L671.8 618.4L673.8 618.7L675.9 619.6L678.0 619.6L680.1 618.9L682.1 618.8L684.2 618.9L686.3 618.5L688.4 618.6L690.4 619.5L692.5 619.7L694.6 619.0L696.6 618.7L698.7 618.8L700.8 618.7L702.9 618.6L704.9 619.3L707.0 619.8L709.1 619.1L711.1 618.6L713.2 618.7L715.3 618.8L717.4 618.7L719.4 619.2L721.5 619.7L723.6 619.3L725.7 618.5L727.7 618.6L729.8 618.9L731.9 618.8L733.9 619.1L736.0 619.6L738.1 619.4L740.2 618.6L742.2 618.4L744.3 618.9L746.4 619.0L748.5 619.0L750.5 619.5L752.6 619.5L754.7 618.7L756.7 618.3L758.8 618.8L760.9 619.1L763.0 619.1L765.0 619.3L767.1 586.6L769.2 582.6L771.3 579.7L773.3 579.0L775.4 579.8L777.5 581.1L779.5 583.3L781.6 586.1L783.7 588.1L785.8 589.3L787.8 590.5L789.9 591.3L792.0 590.4L794.0 588.6L796.1 586.9L798.2 584.9L800.3 582.7L802.3 581.9L804.4 582.7L806.5 583.5L808.6 584.3L810.6 585.6L812.7 586.9L814.8 587.5L816.8 587.9L818.9 588.9L821.0 589.0L823.1 587.9L825.1 586.6L827.2 585.7L829.3 584.5L831.4 583.6L833.4 584.1L835.5 585.0L837.6 585.2L839.6 585.4L841.7 586.2L843.8 586.7L845.9 586.8L847.9 587.4L850.0 588.0L852.1 587.6L854.2 586.4L856.2 585.7L858.3 585.3L860.4 584.7L862.4 584.8L864.5 585.6L866.6 586.0L868.7 585.6L870.7 585.7L872.8 586.3L874.9 586.5L877.0 586.6L879.0 587.2L881.1 587.4L883.2 586.5L885.2 585.6L887.3 585.5L889.4 585.5L891.5 585.3L893.5 585.7L895.6 586.4L897.7 586.0L899.7 585.5L901.8 585.8L903.9 586.4L906.0 586.4L908.0 586.6L910.1 587.0L912.2 586.7L914.3 585.6L916.3 585.4L918.4 585.8L920.5 585.9L922.5 585.9L924.6 586.3L926.7 586.3L928.8 585.6L930.8 585.4L932.9 586.1L935.0 586.5L937.1 586.4L939.1 586.6L941.2 586.6L943.3 585.9L945.3 585.3L947.4 585.7L949.5 586.3L951.6 586.2L953.6 586.1L955.7 586.3L957.8 585.9L959.9 585.3L961.9 585.7L964.0 586.6L966.1 586.6L968.1 586.3L970.2 619.2L972.3 620.8L974.4 621.4L976.4 622.0L978.5 622.7L980.6 622.0L982.6 620.3L984.7 618.8L986.8 617.6L988.9 616.3L990.9 615.9L993.0 617.0L995.1 618.1L997.2 618.6L999.2 619.2L1001.3 620.0L1003.4 620.3L1005.4 620.1L1007.5 620.5L1009.6 620.7L1011.7 619.7L1013.7 618.5L1015.8 618.0L1017.9 617.7L1020.0 617.3L1022.0 617.9L1024.1 619.1L1026.2 619.4L1028.2 619.1L1030.3 619.3L1032.4 619.6L1034.5 619.5L1036.5 619.5L1038.6 619.9L1040.7 619.7L1042.8 618.6L1044.8 618.0L1046.9 618.2L1049.0 618.3L1051.0 618.4L1053.1 619.2L1055.2 619.7L1057.3 619.2L1059.3 618.7L1061.4 619.1L1063.5 619.3L1065.5 619.2L1067.6 619.4L1069.7 619.6L1071.8 619.0L1073.8 618.1L1075.9 618.3L1078.0 618.8L1080.1 618.9L1082.1 619.1L1084.2 619.6L1086.3 619.4L1088.3 618.6L1090.4 618.6L1092.5 619.2L1094.6 619.3L1096.6 619.1L1098.7 619.4L1100.8 619.2L1102.9 618.4L1104.9 618.1L1107.0 618.8L1109.1 619.3L1111.1 619.1L1113.2 619.3L1115.3 619.4L1117.4 618.8L1119.4 618.3L1121.5 618.9L1123.6 619.5L1125.7 619.3L1127.7 619.1L1129.8 619.2L1131.9 618.8L1133.9 618.2L1136.0 618.6L1138.1 619.5L1140.2 619.5L1142.2 619.1L1144.3 619.1L1146.4 619.0L1148.4 618.4L1150.5 618.6L1152.6 619.4L1154.7 619.6L1156.7 619.1L1158.8 618.9L1160.9 618.9L1163.0 618.5L1165.0 618.4L1167.1 619.3L1169.2 619.7L1171.2 619.2L1173.3 618.8L1175.4 618.9L1177.5 618.7L1179.5 618.5L1181.6 619.1L1183.7 619.7L1185.8 619.3L1187.8 618.7L1189.9 618.7L1192.0 618.8L1194.0 618.6L1196.1 619.0L1198.2 619.7L1200.3 619.5L1202.3 618.7L1204.4 618.6L1206.5 618.9L1208.5 618.8L1210.6 618.9L1212.7 619.6L1214.8 619.6L1216.8 618.8L1218.9 618.4L1221.0 618.8L1223.1 618.9L1225.1 618.9L1227.2 619.4L1229.3 619.7L1231.3 618.9L1233.4 618.3L1235.5 618.7L1237.6 619.0L1239.6 619.0L1241.7 619.3L1243.8 619.6L1245.9 619.0L1247.9 618.3L1250.0 618.6" fill="none" stroke="#bb550d" stroke-width="1.65" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M218 636L1280 636" fill="none" stroke="#dce1e9" stroke-width="1" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M421 670.5L1250 670.5" fill="none" stroke="#dce1e9" stroke-width="1" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="233" y="652.5" width="14" height="14" rx="3" fill="#3465dd" stroke="none" opacity="1"/>
+<path d="M236 659.5l3 3 5-6" fill="none" stroke="white" stroke-width="1.6" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="256" y="663.26" fill="#162236" font-size="14" font-weight="600" text-anchor="start" class="" xml:space="preserve">温度</text>
+<text x="361" y="662.92" fill="#59697e" font-size="13" font-weight="400" text-anchor="end" class="m" xml:space="preserve">#1502</text>
+<text x="256" y="688.6" fill="#3465dd" font-size="15" font-weight="400" text-anchor="start" class="m" xml:space="preserve">32.59 °C</text>
+<text x="414" y="702.53" fill="#59697e" font-size="11" font-weight="400" text-anchor="end" class="m" xml:space="preserve">31.9</text>
+<text x="414" y="645.95" fill="#59697e" font-size="11" font-weight="400" text-anchor="end" class="m" xml:space="preserve">32.9</text>
+<path d="M421.0 693.1L423.1 693.1L425.1 692.6L427.2 692.6L429.3 692.6L431.4 692.6L433.4 692.0L435.5 692.0L437.6 692.0L439.7 692.0L441.7 692.0L443.8 692.0L445.9 692.0L447.9 692.0L450.0 692.0L452.1 692.0L454.2 692.0L456.2 692.0L458.3 692.0L460.4 692.0L462.4 692.0L464.5 692.0L466.6 692.6L468.7 692.6L470.7 692.6L472.8 692.0L474.9 692.0L477.0 692.0L479.0 692.0L481.1 692.0L483.2 692.0L485.2 691.4L487.3 691.4L489.4 691.4L491.5 691.4L493.5 690.9L495.6 690.9L497.7 690.9L499.8 690.3L501.8 690.3L503.9 690.3L506.0 690.3L508.0 689.7L510.1 689.7L512.2 689.7L514.3 689.7L516.3 689.7L518.4 689.7L520.5 689.7L522.6 689.7L524.6 689.7L526.7 689.7L528.8 689.7L530.8 689.7L532.9 690.3L535.0 690.3L537.1 690.3L539.1 690.3L541.2 690.3L543.3 690.3L545.4 690.3L547.4 690.3L549.5 689.7L551.6 689.7L553.6 689.7L555.7 689.7L557.8 689.7L559.9 689.2L561.9 689.2L564.0 689.2L566.1 688.6L568.1 688.6L570.2 688.6L572.3 688.0L574.4 688.0L576.4 688.0L578.5 688.0L580.6 688.0L582.7 687.5L584.7 687.5L586.8 687.5L588.9 687.5L590.9 687.5L593.0 687.5L595.1 687.5L597.2 687.5L599.2 687.5L601.3 688.0L603.4 688.0L605.5 688.0L607.5 688.0L609.6 688.0L611.7 688.0L613.7 688.0L615.8 688.0L617.9 688.0L620.0 688.0L622.0 688.0L624.1 688.0L626.2 687.5L628.3 687.5L630.3 687.5L632.4 687.5L634.5 686.9L636.5 686.9L638.6 686.9L640.7 686.3L642.8 686.3L644.8 686.3L646.9 685.8L649.0 685.8L651.0 685.8L653.1 685.8L655.2 685.8L657.3 685.2L659.3 685.2L661.4 685.2L663.5 685.2L665.6 685.2L667.6 685.2L669.7 685.8L671.8 685.8L673.8 685.8L675.9 685.8L678.0 685.8L680.1 685.8L682.1 685.8L684.2 685.8L686.3 685.8L688.4 685.8L690.4 685.8L692.5 685.8L694.6 685.8L696.6 685.8L698.7 685.8L700.8 685.2L702.9 685.2L704.9 685.2L707.0 684.6L709.1 684.6L711.1 684.6L713.2 684.1L715.3 684.1L717.4 684.1L719.4 684.1L721.5 683.5L723.6 683.5L725.7 683.5L727.7 683.5L729.8 683.5L731.9 683.5L733.9 683.5L736.0 683.5L738.1 683.5L740.2 683.5L742.2 683.5L744.3 683.5L746.4 683.5L748.5 683.5L750.5 683.5L752.6 683.5L754.7 683.5L756.7 683.5L758.8 683.5L760.9 683.5L763.0 683.5L765.0 683.5L767.1 683.5L769.2 682.9L771.3 682.4L773.3 681.8L775.4 681.3L777.5 680.7L779.5 680.1L781.6 679.0L783.7 678.4L785.8 677.9L787.8 677.3L789.9 676.7L792.0 676.2L794.0 675.6L796.1 675.0L798.2 674.5L800.3 674.5L802.3 673.9L804.4 673.3L806.5 673.3L808.6 672.8L810.6 672.2L812.7 672.2L814.8 671.6L816.8 671.6L818.9 671.6L821.0 671.1L823.1 671.1L825.1 670.5L827.2 670.5L829.3 669.9L831.4 669.9L833.4 669.4L835.5 669.4L837.6 668.8L839.6 668.8L841.7 668.2L843.8 667.7L845.9 667.7L847.9 667.1L850.0 666.5L852.1 666.5L854.2 666.0L856.2 665.4L858.3 665.4L860.4 664.8L862.4 664.3L864.5 664.3L866.6 663.7L868.7 663.7L870.7 663.1L872.8 663.1L874.9 662.6L877.0 662.6L879.0 662.6L881.1 662.0L883.2 662.0L885.2 662.0L887.3 662.0L889.4 661.4L891.5 661.4L893.5 661.4L895.6 661.4L897.7 661.4L899.7 661.4L901.8 660.9L903.9 660.9L906.0 660.9L908.0 660.9L910.1 660.3L912.2 660.3L914.3 660.3L916.3 659.7L918.4 659.7L920.5 659.2L922.5 659.2L924.6 658.6L926.7 658.6L928.8 658.1L930.8 658.1L932.9 657.5L935.0 657.5L937.1 656.9L939.1 656.9L941.2 656.9L943.3 656.4L945.3 656.4L947.4 656.4L949.5 656.4L951.6 655.8L953.6 655.8L955.7 655.8L957.8 655.8L959.9 655.8L961.9 655.8L964.0 655.8L966.1 655.8L968.1 655.8L970.2 655.8L972.3 655.8L974.4 656.4L976.4 656.4L978.5 656.4L980.6 656.4L982.6 656.9L984.7 656.9L986.8 656.9L988.9 656.9L990.9 656.9L993.0 656.9L995.1 656.9L997.2 656.9L999.2 656.9L1001.3 656.9L1003.4 656.9L1005.4 656.9L1007.5 656.9L1009.6 656.9L1011.7 656.9L1013.7 656.9L1015.8 656.9L1017.9 656.9L1020.0 656.9L1022.0 656.9L1024.1 656.9L1026.2 657.5L1028.2 657.5L1030.3 657.5L1032.4 658.1L1034.5 658.1L1036.5 658.1L1038.6 658.6L1040.7 658.6L1042.8 658.6L1044.8 658.6L1046.9 659.2L1049.0 659.2L1051.0 659.2L1053.1 659.2L1055.2 659.2L1057.3 659.2L1059.3 659.2L1061.4 659.2L1063.5 659.2L1065.5 659.2L1067.6 659.2L1069.7 659.2L1071.8 659.2L1073.8 659.2L1075.9 659.2L1078.0 658.6L1080.1 658.6L1082.1 658.6L1084.2 658.6L1086.3 658.6L1088.3 658.6L1090.4 658.6L1092.5 658.6L1094.6 658.6L1096.6 659.2L1098.7 659.2L1100.8 659.2L1102.9 659.2L1104.9 659.2L1107.0 659.7L1109.1 659.7L1111.1 659.7L1113.2 659.7L1115.3 660.3L1117.4 660.3L1119.4 660.3L1121.5 660.3L1123.6 660.3L1125.7 660.3L1127.7 660.3L1129.8 660.3L1131.9 660.3L1133.9 660.3L1136.0 660.3L1138.1 660.3L1140.2 660.3L1142.2 660.3L1144.3 659.7L1146.4 659.7L1148.4 659.7L1150.5 659.7L1152.6 659.7L1154.7 659.7L1156.7 659.2L1158.8 659.2L1160.9 659.2L1163.0 659.2L1165.0 659.2L1167.1 659.2L1169.2 659.7L1171.2 659.7L1173.3 659.7L1175.4 659.7L1177.5 659.7L1179.5 659.7L1181.6 660.3L1183.7 660.3L1185.8 660.3L1187.8 660.3L1189.9 660.3L1192.0 660.9L1194.0 660.9L1196.1 660.9L1198.2 660.9L1200.3 660.9L1202.3 660.9L1204.4 660.9L1206.5 660.3L1208.5 660.3L1210.6 660.3L1212.7 660.3L1214.8 660.3L1216.8 659.7L1218.9 659.7L1221.0 659.7L1223.1 659.7L1225.1 659.2L1227.2 659.2L1229.3 659.2L1231.3 659.2L1233.4 659.2L1235.5 659.2L1237.6 659.2L1239.6 659.2L1241.7 659.2L1243.8 659.2L1245.9 659.2L1247.9 659.2L1250.0 659.7" fill="none" stroke="#3465dd" stroke-width="1.65" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M218 705L1280 705" fill="none" stroke="#dce1e9" stroke-width="1" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="234" y="731.42" fill="#59697e" font-size="13" font-weight="400" text-anchor="start" class="" xml:space="preserve">全局概览</text>
+<text x="312" y="731.42" fill="#59697e" font-size="13" font-weight="400" text-anchor="start" class="m" xml:space="preserve">800 ms</text>
+<rect x="421" y="713" width="829" height="28" rx="3" fill="#f7f8fb" stroke="#dce1e9" opacity="1"/>
+<path d="M421.0 732.8L423.1 732.5L425.1 732.7L427.2 732.8L429.3 732.8L431.4 732.9L433.4 733.0L435.5 732.9L437.6 732.5L439.7 732.6L441.7 732.9L443.8 732.9L445.9 732.9L447.9 733.0L450.0 732.9L452.1 732.6L454.2 732.5L456.2 732.8L458.3 732.9L460.4 732.9L462.4 732.9L464.5 732.9L466.6 732.6L468.7 732.5L470.7 732.8L472.8 733.0L474.9 732.9L477.0 732.9L479.0 732.9L481.1 732.7L483.2 732.5L485.2 732.7L487.3 733.0L489.4 733.0L491.5 732.8L493.5 732.8L495.6 732.7L497.7 732.5L499.8 732.7L501.8 733.0L503.9 733.0L506.0 732.8L508.0 732.8L510.1 732.8L512.2 732.6L514.3 732.6L516.3 733.0L518.4 733.1L520.5 732.8L522.6 732.7L524.6 732.8L526.7 732.7L528.8 732.6L530.8 732.9L532.9 733.1L535.0 732.9L537.1 732.7L539.1 732.7L541.2 732.7L543.3 732.6L545.4 732.9L547.4 733.1L549.5 732.9L551.6 732.6L553.6 732.7L555.7 732.8L557.8 732.7L559.9 732.8L561.9 733.1L564.0 733.0L566.1 732.7L568.1 732.6L570.2 732.8L572.3 732.8L574.4 732.8L576.4 733.0L578.5 733.0L580.6 732.7L582.7 732.5L584.7 732.7L586.8 732.8L588.9 732.8L590.9 732.9L593.0 733.0L595.1 732.8L597.2 732.5L599.2 732.7L601.3 732.9L603.4 732.9L605.5 732.9L607.5 733.0L609.6 732.8L611.7 732.5L613.7 732.6L615.8 732.9L617.9 732.9L620.0 732.9L622.0 733.0L624.1 732.9L626.2 732.6L628.3 732.5L630.3 732.9L632.4 733.0L634.5 732.9L636.5 732.9L638.6 732.9L640.7 732.6L642.8 732.5L644.8 732.8L646.9 733.0L649.0 732.9L651.0 732.8L653.1 732.9L655.2 732.7L657.3 732.5L659.3 732.8L661.4 733.0L663.5 733.0L665.6 732.8L667.6 732.8L669.7 732.7L671.8 732.6L673.8 732.7L675.9 733.0L678.0 733.0L680.1 732.8L682.1 732.7L684.2 732.8L686.3 732.6L688.4 732.7L690.4 733.0L692.5 733.1L694.6 732.8L696.6 732.7L698.7 732.7L700.8 732.7L702.9 732.7L704.9 732.9L707.0 733.1L709.1 732.9L711.1 732.6L713.2 732.7L715.3 732.7L717.4 732.7L719.4 732.9L721.5 733.1L723.6 732.9L725.7 732.6L727.7 732.6L729.8 732.8L731.9 732.7L733.9 732.8L736.0 733.0L738.1 733.0L740.2 732.6L742.2 732.6L744.3 732.8L746.4 732.8L748.5 732.8L750.5 733.0L752.6 733.0L754.7 732.7L756.7 732.5L758.8 732.7L760.9 732.9L763.0 732.8L765.0 732.9L767.1 720.2L769.2 718.7L771.3 717.5L773.3 717.3L775.4 717.5L777.5 718.1L779.5 718.9L781.6 720.0L783.7 720.8L785.8 721.3L787.8 721.7L789.9 722.0L792.0 721.7L794.0 721.0L796.1 720.3L798.2 719.5L800.3 718.7L802.3 718.4L804.4 718.7L806.5 719.0L808.6 719.3L810.6 719.8L812.7 720.3L814.8 720.5L816.8 720.7L818.9 721.1L821.0 721.1L823.1 720.7L825.1 720.2L827.2 719.9L829.3 719.4L831.4 719.0L833.4 719.2L835.5 719.6L837.6 719.7L839.6 719.8L841.7 720.0L843.8 720.3L845.9 720.3L847.9 720.5L850.0 720.8L852.1 720.6L854.2 720.1L856.2 719.9L858.3 719.7L860.4 719.5L862.4 719.5L864.5 719.8L866.6 720.0L868.7 719.8L870.7 719.8L872.8 720.1L874.9 720.2L877.0 720.2L879.0 720.4L881.1 720.5L883.2 720.2L885.2 719.8L887.3 719.8L889.4 719.8L891.5 719.7L893.5 719.9L895.6 720.1L897.7 720.0L899.7 719.8L901.8 719.9L903.9 720.1L906.0 720.1L908.0 720.2L910.1 720.4L912.2 720.2L914.3 719.8L916.3 719.7L918.4 719.9L920.5 719.9L922.5 719.9L924.6 720.1L926.7 720.1L928.8 719.8L930.8 719.7L932.9 720.0L935.0 720.2L937.1 720.1L939.1 720.2L941.2 720.2L943.3 719.9L945.3 719.7L947.4 719.9L949.5 720.1L951.6 720.0L953.6 720.0L955.7 720.1L957.8 720.0L959.9 719.7L961.9 719.9L964.0 720.2L966.1 720.2L968.1 720.1L970.2 732.9L972.3 733.5L974.4 733.8L976.4 734.0L978.5 734.2L980.6 734.0L982.6 733.3L984.7 732.7L986.8 732.3L988.9 731.8L990.9 731.6L993.0 732.0L995.1 732.5L997.2 732.6L999.2 732.9L1001.3 733.2L1003.4 733.3L1005.4 733.2L1007.5 733.4L1009.6 733.5L1011.7 733.1L1013.7 732.6L1015.8 732.4L1017.9 732.3L1020.0 732.2L1022.0 732.4L1024.1 732.8L1026.2 733.0L1028.2 732.8L1030.3 732.9L1032.4 733.0L1034.5 733.0L1036.5 733.0L1038.6 733.2L1040.7 733.1L1042.8 732.6L1044.8 732.4L1046.9 732.5L1049.0 732.5L1051.0 732.6L1053.1 732.9L1055.2 733.1L1057.3 732.9L1059.3 732.7L1061.4 732.8L1063.5 732.9L1065.5 732.9L1067.6 733.0L1069.7 733.0L1071.8 732.8L1073.8 732.5L1075.9 732.5L1078.0 732.7L1080.1 732.8L1082.1 732.8L1084.2 733.0L1086.3 733.0L1088.3 732.6L1090.4 732.6L1092.5 732.9L1094.6 732.9L1096.6 732.9L1098.7 733.0L1100.8 732.9L1102.9 732.6L1104.9 732.5L1107.0 732.7L1109.1 732.9L1111.1 732.9L1113.2 732.9L1115.3 733.0L1117.4 732.7L1119.4 732.5L1121.5 732.8L1123.6 733.0L1125.7 732.9L1127.7 732.8L1129.8 732.9L1131.9 732.7L1133.9 732.5L1136.0 732.6L1138.1 733.0L1140.2 733.0L1142.2 732.8L1144.3 732.9L1146.4 732.8L1148.4 732.6L1150.5 732.6L1152.6 733.0L1154.7 733.0L1156.7 732.8L1158.8 732.8L1160.9 732.8L1163.0 732.6L1165.0 732.6L1167.1 732.9L1169.2 733.1L1171.2 732.9L1173.3 732.7L1175.4 732.8L1177.5 732.7L1179.5 732.6L1181.6 732.9L1183.7 733.1L1185.8 732.9L1187.8 732.7L1189.9 732.7L1192.0 732.7L1194.0 732.6L1196.1 732.8L1198.2 733.1L1200.3 733.0L1202.3 732.7L1204.4 732.6L1206.5 732.8L1208.5 732.7L1210.6 732.8L1212.7 733.0L1214.8 733.0L1216.8 732.7L1218.9 732.6L1221.0 732.7L1223.1 732.8L1225.1 732.8L1227.2 733.0L1229.3 733.1L1231.3 732.8L1233.4 732.5L1235.5 732.7L1237.6 732.8L1239.6 732.8L1241.7 732.9L1243.8 733.0L1245.9 732.8L1247.9 732.5L1250.0 732.6" fill="none" stroke="#59697e" stroke-width="1.2" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="421" y="713" width="829" height="28" rx="3" fill="#125dd4" stroke="none" opacity="0.09"/>
+<rect x="421" y="713" width="829" height="28" rx="3" fill="none" stroke="#125dd4" opacity="1"/>
+<rect x="417" y="717" width="8" height="20" rx="2" fill="#125dd4" stroke="none" opacity="1"/>
+<path d="M421 723L421 731" fill="none" stroke="#fff" stroke-width="1" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="1246" y="717" width="8" height="20" rx="2" fill="#125dd4" stroke="none" opacity="1"/>
+<path d="M1250 723L1250 731" fill="none" stroke="#fff" stroke-width="1" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="219" y="749" width="1061" height="39" rx="0" fill="#f7f8fb" stroke="none" opacity="1"/>
+<path d="M219 788L1280 788" fill="none" stroke="#dce1e9" stroke-width="1" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="234" y="773.42" fill="#59697e" font-size="13" font-weight="400" text-anchor="start" class="" xml:space="preserve">滚轮缩放    ·    拖动平移    ·    单击样点定位原始日志</text>
+<text x="1060" y="773.42" fill="#59697e" font-size="13" font-weight="400" text-anchor="start" class="" xml:space="preserve">独立量程    ·    401 点 / 路</text>
+<rect x="1280" y="41" width="320" height="890" rx="0" fill="#f7f8fb" stroke="none" opacity="1"/>
+<path d="M1280 40L1280 932" fill="none" stroke="#dce1e9" stroke-width="1" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1298" y="68.1" fill="#162236" font-size="15" font-weight="600" text-anchor="start" class="" xml:space="preserve">波形分析</text>
+<text x="1565" y="69.46000000000001" fill="#59697e" font-size="19" font-weight="400" text-anchor="start" class="" xml:space="preserve">×</text>
+<path d="M1280 84L1600 84" fill="none" stroke="#dce1e9" stroke-width="1" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1320" y="110.76" fill="#125dd4" font-size="14" font-weight="600" text-anchor="middle" class="" xml:space="preserve">通道</text>
+<path d="M1299 126L1341 126" fill="none" stroke="#125dd4" stroke-width="2" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1400" y="110.76" fill="#59697e" font-size="14" font-weight="400" text-anchor="middle" class="" xml:space="preserve">视图</text>
+<text x="1480" y="110.76" fill="#59697e" font-size="14" font-weight="400" text-anchor="middle" class="" xml:space="preserve">测量</text>
+<text x="1560" y="110.76" fill="#59697e" font-size="14" font-weight="400" text-anchor="middle" class="" xml:space="preserve">统计</text>
+<path d="M1280 127L1600 127" fill="none" stroke="#dce1e9" stroke-width="1" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1298" y="157.76" fill="#162236" font-size="14" font-weight="600" text-anchor="start" class="" xml:space="preserve">已显示  3 / 3</text>
+<rect x="1496" y="139" width="86" height="28" rx="5" fill="#fff" stroke="#dce1e9" opacity="1"/>
+<text x="1539" y="157.42" fill="#162236" font-size="13" font-weight="400" text-anchor="middle" class="" xml:space="preserve">＋ 添加</text>
+<rect x="1290" y="177" width="300" height="60" rx="5" fill="#f7f8fb" stroke="none" opacity="1"/>
+<text x="1298" y="210.78" fill="#59697e" font-size="17" font-weight="400" text-anchor="start" class="" xml:space="preserve">⠿</text>
+<rect x="1319" y="193" width="10" height="10" rx="5" fill="#007f84" stroke="none" opacity="1"/>
+<text x="1338" y="201.76" fill="#162236" font-size="14" font-weight="600" text-anchor="start" class="" xml:space="preserve">电压</text>
+<text x="1569" y="202.1" fill="#007f84" font-size="15" font-weight="400" text-anchor="end" class="m" xml:space="preserve">5.036 V</text>
+<text x="1338" y="223.42" fill="#59697e" font-size="13" font-weight="400" text-anchor="start" class="m" xml:space="preserve">#1500   voltage</text>
+<text x="1552" y="223.08" fill="#59697e" font-size="12" font-weight="400" text-anchor="middle" class="" xml:space="preserve">已显示</text>
+<rect x="1290" y="242" width="300" height="60" rx="5" fill="#f7f8fb" stroke="none" opacity="1"/>
+<text x="1298" y="275.78" fill="#59697e" font-size="17" font-weight="400" text-anchor="start" class="" xml:space="preserve">⠿</text>
+<rect x="1319" y="258" width="10" height="10" rx="5" fill="#bb550d" stroke="none" opacity="1"/>
+<text x="1338" y="266.76" fill="#162236" font-size="14" font-weight="600" text-anchor="start" class="" xml:space="preserve">电流</text>
+<text x="1569" y="267.1" fill="#bb550d" font-size="15" font-weight="400" text-anchor="end" class="m" xml:space="preserve">0.437 A</text>
+<text x="1338" y="288.42" fill="#59697e" font-size="13" font-weight="400" text-anchor="start" class="m" xml:space="preserve">#1501   arg1</text>
+<text x="1552" y="288.08" fill="#59697e" font-size="12" font-weight="400" text-anchor="middle" class="" xml:space="preserve">已显示</text>
+<rect x="1290" y="307" width="300" height="60" rx="5" fill="#e4efff" stroke="none" opacity="1"/>
+<text x="1298" y="340.78" fill="#59697e" font-size="17" font-weight="400" text-anchor="start" class="" xml:space="preserve">⠿</text>
+<rect x="1319" y="323" width="10" height="10" rx="5" fill="#3465dd" stroke="none" opacity="1"/>
+<text x="1338" y="331.76" fill="#162236" font-size="14" font-weight="600" text-anchor="start" class="" xml:space="preserve">温度</text>
+<text x="1569" y="332.1" fill="#3465dd" font-size="15" font-weight="400" text-anchor="end" class="m" xml:space="preserve">32.59 °C</text>
+<text x="1338" y="353.42" fill="#59697e" font-size="13" font-weight="400" text-anchor="start" class="m" xml:space="preserve">#1502   buffer[0]</text>
+<text x="1552" y="353.08" fill="#59697e" font-size="12" font-weight="400" text-anchor="middle" class="" xml:space="preserve">已显示</text>
+<path d="M1298 382L1580 382" fill="none" stroke="#dce1e9" stroke-width="1" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1298" y="414.76" fill="#162236" font-size="14" font-weight="600" text-anchor="start" class="" xml:space="preserve">数据源</text>
+<text x="1298" y="455.42" fill="#59697e" font-size="13" font-weight="400" text-anchor="start" class="" xml:space="preserve">会话</text>
+<text x="1580" y="455.76" fill="#162236" font-size="14" font-weight="400" text-anchor="end" class="m" xml:space="preserve">VIRT1  /  Trice</text>
+<text x="1298" y="493.42" fill="#59697e" font-size="13" font-weight="400" text-anchor="start" class="" xml:space="preserve">来源</text>
+<text x="1580" y="493.76" fill="#162236" font-size="14" font-weight="400" text-anchor="end" class="m" xml:space="preserve">3 个 ID</text>
+<text x="1298" y="531.42" fill="#59697e" font-size="13" font-weight="400" text-anchor="start" class="" xml:space="preserve">字典</text>
+<text x="1580" y="531.76" fill="#10764e" font-size="14" font-weight="400" text-anchor="end" class="m" xml:space="preserve">已匹配</text>
+<text x="1298" y="569.42" fill="#59697e" font-size="13" font-weight="400" text-anchor="start" class="" xml:space="preserve">时基</text>
+<text x="1580" y="569.76" fill="#162236" font-size="14" font-weight="400" text-anchor="end" class="m" xml:space="preserve">上位机接收时间</text>
+<path d="M1298 597L1580 597" fill="none" stroke="#dce1e9" stroke-width="1" stroke-dasharray="" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1298" y="629.76" fill="#162236" font-size="14" font-weight="600" text-anchor="start" class="" xml:space="preserve">温度</text>
+<text x="1298" y="666.42" fill="#59697e" font-size="13" font-weight="400" text-anchor="start" class="" xml:space="preserve">数组模式</text>
+<text x="1580" y="666.76" fill="#162236" font-size="14" font-weight="400" text-anchor="end" class="m" xml:space="preserve">并行通道</text>
+<text x="1298" y="704.42" fill="#59697e" font-size="13" font-weight="400" text-anchor="start" class="" xml:space="preserve">元素</text>
+<text x="1580" y="704.76" fill="#162236" font-size="14" font-weight="400" text-anchor="end" class="m" xml:space="preserve">buffer[0]</text>
+<text x="1298" y="742.42" fill="#59697e" font-size="13" font-weight="400" text-anchor="start" class="" xml:space="preserve">单位</text>
+<text x="1580" y="742.76" fill="#162236" font-size="14" font-weight="400" text-anchor="end" class="m" xml:space="preserve">°C</text>
+<rect x="1298" y="778" width="282" height="28" rx="5" fill="#fff" stroke="#dce1e9" opacity="1"/>
+<text x="1439" y="796.42" fill="#162236" font-size="13" font-weight="400" text-anchor="middle" class="" xml:space="preserve">编辑通道…</text>
+<text x="1298" y="875.42" fill="#59697e" font-size="13" font-weight="400" text-anchor="start" class="" xml:space="preserve">拖动通道可调整轨道顺序。</text>
+</svg>

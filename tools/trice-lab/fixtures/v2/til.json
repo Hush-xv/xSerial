@@ -1,0 +1,14 @@
+{
+	"1000": {
+		"Type": "trice",
+		"Strg": "info:Sample {seq}"
+	},
+	"1001": {
+		"Type": "trice",
+		"Strg": "warning:Queue depth {depth}"
+	},
+	"1002": {
+		"Type": "trice",
+		"Strg": "error:Timeout {timeout_ms} ms"
+	}
+}

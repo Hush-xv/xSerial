@@ -1,0 +1,46 @@
+{"tag":"MESSAGE","level":"INFO","message":"00000041\n","id":1200}
+{"tag":"MESSAGE","level":"INFO","message":"65\n","id":1201}
+{"tag":"MESSAGE","level":"INFO","message":"+0000065\n","id":1202}
+{"tag":"MESSAGE","level":"INFO","message":"0x41\n","id":1203}
+{"tag":"MESSAGE","level":"INFO","message":"1000001\n","id":1204}
+{"tag":"MESSAGE","level":"INFO","message":"true\n","id":1205}
+{"tag":"MESSAGE","level":"INFO","message":"41\n","id":1206}
+{"tag":"MESSAGE","level":"INFO","message":"A\n","id":1207}
+{"tag":"MESSAGE","level":"INFO","message":"101\n","id":1208}
+{"tag":"MESSAGE","level":"INFO","message":"0065\n","id":1209}
+{"tag":"MESSAGE","level":"INFO","message":"0X00000041\n","id":1210}
+{"tag":"MESSAGE","level":"INFO","message":"0b01000001\n","id":1211}
+{"tag":"MESSAGE","level":"INFO","message":"65      !\n","id":1212}
+{"tag":"MESSAGE","level":"INFO","message":" 65\n","id":1213}
+{"tag":"MESSAGE","level":"INFO","message":"'A'\n","id":1214}
+{"tag":"MESSAGE","level":"INFO","message":"U+0041\n","id":1215}
+{"tag":"MESSAGE","level":"INFO","message":"0o101\n","id":1216}
+{"tag":"MESSAGE","level":"INFO","message":"0101\n","id":1217}
+{"tag":"MESSAGE","level":"INFO","message":"65\n","id":1218}
+{"tag":"MESSAGE","level":"INFO","message":"65\n","id":1219}
+{"tag":"MESSAGE","level":"INFO","message":"65\n","id":1220}
+{"tag":"MESSAGE","level":"INFO","message":"65\n","id":1221}
+{"tag":"MESSAGE","level":"INFO","message":"65\n","id":1222}
+{"tag":"MESSAGE","level":"INFO","message":"   +0065\n","id":1223}
+{"tag":"MESSAGE","level":"INFO","message":"00000065\n","id":1224}
+{"tag":"MESSAGE","level":"INFO","message":"0x41\n","id":1225}
+{"tag":"MESSAGE","level":"INFO","message":"00000041\n","id":1226,"fields":{"count":65}}
+{"tag":"MESSAGE","level":"INFO","message":"00000041 %\n","id":1227}
+{"tag":"MESSAGE","level":"INFO","message":"-42\n","id":1228}
+{"tag":"MESSAGE","level":"INFO","message":"FFFFFFFFFFFFFFD6\n","id":1229}
+{"tag":"MESSAGE","level":"INFO","message":"18446744073709551574\n","id":1230}
+{"tag":"MESSAGE","level":"INFO","message":"-42\n","id":1231}
+{"tag":"MESSAGE","level":"INFO","message":"+00001.250\n","id":1232}
+{"tag":"MESSAGE","level":"INFO","message":"1.25000\n","id":1233}
+{"tag":"MESSAGE","level":"INFO","message":"1.25e+00\n","id":1234}
+{"tag":"MESSAGE","level":"INFO","message":"1.25E+00\n","id":1235}
+{"tag":"MESSAGE","level":"INFO","message":"1.250000\n","id":1236}
+{"tag":"MESSAGE","level":"INFO","message":"1.250000\n","id":1237}
+{"tag":"MESSAGE","level":"INFO","message":"1.\n","id":1238}
+{"tag":"MESSAGE","level":"INFO","message":"1.25\n","id":1239}
+{"tag":"MESSAGE","level":"INFO","message":" 1.25\n","id":1240}
+{"tag":"MESSAGE","level":"INFO","message":"Call(0201)(0403)\n","id":1241}
+{"tag":"MESSAGE","level":"INFO","message":"hello\n","id":1242}
+{"tag":"MESSAGE","level":"INFO","message":"0102 1234 ","id":1243}
+{"tag":"MESSAGE","level":"INFO","message":"设备      !","id":1244}
+{"tag":"MESSAGE","level":"INFO","message":"FF01","id":1245}

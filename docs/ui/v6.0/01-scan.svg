@@ -1,0 +1,179 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="724" viewBox="0 0 1000 724">
+<title>xSerial V6.0 · 工程扫描预览 · 浅色设计稿</title>
+<rect x="0" y="0" width="1000" height="724" rx="0" fill="#ffffff" stroke="none"/>
+<g id="titlebar">
+<rect x="0" y="0" width="1000" height="34" rx="0" fill="#f5f5f7" stroke="none"/>
+<rect x="9" y="6" width="22" height="22" rx="5" fill="#1d1d1f" stroke="none"/>
+<g transform="translate(11 8) scale(0.75)">
+<path d="M3 4h18v16H3ZM7 9l3 3-3 3M13 15h4" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="40" y="21.42" fill="#1d1d1f" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="600" font-size="13" text-anchor="start" xml:space="preserve">Trice 工具箱  ·  xSerial V6.0</text>
+<path d="M888 17h10M930 12h10v10h-10Z M973 12l10 10m0-10-10 10" fill="none" stroke="#595961" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g id="navigation">
+<rect x="0" y="34" width="1000" height="46" rx="0" fill="#f7f7f9" stroke="none"/>
+<rect x="0" y="79" width="1000" height="1" rx="0" fill="#e5e5ea" stroke="none"/>
+<g transform="translate(18 49) scale(0.6666666666666666)">
+<path d="M3 19V5Q3 4 4 4H9L12 7H20Q21 7 21 8V10H6L3 19H20L23 10H20" fill="none" stroke="#1d1d1f" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="39" y="61.42" fill="#1d1d1f" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">TriceDemo</text>
+<g transform="translate(123 49) scale(0.6666666666666666)">
+<path d="M6 9l6 6 6-6" fill="none" stroke="#595961" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<rect x="153" y="46" width="1" height="22" rx="0" fill="#e5e5ea" stroke="none"/>
+<rect x="170.5" y="43.5" width="88" height="27" rx="5" fill="#e1edfc" stroke="#acbdd6"/>
+<text x="214.5" y="61.42" fill="#1d1d1f" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="600" font-size="13" text-anchor="middle" xml:space="preserve">工程与生成</text>
+<text x="311.5" y="61.42" fill="#1d1d1f" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="middle" xml:space="preserve">字典与 ID</text>
+<text x="408.5" y="61.42" fill="#1d1d1f" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="middle" xml:space="preserve">编译集成</text>
+<text x="805" y="61.08" fill="#595961" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="12" text-anchor="end" xml:space="preserve">目标会话</text>
+<rect x="817.5" y="42.5" width="163" height="29" rx="5" fill="#ffffff" stroke="#b8bbca"/>
+<circle cx="833" cy="57" r="4" fill="#126b41"/>
+<text x="845" y="61.42" fill="#1d1d1f" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">VIRT1  ·  虚拟对连</text>
+<g transform="translate(958 49) scale(0.6666666666666666)">
+<path d="M6 9l6 6 6-6" fill="none" stroke="#595961" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g>
+<g id="project-settings">
+<text x="20" y="111.10" fill="#1d1d1f" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="600" font-size="15" text-anchor="start" xml:space="preserve">工程配置</text>
+<g transform="translate(855 98) scale(0.6666666666666666)">
+<path d="M3 19V5Q3 4 4 4H9L12 7H20Q21 7 21 8V10H6L3 19H20L23 10H20" fill="none" stroke="#0066cc" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="876" y="110.42" fill="#0066cc" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">打开已有工程…</text>
+<text x="20" y="148.42" fill="#595961" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">源码目录</text>
+<rect x="106.5" y="128.5" width="779" height="31" rx="5" fill="#ffffff" stroke="#b8bbca"/>
+<text x="118" y="148.42" fill="#1d1d1f" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">D:\Projects\TriceDemo</text>
+<rect x="897.5" y="128.5" width="82" height="31" rx="5" fill="#ffffff" stroke="#b8bbca"/>
+<g transform="translate(906.5 136.5) scale(0.625)">
+<path d="M3 19V5Q3 4 4 4H9L12 7H20Q21 7 21 8V10H6L3 19H20L23 10H20" fill="none" stroke="#1d1d1f" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="948.5" y="148.42" fill="#1d1d1f" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="middle" xml:space="preserve">浏览…</text>
+<text x="20" y="188.42" fill="#595961" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">输出目录</text>
+<rect x="106.5" y="168.5" width="779" height="31" rx="5" fill="#ffffff" stroke="#b8bbca"/>
+<text x="118" y="188.42" fill="#1d1d1f" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">D:\Build\TriceOutput</text>
+<rect x="897.5" y="168.5" width="82" height="31" rx="5" fill="#ffffff" stroke="#b8bbca"/>
+<g transform="translate(906.5 176.5) scale(0.625)">
+<path d="M3 19V5Q3 4 4 4H9L12 7H20Q21 7 21 8V10H6L3 19H20L23 10H20" fill="none" stroke="#1d1d1f" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="948.5" y="188.42" fill="#1d1d1f" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="middle" xml:space="preserve">浏览…</text>
+<text x="20" y="229.42" fill="#595961" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">Trice CLI</text>
+<g transform="translate(108 217) scale(0.6666666666666666)">
+<path d="M21 12A9 9 0 1 1 3 12a9 9 0 1 1 18 0M8 12l3 3 5-6" fill="none" stroke="#126b41" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="129" y="229.42" fill="#126b41" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">2.0.0  可用</text>
+<text x="223" y="229.42" fill="#595961" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">D:\Tools\Trice\trice.exe</text>
+<text x="938.5" y="229.42" fill="#1d1d1f" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="middle" xml:space="preserve">更换…</text>
+</g>
+<g id="preview-actions">
+<g transform="translate(20 263) scale(0.6666666666666666)">
+<path d="M21 12A9 9 0 1 1 3 12a9 9 0 1 1 18 0M12 11v5M12 7.4v.3" fill="none" stroke="#595961" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="44" y="275.42" fill="#595961" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">仅修改输出目录中的副本，原始源码保持不变。</text>
+<rect x="724.5" y="255.5" width="99" height="31" rx="5" fill="#ffffff" stroke="#b8bbca"/>
+<g transform="translate(733.5 263.5) scale(0.625)">
+<path d="M20 9a8.3 8.3 0 0 0-14-3L3 9M3 4v5h5M4 15a8.3 8.3 0 0 0 14 3l3-3m-5 0h5v5" fill="none" stroke="#1d1d1f" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="784" y="275.42" fill="#1d1d1f" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="middle" xml:space="preserve">重新扫描</text>
+<rect x="835.5" y="255.5" width="144" height="31" rx="5" fill="#0066cc" stroke="none"/>
+<text x="907.5" y="275.42" fill="#ffffff" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="600" font-size="13" text-anchor="middle" xml:space="preserve">生成 ID 和字典</text>
+<rect x="0" y="301" width="1000" height="1" rx="0" fill="#e5e5ea" stroke="none"/>
+</g>
+<g id="scan-results">
+<text x="20" y="332.10" fill="#1d1d1f" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="600" font-size="15" text-anchor="start" xml:space="preserve">扫描预览</text>
+<text x="106" y="331.42" fill="#595961" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">已扫描 6 个文件</text>
+<rect x="224" y="319" width="1" height="16" rx="0" fill="#e5e5ea" stroke="none"/>
+<text x="242" y="331.08" fill="#595961" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="12" text-anchor="start" xml:space="preserve">基准</text>
+<text x="278" y="331.42" fill="#595961" font-family="Consolas, monospace" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">b0834a7b3dd8</text>
+<g transform="translate(860 319) scale(0.6666666666666666)">
+<path d="M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5" fill="none" stroke="#0066cc" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="881" y="331.42" fill="#0066cc" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">查看完整字典</text>
+<g transform="translate(965 320) scale(0.5833333333333334)">
+<path d="M9 6l6 6-6 6" fill="none" stroke="#0066cc" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="20" y="369.42" fill="#1d1d1f" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="600" font-size="13" text-anchor="start" xml:space="preserve">字典共 12 个 ID</text>
+<rect x="144" y="357" width="1" height="17" rx="0" fill="#e5e5ea" stroke="none"/>
+<text x="165" y="369.42" fill="#126b41" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="600" font-size="13" text-anchor="start" xml:space="preserve">新增  2</text>
+<text x="244" y="369.42" fill="#295ca6" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">位置变化  2</text>
+<text x="368" y="369.42" fill="#595961" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">模板变更  0</text>
+<text x="485" y="369.42" fill="#595961" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">移除  0</text>
+<rect x="875.5" y="358.5" width="13" height="13" rx="3" fill="#ffffff" stroke="#b8bbca"/>
+<text x="898" y="369.42" fill="#1d1d1f" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">仅看差异</text>
+</g>
+<g id="dictionary-rows">
+<rect x="0" y="388" width="1000" height="32" rx="0" fill="#f7f7f9" stroke="none"/>
+<rect x="0" y="388" width="1000" height="1" rx="0" fill="#e5e5ea" stroke="none"/>
+<rect x="0" y="419" width="1000" height="1" rx="0" fill="#e5e5ea" stroke="none"/>
+<text x="23" y="408.08" fill="#595961" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="600" font-size="12" text-anchor="start" xml:space="preserve">ID</text>
+<text x="118" y="408.08" fill="#595961" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="600" font-size="12" text-anchor="start" xml:space="preserve">等级</text>
+<text x="250" y="408.08" fill="#595961" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="600" font-size="12" text-anchor="start" xml:space="preserve">日志模板</text>
+<text x="649" y="408.08" fill="#595961" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="600" font-size="12" text-anchor="start" xml:space="preserve">副本位置</text>
+<text x="872" y="408.08" fill="#595961" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="600" font-size="12" text-anchor="start" xml:space="preserve">状态</text>
+<rect x="18" y="451" width="964" height="1" rx="0" fill="#e5e5ea" stroke="none"/>
+<text x="23" y="440.76" fill="#1d1d1f" font-family="Consolas, monospace" font-weight="400" font-size="14" text-anchor="start" xml:space="preserve">1010</text>
+<text x="118" y="440.42" fill="#994400" font-family="Consolas, monospace" font-weight="600" font-size="13" text-anchor="start" xml:space="preserve">WARNING</text>
+<text x="250" y="440.75" font-family="Consolas, monospace" font-size="14" fill="#1d1d1f" xml:space="preserve">Retry <tspan fill="#006e6c">{attempt}</tspan></text>
+<text x="649" y="440.42" fill="#595961" font-family="Consolas, monospace" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">src/uart.c:96</text>
+<g transform="translate(872 429) scale(0.5833333333333334)">
+<path d="M12 4v16M4 12h16" fill="none" stroke="#126b41" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="893" y="440.08" fill="#126b41" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="600" font-size="12" text-anchor="start" xml:space="preserve">新增</text>
+<rect x="18" y="483" width="964" height="1" rx="0" fill="#e5e5ea" stroke="none"/>
+<text x="23" y="472.76" fill="#1d1d1f" font-family="Consolas, monospace" font-weight="400" font-size="14" text-anchor="start" xml:space="preserve">1011</text>
+<text x="118" y="472.42" fill="#c52828" font-family="Consolas, monospace" font-weight="600" font-size="13" text-anchor="start" xml:space="preserve">ERROR</text>
+<text x="250" y="472.75" font-family="Consolas, monospace" font-size="14" fill="#1d1d1f" xml:space="preserve">Timeout <tspan fill="#006e6c">{timeout_ms}</tspan> ms</text>
+<text x="649" y="472.42" fill="#595961" font-family="Consolas, monospace" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">src/uart.c:104</text>
+<g transform="translate(872 461) scale(0.5833333333333334)">
+<path d="M12 4v16M4 12h16" fill="none" stroke="#126b41" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="893" y="472.08" fill="#126b41" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="600" font-size="12" text-anchor="start" xml:space="preserve">新增</text>
+<rect x="18" y="515" width="964" height="1" rx="0" fill="#e5e5ea" stroke="none"/>
+<text x="23" y="504.76" fill="#1d1d1f" font-family="Consolas, monospace" font-weight="400" font-size="14" text-anchor="start" xml:space="preserve">1001</text>
+<text x="118" y="504.42" fill="#994400" font-family="Consolas, monospace" font-weight="600" font-size="13" text-anchor="start" xml:space="preserve">WARNING</text>
+<text x="250" y="504.75" font-family="Consolas, monospace" font-size="14" fill="#1d1d1f" xml:space="preserve">Queue depth <tspan fill="#006e6c">{depth}</tspan></text>
+<text x="649" y="504.42" fill="#595961" font-family="Consolas, monospace" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">src/queue.c:48</text>
+<g transform="translate(872 493) scale(0.5833333333333334)">
+<path d="M3 12h17m-6-6 6 6-6 6" fill="none" stroke="#0066cc" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="893" y="504.08" fill="#0066cc" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="600" font-size="12" text-anchor="start" xml:space="preserve">位置变化</text>
+<rect x="18" y="547" width="964" height="1" rx="0" fill="#e5e5ea" stroke="none"/>
+<text x="23" y="536.76" fill="#1d1d1f" font-family="Consolas, monospace" font-weight="400" font-size="14" text-anchor="start" xml:space="preserve">1005</text>
+<text x="118" y="536.42" fill="#994400" font-family="Consolas, monospace" font-weight="600" font-size="13" text-anchor="start" xml:space="preserve">WARNING</text>
+<text x="250" y="536.75" font-family="Consolas, monospace" font-size="14" fill="#1d1d1f" xml:space="preserve">RX overrun <tspan fill="#006e6c">{count}</tspan></text>
+<text x="649" y="536.42" fill="#595961" font-family="Consolas, monospace" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">src/uart.c:87</text>
+<g transform="translate(872 525) scale(0.5833333333333334)">
+<path d="M3 12h17m-6-6 6 6-6 6" fill="none" stroke="#0066cc" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="893" y="536.08" fill="#0066cc" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="600" font-size="12" text-anchor="start" xml:space="preserve">位置变化</text>
+<rect x="18" y="579" width="964" height="1" rx="0" fill="#e5e5ea" stroke="none"/>
+<text x="23" y="568.76" fill="#1d1d1f" font-family="Consolas, monospace" font-weight="400" font-size="14" text-anchor="start" xml:space="preserve">1000</text>
+<text x="118" y="568.42" fill="#295ca6" font-family="Consolas, monospace" font-weight="600" font-size="13" text-anchor="start" xml:space="preserve">INFO</text>
+<text x="250" y="568.75" font-family="Consolas, monospace" font-size="14" fill="#1d1d1f" xml:space="preserve">Sample <tspan fill="#006e6c">{seq}</tspan></text>
+<text x="649" y="568.42" fill="#595961" font-family="Consolas, monospace" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">src/main.c:25</text>
+<text x="893" y="568.08" fill="#595961" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="12" text-anchor="start" xml:space="preserve">保留</text>
+<rect x="18" y="611" width="964" height="1" rx="0" fill="#e5e5ea" stroke="none"/>
+<text x="23" y="600.76" fill="#1d1d1f" font-family="Consolas, monospace" font-weight="400" font-size="14" text-anchor="start" xml:space="preserve">1002</text>
+<text x="118" y="600.42" fill="#295ca6" font-family="Consolas, monospace" font-weight="600" font-size="13" text-anchor="start" xml:space="preserve">INFO</text>
+<text x="250" y="600.75" font-family="Consolas, monospace" font-size="14" fill="#1d1d1f" xml:space="preserve">Boot reason <tspan fill="#006e6c">{reason}</tspan></text>
+<text x="649" y="600.42" fill="#595961" font-family="Consolas, monospace" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">src/main.c:16</text>
+<text x="893" y="600.08" fill="#595961" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="12" text-anchor="start" xml:space="preserve">保留</text>
+<rect x="18" y="643" width="964" height="1" rx="0" fill="#e5e5ea" stroke="none"/>
+<text x="23" y="632.76" fill="#1d1d1f" font-family="Consolas, monospace" font-weight="400" font-size="14" text-anchor="start" xml:space="preserve">1003</text>
+<text x="118" y="632.42" fill="#295ca6" font-family="Consolas, monospace" font-weight="600" font-size="13" text-anchor="start" xml:space="preserve">INFO</text>
+<text x="250" y="632.75" font-family="Consolas, monospace" font-size="14" fill="#1d1d1f" xml:space="preserve">Baud rate <tspan fill="#006e6c">{baud}</tspan></text>
+<text x="649" y="632.42" fill="#595961" font-family="Consolas, monospace" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">src/uart.c:32</text>
+<text x="893" y="632.08" fill="#595961" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="12" text-anchor="start" xml:space="preserve">保留</text>
+</g>
+<text x="22" y="669.08" fill="#595961" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="12" text-anchor="start" xml:space="preserve">显示 7 / 12 条，变更项优先</text>
+<text x="980" y="669.08" fill="#595961" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="12" text-anchor="end" xml:space="preserve">字典包含历史保留的 ID</text>
+<rect x="992" y="423" width="5" height="122" rx="2" fill="#b8bbca" stroke="none"/>
+<g id="statusbar">
+<rect x="0" y="688" width="1000" height="36" rx="0" fill="#f7f7f9" stroke="none"/>
+<rect x="0" y="688" width="1000" height="1" rx="0" fill="#e5e5ea" stroke="none"/>
+<g transform="translate(18 698) scale(0.6666666666666666)">
+<path d="M21 12A9 9 0 1 1 3 12a9 9 0 1 1 18 0M8 12l3 3 5-6" fill="none" stroke="#126b41" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="42" y="710.08" fill="#595961" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="12" text-anchor="start" xml:space="preserve">预览完成  ·  尚未生成      43249f7c837d</text>
+<text x="980" y="710.08" fill="#595961" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="12" text-anchor="end" xml:space="preserve">生成后登记到本地字典库，保留 VIRT1 的手动选择</text>
+</g>
+<rect x="0.5" y="0.5" width="999" height="723" rx="7" fill="none" stroke="#b8bbca"/>
+</svg>

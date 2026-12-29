@@ -1,0 +1,2 @@
+// GPUI loads resource 1 when registering its Windows window class.
+1 ICON "../resources/icons/xserial.ico"

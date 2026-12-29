@@ -1,0 +1,15 @@
+[workspace]
+members = ["crates/serial-core","crates/serial-app","src-gpui","crates/trice-protocol","crates/prism","crates/argus-gpui-kit","crates/argus-gpui-logic"]
+resolver = "3"
+exclude = ["vendor/gpui", "vendor/gpui_platform_windows", "vendor/gpui_renderer_d3d11"]
+
+[patch.crates-io]
+gpui = { path = "vendor/gpui" }
+gpui_platform_windows = { path = "vendor/gpui_platform_windows" }
+gpui_renderer_d3d11 = { path = "vendor/gpui_renderer_d3d11" }
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+rust-version = "1.100"
+publish = false

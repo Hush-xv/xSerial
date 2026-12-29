@@ -1,0 +1,186 @@
+{
+  "1200": {
+    "Type": "TRICE32_1",
+    "Strg": "msg:%08lX\n"
+  },
+  "1201": {
+    "Type": "TRICE32_1",
+    "Strg": "msg:%zu\n"
+  },
+  "1202": {
+    "Type": "TRICE32_1",
+    "Strg": "msg:%+08d\n"
+  },
+  "1203": {
+    "Type": "TRICE32_1",
+    "Strg": "msg:%#x\n"
+  },
+  "1204": {
+    "Type": "TRICE32_1",
+    "Strg": "msg:%b\n"
+  },
+  "1205": {
+    "Type": "TRICE32_1",
+    "Strg": "msg:%t\n"
+  },
+  "1206": {
+    "Type": "TRICE32_1",
+    "Strg": "msg:%p\n"
+  },
+  "1207": {
+    "Type": "TRICE32_1",
+    "Strg": "msg:%c\n"
+  },
+  "1208": {
+    "Type": "TRICE32_1",
+    "Strg": "msg:%o\n"
+  },
+  "1209": {
+    "Type": "TRICE32_1",
+    "Strg": "msg:%.4d\n"
+  },
+  "1210": {
+    "Type": "TRICE32_1",
+    "Strg": "msg:%#08X\n"
+  },
+  "1211": {
+    "Type": "TRICE32_1",
+    "Strg": "msg:%#08b\n"
+  },
+  "1212": {
+    "Type": "TRICE32_1",
+    "Strg": "msg:%-8d!\n"
+  },
+  "1213": {
+    "Type": "TRICE32_1",
+    "Strg": "msg:% d\n"
+  },
+  "1214": {
+    "Type": "TRICE32_1",
+    "Strg": "msg:%q\n"
+  },
+  "1215": {
+    "Type": "TRICE32_1",
+    "Strg": "msg:%U\n"
+  },
+  "1216": {
+    "Type": "TRICE32_1",
+    "Strg": "msg:%O\n"
+  },
+  "1217": {
+    "Type": "TRICE32_1",
+    "Strg": "msg:%#o\n"
+  },
+  "1218": {
+    "Type": "TRICE32_1",
+    "Strg": "msg:%hhd\n"
+  },
+  "1219": {
+    "Type": "TRICE32_1",
+    "Strg": "msg:%hu\n"
+  },
+  "1220": {
+    "Type": "TRICE32_1",
+    "Strg": "msg:%td\n"
+  },
+  "1221": {
+    "Type": "TRICE32_1",
+    "Strg": "msg:%jd\n"
+  },
+  "1222": {
+    "Type": "TRICE32_1",
+    "Strg": "msg:%i\n"
+  },
+  "1223": {
+    "Type": "TRICE32_1",
+    "Strg": "msg:%+08.4d\n"
+  },
+  "1224": {
+    "Type": "TRICE32_1",
+    "Strg": "msg:%08d\n"
+  },
+  "1225": {
+    "Type": "TRICE32_1",
+    "Strg": "msg:%#.0x\n"
+  },
+  "1226": {
+    "Type": "TRICE32_1",
+    "Strg": "msg:{count:%08X}\n"
+  },
+  "1227": {
+    "Type": "TRICE32_1",
+    "Strg": "msg:%08X %%\n"
+  },
+  "1228": {
+    "Type": "TRICE64_1",
+    "Strg": "msg:%lld\n"
+  },
+  "1229": {
+    "Type": "TRICE64_1",
+    "Strg": "msg:%016llX\n"
+  },
+  "1230": {
+    "Type": "TRICE64_1",
+    "Strg": "msg:%llu\n"
+  },
+  "1231": {
+    "Type": "TRICE64_1",
+    "Strg": "msg:%zd\n"
+  },
+  "1232": {
+    "Type": "TRICE32_1",
+    "Strg": "msg:%+010.3f\n"
+  },
+  "1233": {
+    "Type": "TRICE32_1",
+    "Strg": "msg:%#g\n"
+  },
+  "1234": {
+    "Type": "TRICE32_1",
+    "Strg": "msg:%.2e\n"
+  },
+  "1235": {
+    "Type": "TRICE32_1",
+    "Strg": "msg:%.2E\n"
+  },
+  "1236": {
+    "Type": "TRICE32_1",
+    "Strg": "msg:%lf\n"
+  },
+  "1237": {
+    "Type": "TRICE32_1",
+    "Strg": "msg:%Lf\n"
+  },
+  "1238": {
+    "Type": "TRICE32_1",
+    "Strg": "msg:%#.0f\n"
+  },
+  "1239": {
+    "Type": "TRICE32_1",
+    "Strg": "msg:%#.3g\n"
+  },
+  "1240": {
+    "Type": "TRICE32_1",
+    "Strg": "msg:% .3g\n"
+  },
+  "1241": {
+    "Type": "TRICE16_F",
+    "Strg": "msg:Call"
+  },
+  "1242": {
+    "Type": "TRICE_C",
+    "Strg": "msg:hello"
+  },
+  "1243": {
+    "Type": "TRICE16_B",
+    "Strg": "msg:%04hX "
+  },
+  "1244": {
+    "Type": "TRICE_S",
+    "Strg": "msg:%-8s!"
+  },
+  "1245": {
+    "Type": "TRICE_N",
+    "Strg": "msg:%X"
+  }
+}

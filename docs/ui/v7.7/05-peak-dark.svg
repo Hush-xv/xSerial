@@ -1,0 +1,527 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1600" height="1000" viewBox="0 0 1600 1000" font-family="Segoe UI, Microsoft YaHei UI, Microsoft YaHei, sans-serif"><title>xSerial V7.7 · 异常峰值与区间统计</title>
+<defs><path id="iclose" d="M4 4L12 12M4 12L12 4"/><path id="idown" d="M4 6L8 10 12 6"/><path id="iup" d="M4 10L8 6 12 10"/><path id="ileft" d="M10 4L6 8 10 12"/><path id="iright" d="M6 4L10 8 6 12"/><path id="iplus" d="M3 8H13M8 3V13"/><path id="ipin" d="M5 2H11L10.5 7 13 9V10H3V9L5.5 7ZM8 10V15"/><path id="imax" d="M6 2H2V6M10 2H14V6M2 10V14H6M10 14H14V10"/><path id="ibox" d="M3 3H13V13H3Z"/><path id="imin" d="M3 8H13"/><path id="iterm" d="M1.5 2H14.5V14H1.5ZM4 5L6 7 4 9M8 10H11"/><path id="igear" d="M11 8A3 3 0 1 1 5 8A3 3 0 1 1 11 8ZM8 1V2.5M8 13.5V15M1 8H2.5M13.5 8H15M3 3L4 4M12 12L13 13M3 13L4 12M12 4L13 3"/><path id="ifind" d="M11.5 6.5a5 5 0 1 1-10 0a5 5 0 1 1 10 0M10 10L14 14"/><path id="ipause" d="M3 3H6V13H3ZM10 3H13V13H10Z"/><path id="iwrap" d="M2 3H14M2 7H11C15 7 15 12 11 12H8M10 10L8 12 10 14M2 12H5"/><path id="itime" d="M14 8a6 6 0 1 1-12 0a6 6 0 1 1 12 0M8 4V8L10 10"/><path id="iopen" d="M2 13V3H6L8 5H13V7M2 13L4 7H15L13 13Z"/><path id="isave" d="M8 1V10M4 6L8 10 12 6M2 10V14H14V10"/><path id="ierase" d="M2 9L9 2 14 7 7 14H6ZM5 6L10 11M7 14H14"/><path id="ipanel" d="M2 2H14V14H2ZM10 2V14"/><path id="imark" d="M4 2H12V14L8 11 4 14Z"/><path id="ifilter" d="M2 4H14M4 8H12M6.5 12H9.5"/><path id="ipen" d="M2 11L11 2 14 5 5 14H2ZM9 4L12 7M8 14H14"/><path id="isend" d="M1 7L15 1 9 15 7 9ZM7 9L15 1"/><path id="itrash" d="M2 4H14M6 4V2H10V4M4 4L5 14H11L12 4M7 7V11M9 7V11"/><path id="icheck" d="M3 8L6.5 11.5 13 4.5"/><path id="itrend" d="M1 10L4 10 6 3 9 14 11 7 15 7"/><path id="ichart" d="M2 2V14H15M4 10L7 7 10 9 14 3"/><path id="iaim" d="M13 8a5 5 0 1 1-10 0a5 5 0 1 1 10 0M8 1V5M8 11V15M1 8H5M11 8H15"/><path id="icursor" d="M8 1V15M2 8H5M11 8H14M10 8a2 2 0 1 1-4 0a2 2 0 1 1 4 0"/><path id="irange" d="M5 2H2V14H5M11 2H14V14H11M5 8H11"/><path id="icopy" d="M6 6H14V14H6ZM10 4V2H2V10H4"/><path id="iundo" d="M2 3V8H7M2 8A6 6 0 1 1 5 13"/><path id="iarrow" d="M2 8H14M9 3L14 8 9 13"/><path id="iback" d="M14 8H2M7 3L2 8 7 13"/><path id="ilock" d="M3 7H13V14H3ZM5 7V5A3 3 0 0 1 11 5V7M8 10V11"/><path id="ialert" d="M8 1L15 14H1ZM8 6V9M8 11.5V11.6"/><path id="itimer" d="M13.5 9a5.5 5.5 0 1 1-11 0a5.5 5.5 0 1 1 11 0M6 1H10M8 9L10 6"/><path id="ieye" d="M1 8Q8-2 15 8Q8 18 1 8ZM10 8A2 2 0 1 1 6 8A2 2 0 1 1 10 8"/><path id="ilines" d="M2 3H14M2 8H14M2 13H14"/></defs>
+<rect x="0" y="0" width="1600" height="1000" rx="0" fill="#141416" stroke="none" stroke-width="1"/>
+<rect x="0" y="0" width="1600" height="40" rx="0" fill="#242426" stroke="none" stroke-width="1"/>
+<rect x="12" y="8" width="24" height="24" rx="6" fill="#f5f5f7" stroke="none" stroke-width="1"/>
+<use xlink:href="#iterm" transform="translate(16.5 12.5) scale(0.9375)" stroke="#141416" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="44" y="25.2" fill="#f5f5f7" font-size="15" font-weight="600" text-anchor="start" xml:space="preserve">xSerial</text>
+<rect x="116" y="3" width="116" height="33" rx="6" fill="#141416" stroke="none" stroke-width="1"/>
+<rect x="122" y="35" width="104" height="2" rx="1" fill="#62afff" stroke="none" stroke-width="1"/>
+<circle cx="149" cy="20" r="4" fill="#7cdaa2" stroke="none" stroke-width="1.5"/>
+<text x="160" y="24.8" fill="#f5f5f7" font-size="14" font-weight="600" text-anchor="start" xml:space="preserve">VIRT1</text>
+<use xlink:href="#iclose" transform="translate(208 12) scale(1)" stroke="#aeaeb2" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="278" cy="20" r="4" fill="#7cdaa2" stroke="none" stroke-width="1.5"/>
+<text x="289" y="24.8" fill="#aeaeb2" font-size="14" font-weight="400" text-anchor="start" xml:space="preserve">VIRT2</text>
+<use xlink:href="#iclose" transform="translate(341 12) scale(1)" stroke="#aeaeb2" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<use xlink:href="#iplus" transform="translate(382 12) scale(1)" stroke="#f5f5f7" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="403" y="24.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">新建</text>
+<use xlink:href="#idown" transform="translate(432 12) scale(1)" stroke="#aeaeb2" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<use xlink:href="#imax" transform="translate(1358 12) scale(1)" stroke="#f5f5f7" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<use xlink:href="#ipin" transform="translate(1390 12) scale(1)" stroke="#f5f5f7" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<use xlink:href="#igear" transform="translate(1425 12) scale(1)" stroke="#f5f5f7" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1446" y="24.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">设置</text>
+<use xlink:href="#idown" transform="translate(1475 12) scale(1)" stroke="#aeaeb2" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<use xlink:href="#imin" transform="translate(1508 12) scale(1)" stroke="#f5f5f7" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<use xlink:href="#ibox" transform="translate(1542 12) scale(1)" stroke="#f5f5f7" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<use xlink:href="#iclose" transform="translate(1573 11) scale(1.125)" stroke="#f5f5f7" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="0" y="40" width="220" height="934" rx="0" fill="#202022" stroke="none" stroke-width="1"/>
+<path d="M219.5 40L219.5 974" fill="none" stroke="#38383a" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<text x="13" y="66.8" fill="#f5f5f7" font-size="14" font-weight="600" text-anchor="start" xml:space="preserve">虚拟对连</text>
+<use xlink:href="#ileft" transform="translate(187 54) scale(1)" stroke="#f5f5f7" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 83.5L219 83.5" fill="none" stroke="#38383a" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<text x="110" y="112.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="middle" xml:space="preserve">管理设备</text>
+<circle cx="16" cy="142" r="4" fill="#7cdaa2" stroke="none" stroke-width="1.5"/>
+<text x="28" y="146.8" fill="#f5f5f7" font-size="14" font-weight="700" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">VIRT1</text>
+<text x="207" y="146.5" fill="#7cdaa2" font-size="13" font-weight="400" text-anchor="end" xml:space="preserve">已连接</text>
+<text x="12" y="178.5" fill="#aeaeb2" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">发送的字节由另一端接收。</text>
+<text x="12" y="211.5" fill="#aeaeb2" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">数据源</text>
+<text x="207" y="211.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="end" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">VIRT2</text>
+<text x="12" y="243.5" fill="#aeaeb2" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">发送编码</text>
+<text x="207" y="243.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="end" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">UTF-8</text>
+<text x="12" y="275.5" fill="#aeaeb2" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">日志行数</text>
+<text x="207" y="275.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="end" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">301</text>
+<text x="12" y="307.5" fill="#aeaeb2" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">待显示</text>
+<text x="207" y="307.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="end" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">0 B</text>
+<text x="12" y="908.1" fill="#aeaeb2" font-size="12" font-weight="400" text-anchor="start" xml:space="preserve">断开后请新建虚拟对连。</text>
+<rect x="12.5" y="926.5" width="194" height="35" rx="5" fill="#141416" stroke="#57575e" stroke-width="1"/>
+<text x="109.5" y="948.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="middle" xml:space="preserve">断开连接</text>
+<rect x="0" y="974" width="1600" height="26" rx="0" fill="#242426" stroke="none" stroke-width="1"/>
+<path d="M0 974.5L1600 974.5" fill="none" stroke="#38383a" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<circle cx="20" cy="987" r="4" fill="#7cdaa2" stroke="none" stroke-width="1.5"/>
+<text x="32" y="991.1" fill="#f5f5f7" font-size="12" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">VIRT1</text>
+<text x="79" y="991.1" fill="#aeaeb2" font-size="12" font-weight="400" text-anchor="start" xml:space="preserve">115200 · 8N1</text>
+<path d="M161.5 980L161.5 994" fill="none" stroke="#38383a" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<text x="174" y="991.1" fill="#64d2d0" font-size="12" font-weight="400" text-anchor="start" xml:space="preserve">↓  RX</text>
+<text x="225" y="991.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">10.58 KiB   360 B/s</text>
+<path d="M382.5 980L382.5 994" fill="none" stroke="#38383a" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<text x="398" y="991.1" fill="#ffb340" font-size="12" font-weight="400" text-anchor="start" xml:space="preserve">↑  TX</text>
+<text x="451" y="991.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">0 B   0 B/s</text>
+<use xlink:href="#iundo" transform="translate(568 980) scale(0.875)" stroke="#aeaeb2" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1322.5 980L1322.5 994" fill="none" stroke="#38383a" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<text x="1478" y="991.1" fill="#ffb340" font-size="12" font-weight="400" text-anchor="end" xml:space="preserve">查看历史 · 继续接收</text>
+<text x="1584" y="991.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="end" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">00:00:30</text>
+<rect x="220" y="882" width="1380" height="92" rx="0" fill="#202022" stroke="none" stroke-width="1"/>
+<path d="M220 882.5L1600 882.5" fill="none" stroke="#38383a" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<rect x="882" y="883" width="56" height="4" rx="2" fill="#57575e" stroke="none" stroke-width="1"/>
+<text x="236" y="906.5" fill="#aeaeb2" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">发送格式</text>
+<rect x="296" y="888" width="94" height="28" rx="6" fill="#141416" stroke="none" stroke-width="1"/>
+<rect x="298.5" y="890.5" width="45" height="23" rx="5" fill="#293d54" stroke="#57575e" stroke-width="1"/>
+<text x="321" y="906.5" fill="#f5f5f7" font-size="13" font-weight="600" text-anchor="middle" xml:space="preserve">文本</text>
+<text x="366" y="906.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="middle" xml:space="preserve">HEX</text>
+<path d="M403.5 894L403.5 910" fill="none" stroke="#38383a" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<text x="416" y="906.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">UTF-8</text>
+<text x="480" y="906.5" fill="#aeaeb2" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">结束符</text>
+<rect x="528.5" y="888.5" width="85" height="27" rx="5" fill="#141416" stroke="#57575e" stroke-width="1"/>
+<text x="538" y="906.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">CR + LF</text>
+<use xlink:href="#idown" transform="translate(593 895) scale(0.875)" stroke="#aeaeb2" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="632" y="906.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">校验</text>
+<text x="690" y="906.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">发送文件</text>
+<text x="783" y="906.1" fill="#7cdaa2" font-size="12" font-weight="400" text-anchor="start" xml:space="preserve">已写入 10 B</text>
+<use xlink:href="#iup" transform="translate(1272 894) scale(1)" stroke="#f5f5f7" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<use xlink:href="#itime" transform="translate(1304 894) scale(1)" stroke="#f5f5f7" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<use xlink:href="#iterm" transform="translate(1336 894) scale(1)" stroke="#f5f5f7" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<use xlink:href="#itimer" transform="translate(1370 894) scale(1)" stroke="#f5f5f7" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1391" y="906.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">启动定时</text>
+<rect x="1462.5" y="888.5" width="90" height="27" rx="5" fill="#141416" stroke="#57575e" stroke-width="1"/>
+<text x="1472" y="906.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">1000 ms</text>
+<use xlink:href="#idown" transform="translate(1532 895) scale(0.875)" stroke="#aeaeb2" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<use xlink:href="#iup" transform="translate(1566 894) scale(1)" stroke="#f5f5f7" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M220 920.5L1600 920.5" fill="none" stroke="#38383a" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<rect x="236.5" y="927.5" width="1005" height="39" rx="5" fill="#141416" stroke="#57575e" stroke-width="1"/>
+<text x="248" y="951.8" fill="#f5f5f7" font-size="14" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">AT+READ?</text>
+<use xlink:href="#itrash" transform="translate(1260 939) scale(1)" stroke="#f5f5f7" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1281" y="951.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">清空</text>
+<use xlink:href="#imark" transform="translate(1331 939) scale(1)" stroke="#f5f5f7" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1352" y="951.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">存为指令</text>
+<path d="M1422.5 939L1422.5 955" fill="none" stroke="#38383a" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<rect x="1436.5" y="929.5" width="147" height="35" rx="5" fill="#62afff" stroke="#62afff" stroke-width="1"/>
+<use xlink:href="#isend" transform="translate(1444 939) scale(1)" stroke="#101622" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1519" y="951.5" fill="#101622" font-size="13" font-weight="600" text-anchor="middle" xml:space="preserve">发送  Ctrl+Enter</text>
+<rect x="236" y="48" width="156" height="28" rx="6" fill="#141416" stroke="none" stroke-width="1"/>
+<rect x="238.5" y="50.5" width="45" height="23" rx="5" fill="#293d54" stroke="#57575e" stroke-width="1"/>
+<text x="261" y="66.5" fill="#f5f5f7" font-size="13" font-weight="600" text-anchor="middle" xml:space="preserve">文本</text>
+<text x="307" y="66.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="middle" xml:space="preserve">HEX</text>
+<text x="360" y="66.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="middle" xml:space="preserve">Trice</text>
+<path d="M405.5 54L405.5 70" fill="none" stroke="#38383a" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<text x="418" y="66.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">UTF-8</text>
+<use xlink:href="#iwrap" transform="translate(489 54) scale(1)" stroke="#aeaeb2" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="517" y="50" width="24" height="24" rx="5" fill="#293d54" stroke="#57575e" stroke-width="1"/>
+<use xlink:href="#itime" transform="translate(521 54) scale(1)" stroke="#f5f5f7" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<use xlink:href="#ifind" transform="translate(751 54) scale(1)" stroke="#f5f5f7" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="772" y="66.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">查找</text>
+<use xlink:href="#ipause" transform="translate(822 54) scale(1)" stroke="#f5f5f7" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="843" y="66.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">暂停显示</text>
+<text x="918" y="66.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">收发设置</text>
+<path d="M984.5 54L984.5 70" fill="none" stroke="#38383a" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<use xlink:href="#iopen" transform="translate(997 54) scale(1)" stroke="#f5f5f7" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<use xlink:href="#isave" transform="translate(1029 54) scale(1)" stroke="#f5f5f7" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<use xlink:href="#ierase" transform="translate(1061 54) scale(1)" stroke="#f5f5f7" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="1089" y="50" width="24" height="24" rx="5" fill="#293d54" stroke="none" stroke-width="1"/>
+<use xlink:href="#ipanel" transform="translate(1093 54) scale(1)" stroke="#62afff" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1145" y="66.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">更多</text>
+<use xlink:href="#idown" transform="translate(1184 54) scale(1)" stroke="#aeaeb2" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="220" y="84" width="1004" height="36" rx="0" fill="#242426" stroke="none" stroke-width="1"/>
+<path d="M220 83.5L1224 83.5" fill="none" stroke="#38383a" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M220 119.5L1224 119.5" fill="none" stroke="#38383a" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<text x="236" y="106.5" fill="#aeaeb2" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">时间</text>
+<path d="M359.5 94L359.5 110" fill="none" stroke="#57575e" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<text x="373" y="106.5" fill="#aeaeb2" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">间隔 / ms</text>
+<path d="M474.5 94L474.5 110" fill="none" stroke="#57575e" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<text x="490" y="106.5" fill="#aeaeb2" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">方向</text>
+<path d="M556.5 94L556.5 110" fill="none" stroke="#57575e" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<text x="571" y="106.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">内容</text>
+<use xlink:href="#idown" transform="translate(604 94) scale(1)" stroke="#aeaeb2" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="858" y="88" width="157" height="28" rx="6" fill="#141416" stroke="none" stroke-width="1"/>
+<rect x="860.5" y="90.5" width="50" height="23" rx="5" fill="#293d54" stroke="#57575e" stroke-width="1"/>
+<text x="885.5" y="106.5" fill="#f5f5f7" font-size="13" font-weight="600" text-anchor="middle" xml:space="preserve">全部</text>
+<text x="936.5" y="106.5" fill="#64d2d0" font-size="13" font-weight="400" text-anchor="middle" xml:space="preserve">↓ RX</text>
+<text x="987.5" y="106.5" fill="#ffb340" font-size="13" font-weight="400" text-anchor="middle" xml:space="preserve">↑ TX</text>
+<use xlink:href="#ifilter" transform="translate(1029 94) scale(1)" stroke="#f5f5f7" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1050" y="106.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">过滤</text>
+<use xlink:href="#ipen" transform="translate(1097 94) scale(1)" stroke="#f5f5f7" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1118" y="106.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">高亮</text>
+<use xlink:href="#imark" transform="translate(1188 94) scale(1)" stroke="#f5f5f7" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="1224" y="84" width="376" height="798" rx="0" fill="#202022" stroke="none" stroke-width="1"/>
+<path d="M1224.5 84L1224.5 882" fill="none" stroke="#38383a" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M1224 83.5L1600 83.5" fill="none" stroke="#38383a" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<text x="1242" y="109.8" fill="#f5f5f7" font-size="14" font-weight="600" text-anchor="start" xml:space="preserve">通信监视器</text>
+<use xlink:href="#ipin" transform="translate(1532 97) scale(1)" stroke="#f5f5f7" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<use xlink:href="#iclose" transform="translate(1564 97) scale(1)" stroke="#f5f5f7" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1224 126.5L1600 126.5" fill="none" stroke="#38383a" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<circle cx="1247" cy="149" r="4" fill="#7cdaa2" stroke="none" stroke-width="1.5"/>
+<text x="1259" y="153.8" fill="#f5f5f7" font-size="14" font-weight="600" text-anchor="start" xml:space="preserve">VIRT1</text>
+<text x="1582" y="153.5" fill="#7cdaa2" font-size="13" font-weight="400" text-anchor="end" xml:space="preserve">已连接</text>
+<text x="1248" y="187.5" fill="#aeaeb2" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">速率历史</text>
+<text x="1329" y="187.5" fill="#aeaeb2" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">通信事件 · 1</text>
+<rect x="1422.5" y="171" width="79" height="24" rx="5" fill="#293d54" stroke="#42648a" stroke-width="1"/>
+<text x="1462" y="187.5" fill="#62afff" font-size="13" font-weight="600" text-anchor="middle" xml:space="preserve">日志观察</text>
+<path d="M1242 205.5L1582 205.5" fill="none" stroke="#38383a" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M1242 840.5L1582 840.5" fill="none" stroke="#38383a" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<use xlink:href="#iright" transform="translate(1242 853) scale(1)" stroke="#f5f5f7" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1263" y="865.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">诊断信息</text>
+<use xlink:href="#icopy" transform="translate(1498 853) scale(1)" stroke="#62afff" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1519" y="865.5" fill="#62afff" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">复制诊断</text>
+<path d="M359.5 120L359.5 426" fill="none" stroke="#333337" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M474.5 120L474.5 426" fill="none" stroke="#333337" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M556.5 120L556.5 426" fill="none" stroke="#333337" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<text x="236" y="138.2" fill="#64d2d0" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">14:32:21.000</text>
+<text x="450" y="137.8" fill="#aeaeb2" font-size="14" font-weight="400" text-anchor="end" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">100</text>
+<text x="489" y="138.2" fill="#64d2d0" font-size="15" font-weight="600" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">↓ RX</text>
+<text x="571" y="138.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">T=</text>
+<text x="587.5" y="138.2" fill="#70adff" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">36.72</text>
+<text x="628.8" y="138.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">  </text>
+<text x="645.3" y="138.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">V=</text>
+<text x="661.8" y="138.2" fill="#70adff" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">11.95</text>
+<text x="703" y="138.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">  </text>
+<text x="719.5" y="138.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">I=</text>
+<text x="736" y="138.2" fill="#70adff" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">0.99</text>
+<text x="769" y="138.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">  </text>
+<text x="785.5" y="138.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">seq=</text>
+<text x="818.5" y="138.2" fill="#aeaeb2" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">0211</text>
+<text x="236" y="163.2" fill="#64d2d0" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">14:32:21.100</text>
+<text x="450" y="162.8" fill="#aeaeb2" font-size="14" font-weight="400" text-anchor="end" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">100</text>
+<text x="489" y="163.2" fill="#64d2d0" font-size="15" font-weight="600" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">↓ RX</text>
+<text x="571" y="163.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">T=</text>
+<text x="587.5" y="163.2" fill="#70adff" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">36.73</text>
+<text x="628.8" y="163.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">  </text>
+<text x="645.3" y="163.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">V=</text>
+<text x="661.8" y="163.2" fill="#70adff" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">12.07</text>
+<text x="703" y="163.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">  </text>
+<text x="719.5" y="163.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">I=</text>
+<text x="736" y="163.2" fill="#70adff" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">1.00</text>
+<text x="769" y="163.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">  </text>
+<text x="785.5" y="163.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">seq=</text>
+<text x="818.5" y="163.2" fill="#aeaeb2" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">0212</text>
+<text x="236" y="188.2" fill="#64d2d0" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">14:32:21.200</text>
+<text x="450" y="187.8" fill="#aeaeb2" font-size="14" font-weight="400" text-anchor="end" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">100</text>
+<text x="489" y="188.2" fill="#64d2d0" font-size="15" font-weight="600" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">↓ RX</text>
+<text x="571" y="188.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">T=</text>
+<text x="587.5" y="188.2" fill="#70adff" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">36.73</text>
+<text x="628.8" y="188.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">  </text>
+<text x="645.3" y="188.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">V=</text>
+<text x="661.8" y="188.2" fill="#70adff" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">12.13</text>
+<text x="703" y="188.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">  </text>
+<text x="719.5" y="188.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">I=</text>
+<text x="736" y="188.2" fill="#70adff" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">1.02</text>
+<text x="769" y="188.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">  </text>
+<text x="785.5" y="188.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">seq=</text>
+<text x="818.5" y="188.2" fill="#aeaeb2" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">0213</text>
+<text x="236" y="213.2" fill="#64d2d0" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">14:32:21.300</text>
+<text x="450" y="212.8" fill="#aeaeb2" font-size="14" font-weight="400" text-anchor="end" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">100</text>
+<text x="489" y="213.2" fill="#64d2d0" font-size="15" font-weight="600" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">↓ RX</text>
+<text x="571" y="213.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">T=</text>
+<text x="587.5" y="213.2" fill="#70adff" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">36.72</text>
+<text x="628.8" y="213.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">  </text>
+<text x="645.3" y="213.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">V=</text>
+<text x="661.8" y="213.2" fill="#70adff" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">12.12</text>
+<text x="703" y="213.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">  </text>
+<text x="719.5" y="213.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">I=</text>
+<text x="736" y="213.2" fill="#70adff" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">1.13</text>
+<text x="769" y="213.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">  </text>
+<text x="785.5" y="213.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">seq=</text>
+<text x="818.5" y="213.2" fill="#aeaeb2" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">0214</text>
+<text x="236" y="238.2" fill="#64d2d0" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">14:32:21.400</text>
+<text x="450" y="237.8" fill="#aeaeb2" font-size="14" font-weight="400" text-anchor="end" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">100</text>
+<text x="489" y="238.2" fill="#64d2d0" font-size="15" font-weight="600" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">↓ RX</text>
+<text x="571" y="238.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">T=</text>
+<text x="587.5" y="238.2" fill="#70adff" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">36.71</text>
+<text x="628.8" y="238.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">  </text>
+<text x="645.3" y="238.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">V=</text>
+<text x="661.8" y="238.2" fill="#70adff" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">12.34</text>
+<text x="703" y="238.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">  </text>
+<text x="719.5" y="238.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">I=</text>
+<text x="736" y="238.2" fill="#70adff" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">1.34</text>
+<text x="769" y="238.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">  </text>
+<text x="785.5" y="238.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">seq=</text>
+<text x="818.5" y="238.2" fill="#aeaeb2" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">0215</text>
+<text x="236" y="263.2" fill="#64d2d0" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">14:32:21.500</text>
+<text x="450" y="262.8" fill="#aeaeb2" font-size="14" font-weight="400" text-anchor="end" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">100</text>
+<text x="489" y="263.2" fill="#64d2d0" font-size="15" font-weight="600" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">↓ RX</text>
+<text x="571" y="263.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">T=</text>
+<text x="587.5" y="263.2" fill="#70adff" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">36.69</text>
+<text x="628.8" y="263.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">  </text>
+<text x="645.3" y="263.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">V=</text>
+<text x="661.8" y="263.2" fill="#70adff" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">14.84</text>
+<text x="703" y="263.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">  </text>
+<text x="719.5" y="263.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">I=</text>
+<text x="736" y="263.2" fill="#70adff" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">1.51</text>
+<text x="769" y="263.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">  </text>
+<text x="785.5" y="263.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">seq=</text>
+<text x="818.5" y="263.2" fill="#aeaeb2" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">0216</text>
+<rect x="220" y="270.5" width="1004" height="25" rx="0" fill="#25384d" stroke="none" stroke-width="1"/>
+<rect x="220" y="270.5" width="3" height="25" rx="0" fill="#62afff" stroke="none" stroke-width="1"/>
+<text x="236" y="288.2" fill="#f5f5f7" font-size="15" font-weight="700" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">14:32:21.600</text>
+<text x="450" y="287.8" fill="#aeaeb2" font-size="14" font-weight="400" text-anchor="end" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">100</text>
+<text x="489" y="288.2" fill="#64d2d0" font-size="15" font-weight="600" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">↓ RX</text>
+<text x="571" y="288.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">T=</text>
+<text x="587.5" y="288.2" fill="#70adff" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">36.69</text>
+<text x="628.8" y="288.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">  </text>
+<text x="645.3" y="288.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">V=</text>
+<rect x="660.8" y="273.1" width="43.3" height="21" rx="2" fill="#644a20" stroke="none" stroke-width="1"/>
+<text x="661.8" y="288.2" fill="#ffe2a3" font-size="15" font-weight="700" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">18.50</text>
+<text x="703" y="288.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">  </text>
+<text x="719.5" y="288.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">I=</text>
+<text x="736" y="288.2" fill="#70adff" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">1.56</text>
+<text x="769" y="288.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">  </text>
+<text x="785.5" y="288.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">seq=</text>
+<text x="818.5" y="288.2" fill="#aeaeb2" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">0217</text>
+<use xlink:href="#iaim" transform="translate(1116 275) scale(1)" stroke="#ffb340" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1137" y="287.1" fill="#ffb340" font-size="12" font-weight="400" text-anchor="start" xml:space="preserve">区间最大</text>
+<text x="236" y="313.2" fill="#64d2d0" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">14:32:21.700</text>
+<text x="450" y="312.8" fill="#aeaeb2" font-size="14" font-weight="400" text-anchor="end" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">100</text>
+<text x="489" y="313.2" fill="#64d2d0" font-size="15" font-weight="600" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">↓ RX</text>
+<text x="571" y="313.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">T=</text>
+<text x="587.5" y="313.2" fill="#70adff" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">36.70</text>
+<text x="628.8" y="313.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">  </text>
+<text x="645.3" y="313.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">V=</text>
+<text x="661.8" y="313.2" fill="#70adff" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">14.69</text>
+<text x="703" y="313.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">  </text>
+<text x="719.5" y="313.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">I=</text>
+<text x="736" y="313.2" fill="#70adff" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">1.54</text>
+<text x="769" y="313.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">  </text>
+<text x="785.5" y="313.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">seq=</text>
+<text x="818.5" y="313.2" fill="#aeaeb2" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">0218</text>
+<text x="236" y="338.2" fill="#64d2d0" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">14:32:21.800</text>
+<text x="450" y="337.8" fill="#aeaeb2" font-size="14" font-weight="400" text-anchor="end" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">100</text>
+<text x="489" y="338.2" fill="#64d2d0" font-size="15" font-weight="600" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">↓ RX</text>
+<text x="571" y="338.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">T=</text>
+<text x="587.5" y="338.2" fill="#70adff" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">36.72</text>
+<text x="628.8" y="338.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">  </text>
+<text x="645.3" y="338.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">V=</text>
+<text x="661.8" y="338.2" fill="#70adff" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">12.15</text>
+<text x="703" y="338.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">  </text>
+<text x="719.5" y="338.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">I=</text>
+<text x="736" y="338.2" fill="#70adff" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">1.51</text>
+<text x="769" y="338.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">  </text>
+<text x="785.5" y="338.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">seq=</text>
+<text x="818.5" y="338.2" fill="#aeaeb2" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">0219</text>
+<text x="236" y="363.2" fill="#64d2d0" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">14:32:21.900</text>
+<text x="450" y="362.8" fill="#aeaeb2" font-size="14" font-weight="400" text-anchor="end" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">100</text>
+<text x="489" y="363.2" fill="#64d2d0" font-size="15" font-weight="600" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">↓ RX</text>
+<text x="571" y="363.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">T=</text>
+<text x="587.5" y="363.2" fill="#70adff" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">36.74</text>
+<text x="628.8" y="363.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">  </text>
+<text x="645.3" y="363.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">V=</text>
+<text x="661.8" y="363.2" fill="#70adff" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">11.82</text>
+<text x="703" y="363.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">  </text>
+<text x="719.5" y="363.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">I=</text>
+<text x="736" y="363.2" fill="#70adff" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">1.44</text>
+<text x="769" y="363.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">  </text>
+<text x="785.5" y="363.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">seq=</text>
+<text x="818.5" y="363.2" fill="#aeaeb2" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">0220</text>
+<text x="236" y="388.2" fill="#64d2d0" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">14:32:22.000</text>
+<text x="450" y="387.8" fill="#aeaeb2" font-size="14" font-weight="400" text-anchor="end" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">100</text>
+<text x="489" y="388.2" fill="#64d2d0" font-size="15" font-weight="600" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">↓ RX</text>
+<text x="571" y="388.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">T=</text>
+<text x="587.5" y="388.2" fill="#70adff" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">36.76</text>
+<text x="628.8" y="388.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">  </text>
+<text x="645.3" y="388.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">V=</text>
+<text x="661.8" y="388.2" fill="#70adff" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">11.67</text>
+<text x="703" y="388.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">  </text>
+<text x="719.5" y="388.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">I=</text>
+<text x="736" y="388.2" fill="#70adff" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">1.34</text>
+<text x="769" y="388.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">  </text>
+<text x="785.5" y="388.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">seq=</text>
+<text x="818.5" y="388.2" fill="#aeaeb2" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">0221</text>
+<text x="236" y="413.2" fill="#64d2d0" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">14:32:22.100</text>
+<text x="450" y="412.8" fill="#aeaeb2" font-size="14" font-weight="400" text-anchor="end" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">100</text>
+<text x="489" y="413.2" fill="#64d2d0" font-size="15" font-weight="600" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">↓ RX</text>
+<text x="571" y="413.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">T=</text>
+<text x="587.5" y="413.2" fill="#70adff" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">36.76</text>
+<text x="628.8" y="413.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">  </text>
+<text x="645.3" y="413.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">V=</text>
+<text x="661.8" y="413.2" fill="#70adff" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">11.75</text>
+<text x="703" y="413.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">  </text>
+<text x="719.5" y="413.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">I=</text>
+<text x="736" y="413.2" fill="#70adff" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">1.28</text>
+<text x="769" y="413.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">  </text>
+<text x="785.5" y="413.2" fill="#f5f5f7" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">seq=</text>
+<text x="818.5" y="413.2" fill="#aeaeb2" font-size="15" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">0222</text>
+<rect x="1217" y="333" width="4" height="88" rx="2" fill="#57575e" stroke="none" stroke-width="1"/>
+<rect x="220" y="425" width="1004" height="47" rx="0" fill="#202022" stroke="none" stroke-width="1"/>
+<path d="M220 425.5L1224 425.5" fill="none" stroke="#38383a" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M220 472.5L1224 472.5" fill="none" stroke="#38383a" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<rect x="692" y="426" width="56" height="4" rx="2" fill="#57575e" stroke="none" stroke-width="1"/>
+<use xlink:href="#itrend" transform="translate(238 441) scale(1.125)" stroke="#62afff" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="265" y="454.8" fill="#f5f5f7" font-size="14" font-weight="600" text-anchor="start" xml:space="preserve">数值趋势</text>
+<path d="M342.5 442L342.5 458" fill="none" stroke="#38383a" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<circle cx="362" cy="450" r="3.5" fill="#ffb340" stroke="none" stroke-width="1.5"/>
+<text x="374" y="454.5" fill="#ffb340" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">查看历史</text>
+<rect x="467.5" y="436.5" width="91" height="27" rx="5" fill="#141416" stroke="#57575e" stroke-width="1"/>
+<text x="477" y="454.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">8 秒</text>
+<use xlink:href="#idown" transform="translate(538 443) scale(0.875)" stroke="#aeaeb2" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="575" y="436" width="132" height="28" rx="6" fill="#141416" stroke="none" stroke-width="1"/>
+<text x="609" y="454.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="middle" xml:space="preserve">多轨道</text>
+<rect x="641.5" y="438.5" width="63" height="23" rx="5" fill="#293d54" stroke="#57575e" stroke-width="1"/>
+<text x="673" y="454.5" fill="#f5f5f7" font-size="13" font-weight="600" text-anchor="middle" xml:space="preserve">单通道</text>
+<rect x="725.5" y="436.5" width="93" height="27" rx="5" fill="#141416" stroke="#57575e" stroke-width="1"/>
+<text x="735" y="454.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">电压 · V</text>
+<use xlink:href="#idown" transform="translate(798 443) scale(0.875)" stroke="#aeaeb2" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<use xlink:href="#iundo" transform="translate(841 442) scale(1)" stroke="#62afff" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="862" y="454.5" fill="#62afff" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">恢复跟随</text>
+<use xlink:href="#icursor" transform="translate(944 442) scale(1)" stroke="#f5f5f7" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="965" y="454.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">游标</text>
+<rect x="1018.5" y="437" width="73" height="26" rx="5" fill="#293d54" stroke="#42648a" stroke-width="1"/>
+<use xlink:href="#irange" transform="translate(1026 442) scale(1)" stroke="#62afff" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1064" y="454.5" fill="#62afff" font-size="13" font-weight="600" text-anchor="middle" xml:space="preserve">区间</text>
+<path d="M1105.5 442L1105.5 458" fill="none" stroke="#38383a" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<use xlink:href="#imax" transform="translate(1123 442) scale(1)" stroke="#f5f5f7" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1144" y="454.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">专注</text>
+<use xlink:href="#iclose" transform="translate(1192 442) scale(1)" stroke="#aeaeb2" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="239" y="501.8" fill="#f5f5f7" font-size="14" font-weight="600" text-anchor="start" xml:space="preserve">电压</text>
+<text x="283" y="501.8" fill="#70adff" font-size="14" font-weight="600" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">V</text>
+<text x="320" y="501.5" fill="#aeaeb2" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">选中区间</text>
+<text x="398" y="501.8" fill="#f5f5f7" font-size="14" font-weight="600" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">14:32:20.000  —  14:32:24.000</text>
+<text x="665" y="501.8" fill="#aeaeb2" font-size="14" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">4.000 s</text>
+<use xlink:href="#iclose" transform="translate(1092 489) scale(1)" stroke="#aeaeb2" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1113" y="501.5" fill="#aeaeb2" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">清除区间</text>
+<rect x="526.8" y="548" width="443.5" height="260" rx="0" fill="#293d54" stroke="none" stroke-width="1"/>
+<path d="M305 548L1192 548" fill="none" stroke="#333337" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<text x="291" y="552.1" fill="#aeaeb2" font-size="12" font-weight="400" text-anchor="end" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">20</text>
+<path d="M305 600L1192 600" fill="none" stroke="#333337" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 4"/>
+<text x="291" y="604.1" fill="#aeaeb2" font-size="12" font-weight="400" text-anchor="end" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">18</text>
+<path d="M305 652L1192 652" fill="none" stroke="#333337" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 4"/>
+<text x="291" y="656.1" fill="#aeaeb2" font-size="12" font-weight="400" text-anchor="end" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">16</text>
+<path d="M305 704L1192 704" fill="none" stroke="#333337" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 4"/>
+<text x="291" y="708.1" fill="#aeaeb2" font-size="12" font-weight="400" text-anchor="end" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">14</text>
+<path d="M305 756L1192 756" fill="none" stroke="#333337" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 4"/>
+<text x="291" y="760.1" fill="#aeaeb2" font-size="12" font-weight="400" text-anchor="end" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">12</text>
+<path d="M305 808L1192 808" fill="none" stroke="#38383a" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<text x="291" y="812.1" fill="#aeaeb2" font-size="12" font-weight="400" text-anchor="end" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">10</text>
+<path d="M305 548L305 808" fill="none" stroke="#333337" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 4"/>
+<path d="M415.9 548L415.9 808" fill="none" stroke="#333337" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 4"/>
+<path d="M526.8 548L526.8 808" fill="none" stroke="#333337" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 4"/>
+<path d="M637.6 548L637.6 808" fill="none" stroke="#333337" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 4"/>
+<path d="M748.5 548L748.5 808" fill="none" stroke="#333337" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 4"/>
+<path d="M859.4 548L859.4 808" fill="none" stroke="#333337" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 4"/>
+<path d="M970.3 548L970.3 808" fill="none" stroke="#333337" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 4"/>
+<path d="M1081.1 548L1081.1 808" fill="none" stroke="#333337" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 4"/>
+<path d="M1192 548L1192 808" fill="none" stroke="#333337" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 4"/>
+<path d="M305 761.5L316.1 760.2L327.2 758.3L338.3 759.1L349.4 759.6L360.4 757.8L371.5 756.8L382.6 758.3L393.7 758.6L404.8 757L415.9 757.3L427 759.4L438.1 759.1L449.1 758.1L460.2 759.6L471.3 761.7L482.4 760.9L493.5 760.4L504.6 762.5L515.7 763.5L526.8 762L537.8 762.2L548.9 763.8L560 763.3L571.1 761.2L582.2 761.5L593.3 762L604.4 759.9L615.5 757.6L626.5 757.8L637.6 757.3L648.7 754.2L659.8 752.6L670.9 752.9L682 747.2L693.1 682.2L704.2 587L715.2 686.1L726.3 752.1L737.4 760.7L748.5 764.6L759.6 762.5L770.7 755L781.8 749.2L792.9 748.7L803.9 748.5L815 747.4L826.1 748.7L837.2 751.3L848.3 751.6L859.4 751.3L870.5 753.4L881.6 755.5L892.6 755L903.7 755L914.8 757.3L925.9 758.1L937 756.8L948.1 757L959.2 758.9L970.3 758.3L981.3 756.5L992.4 757L1003.5 758.1L1014.6 756.5L1025.7 755.2L1036.8 756.5L1047.9 757L1059 755.2L1070 755L1081.1 756.8L1092.2 756.8L1103.3 755.5L1114.4 756.8L1125.5 758.9L1136.6 758.6L1147.7 758.1L1158.7 760.4L1169.8 762.2L1180.9 761.5L1192 762" fill="none" stroke="#70adff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+<circle cx="526.8" cy="762" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="537.8" cy="762.2" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="548.9" cy="763.8" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="560" cy="763.3" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="571.1" cy="761.2" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="582.2" cy="761.5" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="593.3" cy="762" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="604.4" cy="759.9" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="615.5" cy="757.6" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="626.5" cy="757.8" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="637.6" cy="757.3" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="648.7" cy="754.2" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="659.8" cy="752.6" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="670.9" cy="752.9" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="682" cy="747.2" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="693.1" cy="682.2" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="704.2" cy="587" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="715.2" cy="686.1" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="726.3" cy="752.1" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="737.4" cy="760.7" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="748.5" cy="764.6" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="759.6" cy="762.5" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="770.7" cy="755" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="781.8" cy="749.2" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="792.9" cy="748.7" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="803.9" cy="748.5" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="815" cy="747.4" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="826.1" cy="748.7" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="837.2" cy="751.3" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="848.3" cy="751.6" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="859.4" cy="751.3" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="870.5" cy="753.4" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="881.6" cy="755.5" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="892.6" cy="755" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="903.7" cy="755" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="914.8" cy="757.3" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="925.9" cy="758.1" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="937" cy="756.8" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="948.1" cy="757" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="959.2" cy="758.9" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<circle cx="970.3" cy="758.3" r="2.1" fill="#141416" stroke="#70adff" stroke-width="1.25"/>
+<path d="M526.8 548L526.8 808" fill="none" stroke="#62afff" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" />
+<rect x="522.8" y="544" width="8" height="14" rx="2" fill="#62afff" stroke="none" stroke-width="1"/>
+<path d="M526.8 547L526.8 555" fill="none" stroke="#141416" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M970.3 548L970.3 808" fill="none" stroke="#62afff" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" />
+<rect x="966.3" y="544" width="8" height="14" rx="2" fill="#62afff" stroke="none" stroke-width="1"/>
+<path d="M970.3 547L970.3 555" fill="none" stroke="#141416" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<text x="305" y="832.1" fill="#aeaeb2" font-size="12" font-weight="400" text-anchor="middle" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">14:32:18</text>
+<text x="415.9" y="832.1" fill="#aeaeb2" font-size="12" font-weight="400" text-anchor="middle" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">14:32:19</text>
+<text x="526.8" y="832.1" fill="#aeaeb2" font-size="12" font-weight="400" text-anchor="middle" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">14:32:20</text>
+<text x="637.6" y="832.1" fill="#aeaeb2" font-size="12" font-weight="400" text-anchor="middle" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">14:32:21</text>
+<text x="748.5" y="832.1" fill="#aeaeb2" font-size="12" font-weight="400" text-anchor="middle" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">14:32:22</text>
+<text x="859.4" y="832.1" fill="#aeaeb2" font-size="12" font-weight="400" text-anchor="middle" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">14:32:23</text>
+<text x="970.3" y="832.1" fill="#aeaeb2" font-size="12" font-weight="400" text-anchor="middle" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">14:32:24</text>
+<text x="1081.1" y="832.1" fill="#aeaeb2" font-size="12" font-weight="400" text-anchor="middle" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">14:32:25</text>
+<text x="1192" y="832.1" fill="#aeaeb2" font-size="12" font-weight="400" text-anchor="middle" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">14:32:26</text>
+<path d="M704.2 541L704.2 808" fill="none" stroke="#ff8787" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 3"/>
+<circle cx="704.2" cy="587" r="5.3" fill="#141416" stroke="#ff8787" stroke-width="2"/>
+<circle cx="704.2" cy="587" r="2" fill="#ff8787" stroke="none" stroke-width="1.5"/>
+<path d="M711.2 587L732.2 587" fill="none" stroke="#ff8787" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<rect x="732.2" y="560" width="163" height="54" rx="6" fill="#141416" stroke="#ff8787" stroke-width="1"/>
+<text x="745.2" y="580.1" fill="#ff8787" font-size="12" font-weight="600" text-anchor="start" xml:space="preserve">最大</text>
+<text x="785.2" y="581.5" fill="#ff8787" font-size="16" font-weight="600" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">18.50 V</text>
+<text x="745.2" y="602.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">14:32:21.600</text>
+<circle cx="748.5" cy="764.6" r="4" fill="#141416" stroke="#70adff" stroke-width="2"/>
+<path d="M752.5 767.6L770.5 783.6" fill="none" stroke="#70adff" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<text x="776.5" y="787.7" fill="#f5f5f7" font-size="12" font-weight="400" text-anchor="start" xml:space="preserve">最小</text>
+<text x="810.5" y="788.4" fill="#70adff" font-size="14" font-weight="600" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">11.67 V</text>
+<path d="M220 844.5L1224 844.5" fill="none" stroke="#38383a" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<use xlink:href="#irange" transform="translate(240 854) scale(1)" stroke="#62afff" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="261" y="866.5" fill="#62afff" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">已选 41 个样本</text>
+<text x="397" y="866.1" fill="#aeaeb2" font-size="12" font-weight="400" text-anchor="start" xml:space="preserve">拖动边界调整区间</text>
+<text x="1192" y="866.5" fill="#aeaeb2" font-size="13" font-weight="400" text-anchor="end" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">Δt  4.000 s</text>
+<use xlink:href="#iback" transform="translate(1242 225) scale(1)" stroke="#aeaeb2" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1263" y="237.5" fill="#aeaeb2" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">观察项</text>
+<text x="1337" y="237.8" fill="#f5f5f7" font-size="14" font-weight="600" text-anchor="start" xml:space="preserve">区间统计</text>
+<rect x="1480.5" y="219.5" width="101" height="27" rx="5" fill="#141416" stroke="#57575e" stroke-width="1"/>
+<text x="1490" y="237.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">电压 · V</text>
+<use xlink:href="#idown" transform="translate(1561 226) scale(0.875)" stroke="#aeaeb2" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1242" y="279.8" fill="#f5f5f7" font-size="14" font-weight="600" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">14:32:20.000</text>
+<use xlink:href="#iarrow" transform="translate(1372 267) scale(1)" stroke="#aeaeb2" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1415" y="279.8" fill="#f5f5f7" font-size="14" font-weight="600" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">14:32:24.000</text>
+<text x="1242" y="312.5" fill="#aeaeb2" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">时长</text>
+<text x="1280" y="312.8" fill="#f5f5f7" font-size="14" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">4.000 s</text>
+<text x="1581" y="312.5" fill="#aeaeb2" font-size="13" font-weight="400" text-anchor="end" xml:space="preserve">41 个样本  ·  10 Hz</text>
+<path d="M1242 334.5L1581 334.5" fill="none" stroke="#38383a" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<rect x="1236" y="346" width="346" height="42" rx="4" fill="#25384d" stroke="none" stroke-width="1"/>
+<rect x="1236" y="349" width="3" height="36" rx="1" fill="#62afff" stroke="none" stroke-width="1"/>
+<text x="1247" y="371.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">最大值</text>
+<text x="1318" y="372.5" fill="#ff8787" font-size="16" font-weight="600" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">18.50 V</text>
+<text x="1426" y="371.5" fill="#62afff" font-size="13" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">14:32:21.600</text>
+<use xlink:href="#iaim" transform="translate(1558 359) scale(1)" stroke="#62afff" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1247" y="420.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">最小值</text>
+<text x="1318" y="421.5" fill="#f5f5f7" font-size="16" font-weight="600" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">11.67 V</text>
+<text x="1426" y="420.5" fill="#62afff" font-size="13" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">14:32:22.000</text>
+<use xlink:href="#iaim" transform="translate(1558 408) scale(1)" stroke="#62afff" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1247" y="469.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">平均值</text>
+<text x="1318" y="470.5" fill="#f5f5f7" font-size="16" font-weight="600" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">12.29 V</text>
+<text x="1247" y="518.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">峰峰值</text>
+<text x="1318" y="519.5" fill="#f5f5f7" font-size="16" font-weight="600" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">6.83 V</text>
+<path d="M1242 545.5L1581 545.5" fill="none" stroke="#38383a" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<text x="1242" y="579.8" fill="#f5f5f7" font-size="14" font-weight="600" text-anchor="start" xml:space="preserve">峰值原文</text>
+<text x="1581" y="579.5" fill="#64d2d0" font-size="13" font-weight="600" text-anchor="end" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">RX  #0217</text>
+<rect x="1242" y="597" width="340" height="81" rx="5" fill="#141416" stroke="#38383a" stroke-width="1"/>
+<text x="1254" y="625.5" fill="#aeaeb2" font-size="13" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">14:32:21.600</text>
+<text x="1254" y="655.8" fill="#f5f5f7" font-size="14" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">T=</text>
+<text x="1269.4" y="655.8" fill="#70adff" font-size="14" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">36.69</text>
+<text x="1307.9" y="655.8" fill="#f5f5f7" font-size="14" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">  </text>
+<text x="1323.3" y="655.8" fill="#f5f5f7" font-size="14" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">V=</text>
+<rect x="1337.7" y="641.8" width="40.5" height="19.6" rx="2" fill="#644a20" stroke="none" stroke-width="1"/>
+<text x="1338.7" y="655.8" fill="#ffe2a3" font-size="14" font-weight="700" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">18.50</text>
+<text x="1377.2" y="655.8" fill="#f5f5f7" font-size="14" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">  </text>
+<text x="1392.6" y="655.8" fill="#f5f5f7" font-size="14" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">I=</text>
+<text x="1408" y="655.8" fill="#70adff" font-size="14" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">1.56</text>
+<text x="1438.8" y="655.8" fill="#f5f5f7" font-size="14" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">  </text>
+<text x="1454.2" y="655.8" fill="#f5f5f7" font-size="14" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">seq=</text>
+<text x="1485" y="655.8" fill="#aeaeb2" font-size="14" font-weight="400" text-anchor="start" font-family="Consolas, Microsoft YaHei UI, monospace" xml:space="preserve">0217</text>
+<use xlink:href="#iaim" transform="translate(1242 700) scale(1)" stroke="#62afff" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1263" y="712.5" fill="#62afff" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">定位原文</text>
+<use xlink:href="#icopy" transform="translate(1494 700) scale(1)" stroke="#62afff" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1515" y="712.5" fill="#62afff" font-size="13" font-weight="400" text-anchor="start" xml:space="preserve">复制原文</text>
+<path d="M1242 737.5L1581 737.5" fill="none" stroke="#38383a" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<rect x="1242.5" y="758.5" width="339" height="33" rx="5" fill="#141416" stroke="#57575e" stroke-width="1"/>
+<use xlink:href="#isave" transform="translate(1250 767) scale(1)" stroke="#f5f5f7" fill="none" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1421" y="779.5" fill="#f5f5f7" font-size="13" font-weight="400" text-anchor="middle" xml:space="preserve">导出所选区间 CSV</text>
+<text x="1412" y="817.1" fill="#aeaeb2" font-size="12" font-weight="400" text-anchor="middle" xml:space="preserve">包含时间、数值与原始行号</text>
+</svg>

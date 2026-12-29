@@ -1,0 +1,470 @@
+{
+	"1000": {
+		"Type": "trice",
+		"Strg": "System start"
+	},
+	"1001": {
+		"Type": "trice",
+		"Strg": "dbg:Trice test begin"
+	},
+	"1002": {
+		"Type": "trice",
+		"Strg": "info:中文测试 STM32H7 100%%"
+	},
+	"1003": {
+		"Type": "trice",
+		"Strg": "wrn:sample warning"
+	},
+	"1004": {
+		"Type": "trice",
+		"Strg": "err:sample error"
+	},
+	"1005": {
+		"Type": "trice",
+		"Strg": "escapes: \\\"quote\\\" \\\\ tab\\tend\\n"
+	},
+	"1006": {
+		"Type": "TRice8",
+		"Strg": "i8=%d..%d u8=%u char=%c"
+	},
+	"1007": {
+		"Type": "TRice16",
+		"Strg": "i16=%d..%d u16=%u zero=%u"
+	},
+	"1008": {
+		"Type": "trice",
+		"Strg": "i32=%d..%d u32=%u"
+	},
+	"1009": {
+		"Type": "TRice64",
+		"Strg": "i64=%d..%d u64=%u"
+	},
+	"1010": {
+		"Type": "trice",
+		"Strg": "hex=%08X bin=%08b oct=%o"
+	},
+	"1011": {
+		"Type": "trice",
+		"Strg": "left=[%-6d] right=[%6d] sign=%+d"
+	},
+	"1012": {
+		"Type": "trice",
+		"Strg": "float=%.3f sci=%.2e"
+	},
+	"1013": {
+		"Type": "TRice64",
+		"Strg": "double=%.9f"
+	},
+	"1014": {
+		"Type": "TRICE_S",
+		"Strg": "runtime=%s"
+	},
+	"1015": {
+		"Type": "TRICE_N",
+		"Strg": "slice=%s"
+	},
+	"1016": {
+		"Type": "TRICE8_B",
+		"Strg": "%02X "
+	},
+	"1017": {
+		"Type": "TRICE16_B",
+		"Strg": "%04X "
+	},
+	"1018": {
+		"Type": "TRICE32_B",
+		"Strg": "%08X "
+	},
+	"1019": {
+		"Type": "TRICE64_B",
+		"Strg": "%016X "
+	},
+	"1020": {
+		"Type": "trice32",
+		"Strg": "no stamp"
+	},
+	"1021": {
+		"Type": "Trice32",
+		"Strg": "stamp16"
+	},
+	"1022": {
+		"Type": "TRice32",
+		"Strg": "stamp32"
+	},
+	"1023": {
+		"Type": "trice",
+		"Strg": "args 0"
+	},
+	"1024": {
+		"Type": "trice",
+		"Strg": "args 1: %u"
+	},
+	"1025": {
+		"Type": "trice",
+		"Strg": "args 2: %u %u"
+	},
+	"1026": {
+		"Type": "trice",
+		"Strg": "args 3: %u %u %u"
+	},
+	"1027": {
+		"Type": "trice",
+		"Strg": "args 4: %u %u %u %u"
+	},
+	"1028": {
+		"Type": "trice",
+		"Strg": "args 5: %u %u %u %u %u"
+	},
+	"1029": {
+		"Type": "trice",
+		"Strg": "args 6: %u %u %u %u %u %u"
+	},
+	"1030": {
+		"Type": "trice",
+		"Strg": "args 7: %u %u %u %u %u %u %u"
+	},
+	"1031": {
+		"Type": "trice",
+		"Strg": "args 8: %u %u %u %u %u %u %u %u"
+	},
+	"1032": {
+		"Type": "trice",
+		"Strg": "args 9: %u %u %u %u %u %u %u %u %u"
+	},
+	"1033": {
+		"Type": "trice",
+		"Strg": "args 10: %u %u %u %u %u %u %u %u %u %u"
+	},
+	"1034": {
+		"Type": "trice",
+		"Strg": "args 11: %u %u %u %u %u %u %u %u %u %u %u"
+	},
+	"1035": {
+		"Type": "trice",
+		"Strg": "args 12: %u %u %u %u %u %u %u %u %u %u %u %u"
+	},
+	"1036": {
+		"Type": "trice",
+		"Strg": "burst %u"
+	},
+	"1037": {
+		"Type": "trice",
+		"Strg": "burst attempts=128 enqueue_cycles=%u drained_cycles=%u cpu_hz=%u"
+	},
+	"1038": {
+		"Type": "trice",
+		"Strg": "burst dropped=%u dma_errors=%u"
+	},
+	"1039": {
+		"Type": "trice",
+		"Strg": "info:Trice test end"
+	},
+	"1040": {
+		"Type": "trice",
+		"Strg": "info:extended begin"
+	},
+	"1041": {
+		"Type": "trice",
+		"Strg": "pad=[%+08d][% d][%08x]"
+	},
+	"1042": {
+		"Type": "trice",
+		"Strg": "radix=%#x %#X %#o"
+	},
+	"1043": {
+		"Type": "trice",
+		"Strg": "precision=%.6d literal=%%"
+	},
+	"1044": {
+		"Type": "trice",
+		"Strg": "f32=%E %g %G"
+	},
+	"1045": {
+		"Type": "TRice64",
+		"Strg": "f64=%E %g %G"
+	},
+	"1046": {
+		"Type": "TRice32",
+		"Strg": "special32=%f %f %f"
+	},
+	"1047": {
+		"Type": "TRice64",
+		"Strg": "special64=%f %f %f"
+	},
+	"1048": {
+		"Type": "TRICE32_B",
+		"Strg": "%.6g "
+	},
+	"1049": {
+		"Type": "TRICE64_B",
+		"Strg": "%.9g "
+	},
+	"1050": {
+		"Type": "TRICE_S",
+		"Strg": "empty=[%s]"
+	},
+	"1051": {
+		"Type": "TRICE_S",
+		"Strg": "unicode=[%s]"
+	},
+	"1052": {
+		"Type": "TRICE_N",
+		"Strg": "slice0=[%s]"
+	},
+	"1053": {
+		"Type": "TRICE_N",
+		"Strg": "slice3=[%s]"
+	},
+	"1054": {
+		"Type": "TRICE8_B",
+		"Strg": "%02X "
+	},
+	"1055": {
+		"Type": "trice",
+		"Strg": "fragment A "
+	},
+	"1056": {
+		"Type": "trice",
+		"Strg": "fragment B\\r\\n"
+	},
+	"1057": {
+		"Type": "trice",
+		"Strg": "line1\\nline2\\n"
+	},
+	"1058": {
+		"Type": "trice",
+		"Strg": "info:V=%d I=%d T=%d"
+	},
+	"1059": {
+		"Type": "TRice8",
+		"Strg": "width8 n0 "
+	},
+	"1060": {
+		"Type": "TRice8",
+		"Strg": "width8 n1 %u"
+	},
+	"1061": {
+		"Type": "TRice8",
+		"Strg": "width8 n2 %u %u"
+	},
+	"1062": {
+		"Type": "TRice8",
+		"Strg": "width8 n3 %u %u %u"
+	},
+	"1063": {
+		"Type": "TRice8",
+		"Strg": "width8 n4 %u %u %u %u"
+	},
+	"1064": {
+		"Type": "TRice8",
+		"Strg": "width8 n5 %u %u %u %u %u"
+	},
+	"1065": {
+		"Type": "TRice8",
+		"Strg": "width8 n6 %u %u %u %u %u %u"
+	},
+	"1066": {
+		"Type": "TRice8",
+		"Strg": "width8 n7 %u %u %u %u %u %u %u"
+	},
+	"1067": {
+		"Type": "TRice8",
+		"Strg": "width8 n8 %u %u %u %u %u %u %u %u"
+	},
+	"1068": {
+		"Type": "TRice8",
+		"Strg": "width8 n9 %u %u %u %u %u %u %u %u %u"
+	},
+	"1069": {
+		"Type": "TRice8",
+		"Strg": "width8 n10 %u %u %u %u %u %u %u %u %u %u"
+	},
+	"1070": {
+		"Type": "TRice8",
+		"Strg": "width8 n11 %u %u %u %u %u %u %u %u %u %u %u"
+	},
+	"1071": {
+		"Type": "TRice8",
+		"Strg": "width8 n12 %u %u %u %u %u %u %u %u %u %u %u %u"
+	},
+	"1072": {
+		"Type": "TRice16",
+		"Strg": "width16 n0 "
+	},
+	"1073": {
+		"Type": "TRice16",
+		"Strg": "width16 n1 %u"
+	},
+	"1074": {
+		"Type": "TRice16",
+		"Strg": "width16 n2 %u %u"
+	},
+	"1075": {
+		"Type": "TRice16",
+		"Strg": "width16 n3 %u %u %u"
+	},
+	"1076": {
+		"Type": "TRice16",
+		"Strg": "width16 n4 %u %u %u %u"
+	},
+	"1077": {
+		"Type": "TRice16",
+		"Strg": "width16 n5 %u %u %u %u %u"
+	},
+	"1078": {
+		"Type": "TRice16",
+		"Strg": "width16 n6 %u %u %u %u %u %u"
+	},
+	"1079": {
+		"Type": "TRice16",
+		"Strg": "width16 n7 %u %u %u %u %u %u %u"
+	},
+	"1080": {
+		"Type": "TRice16",
+		"Strg": "width16 n8 %u %u %u %u %u %u %u %u"
+	},
+	"1081": {
+		"Type": "TRice16",
+		"Strg": "width16 n9 %u %u %u %u %u %u %u %u %u"
+	},
+	"1082": {
+		"Type": "TRice16",
+		"Strg": "width16 n10 %u %u %u %u %u %u %u %u %u %u"
+	},
+	"1083": {
+		"Type": "TRice16",
+		"Strg": "width16 n11 %u %u %u %u %u %u %u %u %u %u %u"
+	},
+	"1084": {
+		"Type": "TRice16",
+		"Strg": "width16 n12 %u %u %u %u %u %u %u %u %u %u %u %u"
+	},
+	"1085": {
+		"Type": "TRice32",
+		"Strg": "width32 n0 "
+	},
+	"1086": {
+		"Type": "TRice32",
+		"Strg": "width32 n1 %u"
+	},
+	"1087": {
+		"Type": "TRice32",
+		"Strg": "width32 n2 %u %u"
+	},
+	"1088": {
+		"Type": "TRice32",
+		"Strg": "width32 n3 %u %u %u"
+	},
+	"1089": {
+		"Type": "TRice32",
+		"Strg": "width32 n4 %u %u %u %u"
+	},
+	"1090": {
+		"Type": "TRice32",
+		"Strg": "width32 n5 %u %u %u %u %u"
+	},
+	"1091": {
+		"Type": "TRice32",
+		"Strg": "width32 n6 %u %u %u %u %u %u"
+	},
+	"1092": {
+		"Type": "TRice32",
+		"Strg": "width32 n7 %u %u %u %u %u %u %u"
+	},
+	"1093": {
+		"Type": "TRice32",
+		"Strg": "width32 n8 %u %u %u %u %u %u %u %u"
+	},
+	"1094": {
+		"Type": "TRice32",
+		"Strg": "width32 n9 %u %u %u %u %u %u %u %u %u"
+	},
+	"1095": {
+		"Type": "TRice32",
+		"Strg": "width32 n10 %u %u %u %u %u %u %u %u %u %u"
+	},
+	"1096": {
+		"Type": "TRice32",
+		"Strg": "width32 n11 %u %u %u %u %u %u %u %u %u %u %u"
+	},
+	"1097": {
+		"Type": "TRice32",
+		"Strg": "width32 n12 %u %u %u %u %u %u %u %u %u %u %u %u"
+	},
+	"1098": {
+		"Type": "TRice64",
+		"Strg": "width64 n0 "
+	},
+	"1099": {
+		"Type": "TRice64",
+		"Strg": "width64 n1 %u"
+	},
+	"1100": {
+		"Type": "TRice64",
+		"Strg": "width64 n2 %u %u"
+	},
+	"1101": {
+		"Type": "TRice64",
+		"Strg": "width64 n3 %u %u %u"
+	},
+	"1102": {
+		"Type": "TRice64",
+		"Strg": "width64 n4 %u %u %u %u"
+	},
+	"1103": {
+		"Type": "TRice64",
+		"Strg": "width64 n5 %u %u %u %u %u"
+	},
+	"1104": {
+		"Type": "TRice64",
+		"Strg": "width64 n6 %u %u %u %u %u %u"
+	},
+	"1105": {
+		"Type": "TRice64",
+		"Strg": "width64 n7 %u %u %u %u %u %u %u"
+	},
+	"1106": {
+		"Type": "TRice64",
+		"Strg": "width64 n8 %u %u %u %u %u %u %u %u"
+	},
+	"1107": {
+		"Type": "TRice64",
+		"Strg": "width64 n9 %u %u %u %u %u %u %u %u %u"
+	},
+	"1108": {
+		"Type": "TRice64",
+		"Strg": "width64 n10 %u %u %u %u %u %u %u %u %u %u"
+	},
+	"1109": {
+		"Type": "TRice64",
+		"Strg": "width64 n11 %u %u %u %u %u %u %u %u %u %u %u"
+	},
+	"1110": {
+		"Type": "TRice64",
+		"Strg": "width64 n12 %u %u %u %u %u %u %u %u %u %u %u %u"
+	},
+	"1111": {
+		"Type": "trice",
+		"Strg": "info:extended end"
+	},
+	"1112": {
+		"Type": "trice",
+		"Strg": "seq=%u V=%.3f I=%.3f T=%.3f PWM=%.0f"
+	},
+	"1113": {
+		"Type": "TRICE32_B",
+		"Strg": "%.3f "
+	},
+	"1114": {
+		"Type": "Trice32",
+		"Strg": "stamp16 seq=%u"
+	},
+	"1115": {
+		"Type": "trice",
+		"Strg": "seq=%u"
+	},
+	"1116": {
+		"Type": "trice",
+		"Strg": "stream n=%u dropped=%u dma_errors=%u cycles=%u"
+	}
+}

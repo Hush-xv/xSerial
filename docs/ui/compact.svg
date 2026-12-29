@@ -1,0 +1,184 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="640" viewBox="0 0 960 640" font-family="Segoe UI,Microsoft YaHei UI,sans-serif"><title>xSerial · compact · 模拟会话设计稿</title>
+<rect x="0" y="0" width="960" height="640" rx="0" fill="#FFFFFF" stroke="none"/>
+<rect x="0" y="0" width="960" height="40" rx="0" fill="#E9EEF5" stroke="none"/>
+<rect x="14" y="9" width="23" height="23" rx="6" fill="#205DCD" stroke="none"/>
+<path transform="translate(17 14)" stroke="#fff" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.9" d="M0 8h4V1h5v12h5V6h3"/>
+<text x="45" y="26" font-size="16" font-weight="700" fill="#1A2639" text-anchor="start" >xSerial</text>
+<rect x="120" y="5" width="204" height="35" rx="6" fill="#FFFFFF" stroke="none"/>
+<rect x="120" y="32" width="204" height="8" rx="0" fill="#FFFFFF" stroke="none"/>
+<rect x="134" y="19" width="8" height="8" rx="4" fill="#B92D40" stroke="none"/>
+<text x="151" y="28" font-size="13" font-weight="600" fill="#1A2639" text-anchor="start" >COM7  ·  电源板</text>
+<path transform="translate(298 19)" stroke="#596A80" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M0 0l9 9M9 0l-9 9"/>
+<rect x="342" y="19" width="8" height="8" rx="4" fill="#596A80" stroke="none"/>
+<text x="358" y="28" font-size="13" font-weight="400" fill="#596A80" text-anchor="start" >COM12  ·  从机</text>
+<path transform="translate(491 19)" stroke="#596A80" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M0 0l9 9M9 0l-9 9"/>
+<rect x="516" y="12" width="1" height="21" rx="0" fill="#DDE3EB" stroke="none"/>
+<path transform="translate(533 16)" stroke="#596A80" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M0 6h12M6 0v12"/>
+<path transform="translate(842 21)" stroke="#1A2639" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1" d="M0 0h10"/>
+<path transform="translate(886 16)" stroke="#1A2639" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1" d="M0 0h10v10h-10z"/>
+<path transform="translate(932 16)" stroke="#596A80" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M0 0l9 9M9 0l-9 9"/>
+<rect x="16" y="53" width="48" height="24" rx="4" fill="#E6EFFF" stroke="none"/>
+<text x="27" y="70" font-size="13" font-weight="600" fill="#205DCD" text-anchor="start" >模拟</text>
+<text x="81" y="70" font-size="13" font-weight="400" fill="#596A80" text-anchor="start" >串口</text>
+<rect x="119" y="51" width="138" height="28" rx="5" fill="#FFFFFF" stroke="#B8C4D5"/>
+<text x="129" y="70" font-size="13" font-weight="400" fill="#1A2639" text-anchor="start" >COM7   ·   CH340</text>
+<path transform="translate(239 63)" stroke="#596A80" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M0 0l4 4 4 -4"/>
+<text x="274" y="70" font-size="13" font-weight="400" fill="#596A80" text-anchor="start" >波特率</text>
+<rect x="324" y="51" width="110" height="28" rx="5" fill="#FFFFFF" stroke="#B8C4D5"/>
+<text x="334" y="70" font-size="13" font-weight="400" fill="#1A2639" text-anchor="start" >115200</text>
+<path transform="translate(416 63)" stroke="#596A80" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M0 0l4 4 4 -4"/>
+<rect x="446" y="51" width="86" height="28" rx="5" fill="#FFFFFF" stroke="#B8C4D5"/>
+<text x="456" y="70" font-size="13" font-weight="400" fill="#1A2639" text-anchor="start" >8N1</text>
+<path transform="translate(514 63)" stroke="#596A80" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M0 0l4 4 4 -4"/>
+<rect x="546" y="51" width="78" height="28" rx="5" fill="#FFFFFF" stroke="#B8C4D5"/>
+<text x="585" y="70" font-size="13" font-weight="500" fill="#1A2639" text-anchor="middle" >重新连接</text>
+<rect x="642" y="61" width="8" height="8" rx="4" fill="#B92D40" stroke="none"/>
+<text x="658" y="70" font-size="13" font-weight="600" fill="#B92D40" text-anchor="start" >已断开</text>
+<path transform="translate(772 58)" stroke="#596A80" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M0 0h17v14h-17zM11 0v14"/>
+<text x="796" y="70" font-size="13" font-weight="400" fill="#1A2639" text-anchor="start" >快捷指令</text>
+<rect x="864" y="55" width="1" height="20" rx="0" fill="#DDE3EB" stroke="none"/>
+<path transform="translate(884 58)" stroke="#596A80" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M0 2h14M0 8h14M0 14h14M5 0v4M10 6v4M4 12v4"/>
+<text x="906" y="70" font-size="13" font-weight="400" fill="#1A2639" text-anchor="start" >设置…</text>
+<rect x="0" y="90" width="960" height="1" rx="0" fill="#DDE3EB" stroke="none"/>
+<rect x="0" y="91" width="960" height="43" rx="0" fill="#F7F9FC" stroke="none"/>
+<rect x="16" y="98" width="116" height="28" rx="5" fill="#E9EEF5" stroke="none"/>
+<text x="45" y="117" font-size="13" font-weight="400" fill="#596A80" text-anchor="middle" >文本</text>
+<rect x="76" y="100" width="54" height="24" rx="4" fill="#FFFFFF" stroke="#DDE3EB"/>
+<text x="103" y="117" font-size="13" font-weight="600" fill="#205DCD" text-anchor="middle" >HEX</text>
+<rect x="146" y="98" width="105" height="28" rx="5" fill="#FFFFFF" stroke="#B8C4D5"/>
+<text x="156" y="117" font-size="13" font-weight="400" fill="#1A2639" text-anchor="start" >全部方向</text>
+<path transform="translate(233 110)" stroke="#596A80" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M0 0l4 4 4 -4"/>
+<rect x="370" y="102" width="1" height="20" rx="0" fill="#DDE3EB" stroke="none"/>
+<text x="389" y="117" font-size="13" font-weight="400" fill="#596A80" text-anchor="start" >16 字节 / 行</text>
+<path transform="translate(590 105)" stroke="#596A80" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M12 6a6 6 0 1 1 -12 0a6 6 0 1 1 12 0M10 10l5 5"/>
+<text x="614" y="117" font-size="13" font-weight="400" fill="#1A2639" text-anchor="start" >查找</text>
+<text x="695" y="117" font-size="13" font-weight="400" fill="#596A80" text-anchor="start" >只读历史</text>
+<rect x="767" y="102" width="1" height="20" rx="0" fill="#DDE3EB" stroke="none"/>
+<path transform="translate(787 105)" stroke="#596A80" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M7 0v10m-4-4 4 4 4-4M0 10v4h14v-4"/>
+<text x="809" y="117" font-size="13" font-weight="400" fill="#1A2639" text-anchor="start" >保存…</text>
+<text x="923" y="116" font-size="14" font-weight="600" fill="#596A80" text-anchor="start" >•••</text>
+<rect x="0" y="134" width="960" height="1" rx="0" fill="#DDE3EB" stroke="none"/>
+<rect x="0" y="135" width="960" height="43" rx="0" fill="#FFF0F0" stroke="none"/>
+<rect x="0" y="178" width="960" height="1" rx="0" fill="#DDE3EB" stroke="none"/>
+<text x="18" y="161" font-size="13" font-weight="500" fill="#B92D40" text-anchor="start" >COM7 已断开。定时发送已停止，草稿已保留。重新连接后需手动启动。</text>
+<text x="858" y="161" font-size="13" font-weight="400" fill="#B92D40" text-anchor="start" >查看详情…</text>
+<rect x="0" y="179" width="960" height="29" rx="0" fill="#F7F9FC" stroke="none"/>
+<rect x="0" y="208" width="960" height="1" rx="0" fill="#DDE3EB" stroke="none"/>
+<text x="18" y="198" font-size="12" font-weight="400" fill="#596A80" text-anchor="start" >行号</text>
+<text x="91" y="198" font-size="12" font-weight="400" fill="#596A80" text-anchor="start" >时间</text>
+<text x="221" y="198" font-size="12" font-weight="400" fill="#596A80" text-anchor="start" >方向</text>
+<text x="290" y="198" font-size="12" font-weight="400" fill="#596A80" text-anchor="start" >偏移量</text>
+<text x="391" y="198" font-size="12" font-weight="400" fill="#596A80" text-anchor="start" >十六进制</text>
+<text x="817" y="198" font-size="12" font-weight="400" fill="#596A80" text-anchor="start" >ASCII</text>
+<text x="63" y="228" font-size="13" font-weight="400" fill="#596A80" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">12401</text>
+<text x="91" y="228" font-size="14" font-weight="400" fill="#596A80" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">14:32:13.500</text>
+<text x="221" y="228" font-size="14" font-weight="600" fill="#6745BB" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↑ TX</text>
+<text x="290" y="228" font-size="14" font-weight="400" fill="#596A80" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">0001F400</text>
+<text x="391" y="228" font-size="14" font-weight="400" fill="#6745BB" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">61 64 63 20 72 65 61 64 0D 0A</text>
+<text x="817" y="228" font-size="14" font-weight="400" fill="#1A2639" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">adc read..</text>
+<text x="63" y="249" font-size="13" font-weight="400" fill="#596A80" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">12402</text>
+<text x="91" y="249" font-size="14" font-weight="400" fill="#596A80" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">14:32:13.663</text>
+<text x="221" y="249" font-size="14" font-weight="600" fill="#007669" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↓ RX</text>
+<text x="290" y="249" font-size="14" font-weight="400" fill="#596A80" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">0001F40A</text>
+<text x="391" y="249" font-size="14" font-weight="400" fill="#1A2639" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">56 3D 38 39 39 35 20 49 3D 31 32 34 30 0D 0A</text>
+<text x="817" y="249" font-size="14" font-weight="400" fill="#1A2639" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">V=8995 I=1240..</text>
+<text x="63" y="270" font-size="13" font-weight="400" fill="#596A80" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">12403</text>
+<text x="91" y="270" font-size="14" font-weight="400" fill="#596A80" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">14:32:13.826</text>
+<text x="221" y="270" font-size="14" font-weight="600" fill="#007669" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↓ RX</text>
+<text x="290" y="270" font-size="14" font-weight="400" fill="#596A80" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">0001F419</text>
+<text x="391" y="270" font-size="14" font-weight="400" fill="#1A2639" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">56 3D 38 39 39 36 20 49 3D 31 32 34 30 0D 0A</text>
+<text x="817" y="270" font-size="14" font-weight="400" fill="#1A2639" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">V=8996 I=1240..</text>
+<text x="63" y="291" font-size="13" font-weight="400" fill="#596A80" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">12404</text>
+<text x="91" y="291" font-size="14" font-weight="400" fill="#596A80" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">14:32:13.989</text>
+<text x="221" y="291" font-size="14" font-weight="600" fill="#007669" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↓ RX</text>
+<text x="290" y="291" font-size="14" font-weight="400" fill="#596A80" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">0001F428</text>
+<text x="391" y="291" font-size="14" font-weight="400" fill="#1A2639" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">56 3D 38 39 39 37 20 49 3D 31 32 34 30 0D 0A</text>
+<text x="817" y="291" font-size="14" font-weight="400" fill="#1A2639" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">V=8997 I=1240..</text>
+<text x="63" y="312" font-size="13" font-weight="400" fill="#596A80" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">12405</text>
+<text x="91" y="312" font-size="14" font-weight="400" fill="#596A80" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">14:32:14.152</text>
+<text x="221" y="312" font-size="14" font-weight="600" fill="#007669" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↓ RX</text>
+<text x="290" y="312" font-size="14" font-weight="400" fill="#596A80" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">0001F437</text>
+<text x="391" y="312" font-size="14" font-weight="400" fill="#1A2639" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">56 3D 38 39 39 38 20 49 3D 31 32 34 30 0D 0A</text>
+<text x="817" y="312" font-size="14" font-weight="400" fill="#1A2639" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">V=8998 I=1240..</text>
+<text x="63" y="333" font-size="13" font-weight="400" fill="#596A80" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">12406</text>
+<text x="91" y="333" font-size="14" font-weight="400" fill="#596A80" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">14:32:14.315</text>
+<text x="221" y="333" font-size="14" font-weight="600" fill="#007669" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↓ RX</text>
+<text x="290" y="333" font-size="14" font-weight="400" fill="#596A80" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">0001F446</text>
+<text x="391" y="333" font-size="14" font-weight="400" fill="#1A2639" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">56 3D 38 39 39 39 20 49 3D 31 32 34 30 0D 0A</text>
+<text x="817" y="333" font-size="14" font-weight="400" fill="#1A2639" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">V=8999 I=1240..</text>
+<text x="63" y="354" font-size="13" font-weight="400" fill="#596A80" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">12407</text>
+<text x="91" y="354" font-size="14" font-weight="400" fill="#596A80" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">14:32:14.478</text>
+<text x="221" y="354" font-size="14" font-weight="600" fill="#007669" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↓ RX</text>
+<text x="290" y="354" font-size="14" font-weight="400" fill="#596A80" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">0001F455</text>
+<text x="391" y="354" font-size="14" font-weight="400" fill="#1A2639" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">56 3D 39 30 30 30 20 49 3D 31 32 34 30 0D 0A</text>
+<text x="817" y="354" font-size="14" font-weight="400" fill="#1A2639" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">V=9000 I=1240..</text>
+<text x="63" y="375" font-size="13" font-weight="400" fill="#596A80" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">12408</text>
+<text x="91" y="375" font-size="14" font-weight="400" fill="#596A80" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">14:32:14.641</text>
+<text x="221" y="375" font-size="14" font-weight="600" fill="#6745BB" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↑ TX</text>
+<text x="290" y="375" font-size="14" font-weight="400" fill="#596A80" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">0001F464</text>
+<text x="391" y="375" font-size="14" font-weight="400" fill="#6745BB" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">61 64 63 20 72 65 61 64 0D 0A</text>
+<text x="817" y="375" font-size="14" font-weight="400" fill="#1A2639" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">adc read..</text>
+<text x="63" y="396" font-size="13" font-weight="400" fill="#596A80" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">12409</text>
+<text x="91" y="396" font-size="14" font-weight="400" fill="#596A80" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">14:32:14.804</text>
+<text x="221" y="396" font-size="14" font-weight="600" fill="#007669" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↓ RX</text>
+<text x="290" y="396" font-size="14" font-weight="400" fill="#596A80" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">0001F46E</text>
+<text x="391" y="396" font-size="14" font-weight="400" fill="#1A2639" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">56 3D 39 30 30 32 20 49 3D 31 32 34 30 0D 0A</text>
+<text x="817" y="396" font-size="14" font-weight="400" fill="#1A2639" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">V=9002 I=1240..</text>
+<text x="63" y="417" font-size="13" font-weight="400" fill="#596A80" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">12410</text>
+<text x="91" y="417" font-size="14" font-weight="400" fill="#596A80" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">14:32:14.967</text>
+<text x="221" y="417" font-size="14" font-weight="600" fill="#007669" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↓ RX</text>
+<text x="290" y="417" font-size="14" font-weight="400" fill="#596A80" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">0001F47D</text>
+<text x="391" y="417" font-size="14" font-weight="400" fill="#1A2639" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">56 3D 39 30 30 33 20 49 3D 31 32 34 30 0D 0A</text>
+<text x="817" y="417" font-size="14" font-weight="400" fill="#1A2639" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">V=9003 I=1240..</text>
+<text x="63" y="438" font-size="13" font-weight="400" fill="#596A80" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">12411</text>
+<text x="91" y="438" font-size="14" font-weight="400" fill="#596A80" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">14:32:15.130</text>
+<text x="221" y="438" font-size="14" font-weight="600" fill="#007669" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↓ RX</text>
+<text x="290" y="438" font-size="14" font-weight="400" fill="#596A80" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">0001F48C</text>
+<text x="391" y="438" font-size="14" font-weight="400" fill="#1A2639" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">56 3D 39 30 30 34 20 49 3D 31 32 34 30 0D 0A</text>
+<text x="817" y="438" font-size="14" font-weight="400" fill="#1A2639" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">V=9004 I=1240..</text>
+<rect x="76" y="179" width="1" height="281" rx="0" fill="#DDE3EB" stroke="none"/>
+<rect x="272" y="179" width="1" height="281" rx="0" fill="#DDE3EB" stroke="none"/>
+<rect x="953" y="369" width="4" height="81" rx="2" fill="#B8C4D5" stroke="none"/>
+<rect x="0" y="460" width="960" height="1" rx="0" fill="#DDE3EB" stroke="none"/>
+<rect x="0" y="461" width="960" height="43" rx="0" fill="#F7F9FC" stroke="none"/>
+<text x="16" y="488" font-size="14" font-weight="600" fill="#1A2639" text-anchor="start" >发送</text>
+<rect x="67" y="468" width="108" height="28" rx="5" fill="#E9EEF5" stroke="none"/>
+<rect x="69" y="470" width="50" height="24" rx="4" fill="#FFFFFF" stroke="#DDE3EB"/>
+<text x="94" y="487" font-size="13" font-weight="600" fill="#205DCD" text-anchor="middle" >文本</text>
+<text x="148" y="487" font-size="13" font-weight="400" fill="#596A80" text-anchor="middle" >HEX</text>
+<rect x="187" y="468" width="88" height="28" rx="5" fill="#FFFFFF" stroke="#B8C4D5"/>
+<text x="197" y="487" font-size="13" font-weight="400" fill="#1A2639" text-anchor="start" >UTF-8</text>
+<path transform="translate(257 480)" stroke="#596A80" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M0 0l4 4 4 -4"/>
+<text x="295" y="487" font-size="13" font-weight="400" fill="#596A80" text-anchor="start" >结束符</text>
+<rect x="346" y="468" width="104" height="28" rx="5" fill="#FFFFFF" stroke="#B8C4D5"/>
+<text x="356" y="487" font-size="13" font-weight="400" fill="#1A2639" text-anchor="start" >CR + LF</text>
+<path transform="translate(432 480)" stroke="#596A80" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M0 0l4 4 4 -4"/>
+<text x="686" y="487" font-size="13" font-weight="400" fill="#1A2639" text-anchor="start" >发送历史</text>
+<path transform="translate(753 481)" stroke="#596A80" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M0 0l4 4 4 -4"/>
+<rect x="781" y="473" width="1" height="18" rx="0" fill="#DDE3EB" stroke="none"/>
+<path transform="translate(802 475)" stroke="#596A80" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M14 7a7 7 0 1 1 -14 0a7 7 0 1 1 14 0M7 3v4l3 2"/>
+<text x="824" y="487" font-size="13" font-weight="400" fill="#1A2639" text-anchor="start" >定时发送…</text>
+<text x="904" y="487" font-size="13" font-weight="400" fill="#596A80" text-anchor="start" >已停</text>
+<rect x="0" y="504" width="960" height="1" rx="0" fill="#DDE3EB" stroke="none"/>
+<text x="18" y="533" font-size="14" font-weight="400" fill="#596A80" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">1</text>
+<text x="52" y="533" font-size="15" font-weight="400" fill="#1A2639" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">pd status</text>
+<text x="17" y="593" font-size="13" font-weight="400" fill="#596A80" text-anchor="start" >目标</text>
+<text x="55" y="593" font-size="14" font-weight="600" fill="#1A2639" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">COM7</text>
+<rect x="108" y="580" width="1" height="16" rx="0" fill="#DDE3EB" stroke="none"/>
+<text x="124" y="593" font-size="13" font-weight="400" fill="#596A80" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">11 B</text>
+<text x="171" y="593" font-size="13" font-weight="400" fill="#596A80" text-anchor="start" >含结束符</text>
+<rect x="791" y="568" width="153" height="34" rx="6" fill="#E9EEF5" stroke="none"/>
+<path transform="translate(809 578)" stroke="#596A80" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M0 0l15 7-15 7 3-7zM3 7h10"/>
+<text x="832" y="590" font-size="14" font-weight="600" fill="#596A80" text-anchor="start" >发送</text>
+<text x="876" y="590" font-size="13" font-weight="400" fill="#596A80" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">Ctrl ↵</text>
+<rect x="0" y="610" width="960" height="30" rx="0" fill="#E9EEF5" stroke="none"/>
+<rect x="0" y="610" width="960" height="1" rx="0" fill="#DDE3EB" stroke="none"/>
+<text x="16" y="630" font-size="13" font-weight="600" fill="#007669" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↓ RX</text>
+<text x="62" y="630" font-size="13" font-weight="400" fill="#1A2639" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">1,248,032 B    0 B/s</text>
+<rect x="267" y="618" width="1" height="14" rx="0" fill="#DDE3EB" stroke="none"/>
+<text x="287" y="630" font-size="13" font-weight="600" fill="#6745BB" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↑ TX</text>
+<text x="334" y="630" font-size="13" font-weight="400" fill="#1A2639" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">3,624 B    0 B/s</text>
+<rect x="512" y="618" width="1" height="14" rx="0" fill="#DDE3EB" stroke="none"/>
+<text x="532" y="630" font-size="12" font-weight="400" fill="#596A80" text-anchor="start" >积压 0 B　　缺口 0</text>
+<text x="944" y="630" font-size="12" font-weight="400" fill="#596A80" text-anchor="end" >未录制    ·    已断开</text>
+</svg>

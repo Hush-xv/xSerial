@@ -1,0 +1,4 @@
+*.bin binary
+upstream/** -text
+emitter/** -text
+fixtures/*.json -text

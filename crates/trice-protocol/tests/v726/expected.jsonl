@@ -1,0 +1,9 @@
+{"tag":"WARNING","level":"WARNING","message":"12.2 C\n","id":1000,"fields":{"temperature_c":12.25}}
+{"tag":"MESSAGE","level":"INFO","message":"val=65 %\tend","id":1001,"fields":{"x":65}}
+{"tag":"ERROR","level":"ERROR","message":"ERR:keep\\path\n","id":1002}
+{"tag":"untagged","level":"INFO","message":"zzz:raw","id":1003}
+{"tag":"NOTICE","level":"INFO","message":" a ","id":1004,"fields":{"txt":"a"}}
+{"tag":"DEBUG","level":"DEBUG","message":"abc(41)(42)\n","id":1005}
+{"tag":"ASSERT","level":"ERROR","message":"halt","id":1006}
+{"tag":"INFO","level":"INFO","message":"alias=7","id":1007}
+{"tag":"MESSAGE","level":"INFO","message":"A 41","id":1008,"fields":{"z":"A","a":"0x41"}}

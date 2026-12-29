@@ -1,0 +1,196 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="816" height="948" viewBox="0 0 816 948">
+<title>xSerial V6.0 · Trice 解码恢复对照</title>
+<rect width="816" height="948" fill="#eff1f5"/>
+<text x="32" y="35" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-size="14" fill="#0066cc" font-weight="600">xSerial   /   Trice</text>
+<text x="32" y="72" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-size="22" fill="#1d1d1f" font-weight="600">构建标识不匹配时，保留原始数据</text>
+<text x="637" y="34" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-size="13" fill="#595961" font-weight="400">V6.0    ·    静态设计稿</text>
+<text x="32" y="115" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-size="14" fill="#1d1d1f" font-weight="600">01    手动指定的字典与接收标识不符</text>
+<text x="424" y="115" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-size="14" fill="#1d1d1f" font-weight="600">02    恢复自动匹配，重新解析缓存</text>
+<svg x="32" y="131" width="360" height="790" viewBox="1080 84 360 790" overflow="hidden"><rect x="1080" y="84" width="360" height="790" fill="#ffffff"/><g id="5-trice-status">
+<rect x="1080" y="84" width="360" height="43" rx="0" fill="#f5f5f7" stroke="none"/>
+<rect x="1080" y="126" width="360" height="1" rx="0" fill="#e5e5ea" stroke="none"/>
+<text x="1096" y="109.76" fill="#1d1d1f" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="600" font-size="14" text-anchor="start" xml:space="preserve">Trice 嵌入式日志</text>
+<g transform="translate(1373 97) scale(0.6666666666666666)">
+<path d="M9 3h9l-2 9 3 4H5l3-4 1-9M12 16v6" fill="none" stroke="#595961" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(1410 97) scale(0.6666666666666666)">
+<path d="M6 6l12 12M6 18 18 6" fill="none" stroke="#595961" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<circle cx="1100" cy="152" r="4" fill="#126b41"/>
+<text x="1112" y="156.42" fill="#1d1d1f" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="600" font-size="13" text-anchor="start" xml:space="preserve">VIRT1</text>
+<g transform="translate(1192 144) scale(0.6666666666666666)">
+<path d="M3 19V5Q3 4 4 4H9L12 7H20Q21 7 21 8V10H6L3 19H20L23 10H20" fill="none" stroke="#1d1d1f" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="1213" y="156.42" fill="#1d1d1f" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">工具箱…</text>
+<rect x="1330.5" y="138.5" width="93" height="27" rx="5" fill="#ffffff" stroke="#b8bbca"/>
+<text x="1377" y="156.42" fill="#1d1d1f" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="middle" xml:space="preserve">停止采集</text>
+<text x="1097" y="195.42" fill="#595961" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">采集</text>
+<text x="1156" y="195.42" fill="#126b41" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="600" font-size="13" text-anchor="start" xml:space="preserve">运行中</text>
+<text x="1424" y="195.42" fill="#006e6c" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="end" xml:space="preserve">RX   199 B</text>
+<text x="1097" y="225.42" fill="#595961" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">解码</text>
+<g transform="translate(1154 213) scale(0.6666666666666666)">
+<path d="M10.5 4q1.5-2.5 3 0l8.5 15q.7 1.8-1.2 1.8H3q-1.6-.2-.8-2ZM12 9v5M12 17v.2" fill="none" stroke="#994400" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="1175" y="225.42" fill="#994400" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">构建标识不匹配</text>
+<text x="1097" y="255.42" fill="#595961" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">接收标识</text>
+<text x="1188" y="255.76" fill="#1d1d1f" font-family="Consolas, monospace" font-weight="400" font-size="14" text-anchor="start" xml:space="preserve">43249f7c837d</text>
+<text x="1097" y="283.42" fill="#595961" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">指定字典</text>
+<text x="1188" y="283.76" fill="#994400" font-family="Consolas, monospace" font-weight="400" font-size="14" text-anchor="start" xml:space="preserve">b0834a7b3dd8</text>
+<text x="1424" y="283.08" fill="#595961" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="12" text-anchor="end" xml:space="preserve">手动</text>
+</g>
+<g id="5-recovery">
+<rect x="1096" y="304" width="328" height="107" rx="5" fill="#fff7e8" stroke="none"/>
+<rect x="1096" y="309" width="3" height="97" rx="1" fill="#c67214" stroke="none"/>
+<text x="1111" y="331.42" fill="#994400" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="600" font-size="13" text-anchor="start" xml:space="preserve">解码已停止，原始 RX 仍在采集。</text>
+<text x="1111" y="357.42" fill="#1d1d1f" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">已找到匹配字典。切换后将重新解析缓存。</text>
+<rect x="1111.5" y="371.5" width="128" height="29" rx="5" fill="#0066cc" stroke="none"/>
+<text x="1175.5" y="390.42" fill="#ffffff" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="600" font-size="13" text-anchor="middle" xml:space="preserve">恢复自动匹配</text>
+<g transform="translate(1261 378) scale(0.6666666666666666)">
+<path d="M3 19V5Q3 4 4 4H9L12 7H20Q21 7 21 8V10H6L3 19H20L23 10H20" fill="none" stroke="#1d1d1f" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="1282" y="390.42" fill="#1d1d1f" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">指定其他字典…</text>
+<rect x="1080" y="428" width="360" height="39" rx="0" fill="#f7f7f9" stroke="none"/>
+<rect x="1080" y="428" width="360" height="1" rx="0" fill="#e5e5ea" stroke="none"/>
+<rect x="1080" y="466" width="360" height="1" rx="0" fill="#e5e5ea" stroke="none"/>
+<text x="1097" y="451.42" fill="#1d1d1f" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">全部等级</text>
+<g transform="translate(1156 439) scale(0.6666666666666666)">
+<path d="M6 9l6 6 6-6" fill="none" stroke="#595961" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(1340 439) scale(0.6666666666666666)">
+<path d="M6 5h3v14H6ZM15 5h3v14h-3Z" fill="none" stroke="#73737b" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="1361" y="451.42" fill="#73737b" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">暂停显示</text>
+<g transform="translate(1248 551) scale(1)">
+<path d="M6 2h8l5 5v15H5V2Z M14 3v5h5M9 12h6M9 16h6" fill="none" stroke="#595961" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="1260" y="603.76" fill="#1d1d1f" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="600" font-size="14" text-anchor="middle" xml:space="preserve">暂无解码结果</text>
+<text x="1260" y="631.08" fill="#595961" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="12" text-anchor="middle" xml:space="preserve">可查看原始数据或保存采集快照</text>
+<rect x="1186.5" y="659" width="147" height="28" rx="5" fill="#ffffff" stroke="#b8bbca"/>
+<g transform="translate(1195.5 665.5) scale(0.625)">
+<path d="M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5" fill="none" stroke="#1d1d1f" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="1270" y="677.42" fill="#1d1d1f" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="middle" xml:space="preserve">查看原始数据</text>
+<text x="1097" y="801.08" fill="#595961" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="12" text-anchor="start" xml:space="preserve">已保留 199 B  ·  0 条日志</text>
+<rect x="1080" y="815" width="360" height="1" rx="0" fill="#e5e5ea" stroke="none"/>
+<g transform="translate(1098 837) scale(0.6666666666666666)">
+<path d="M6 2h8l5 5v15H5V2Z M14 3v5h5M9 12h6M9 16h6" fill="none" stroke="#1d1d1f" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="1119" y="849.42" fill="#1d1d1f" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">查看快照</text>
+<rect x="1253.5" y="831" width="114" height="28" rx="5" fill="#ffffff" stroke="#b8bbca"/>
+<g transform="translate(1262.5 837.5) scale(0.625)">
+<path d="M4 15v5h16v-5M12 3v13m-5-5 5 5 5-5" fill="none" stroke="#1d1d1f" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="1320.5" y="849.42" fill="#1d1d1f" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="middle" xml:space="preserve">保存 XLOG</text>
+<g transform="translate(1400 836) scale(0.75)">
+<path d="M5 12v.5M12 12v.5M19 12v.5" fill="none" stroke="#1d1d1f" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<rect x="1080" y="84" width="1" height="790" rx="0" fill="#e5e5ea" stroke="none"/>
+</g>
+</svg>
+<rect x="32" y="131" width="360" height="790" fill="none" stroke="#d1d5df"/>
+<svg x="424" y="131" width="360" height="790" viewBox="1080 84 360 790" overflow="hidden"><rect x="1080" y="84" width="360" height="790" fill="#ffffff"/><g id="6-trice-status">
+<rect x="1080" y="84" width="360" height="43" rx="0" fill="#f5f5f7" stroke="none"/>
+<rect x="1080" y="126" width="360" height="1" rx="0" fill="#e5e5ea" stroke="none"/>
+<text x="1096" y="109.76" fill="#1d1d1f" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="600" font-size="14" text-anchor="start" xml:space="preserve">Trice 嵌入式日志</text>
+<g transform="translate(1373 97) scale(0.6666666666666666)">
+<path d="M9 3h9l-2 9 3 4H5l3-4 1-9M12 16v6" fill="none" stroke="#595961" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(1410 97) scale(0.6666666666666666)">
+<path d="M6 6l12 12M6 18 18 6" fill="none" stroke="#595961" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<circle cx="1100" cy="152" r="4" fill="#126b41"/>
+<text x="1112" y="156.42" fill="#1d1d1f" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="600" font-size="13" text-anchor="start" xml:space="preserve">VIRT1</text>
+<g transform="translate(1192 144) scale(0.6666666666666666)">
+<path d="M3 19V5Q3 4 4 4H9L12 7H20Q21 7 21 8V10H6L3 19H20L23 10H20" fill="none" stroke="#1d1d1f" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="1213" y="156.42" fill="#1d1d1f" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">工具箱…</text>
+<rect x="1330.5" y="138.5" width="93" height="27" rx="5" fill="#ffffff" stroke="#b8bbca"/>
+<text x="1377" y="156.42" fill="#1d1d1f" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="middle" xml:space="preserve">停止采集</text>
+<text x="1097" y="195.42" fill="#595961" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">采集</text>
+<text x="1156" y="195.42" fill="#126b41" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="600" font-size="13" text-anchor="start" xml:space="preserve">运行中</text>
+<text x="1424" y="195.42" fill="#006e6c" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="end" xml:space="preserve">RX   199 B</text>
+<text x="1097" y="225.42" fill="#595961" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">解码</text>
+<g transform="translate(1154 213) scale(0.6666666666666666)">
+<path d="M21 12A9 9 0 1 1 3 12a9 9 0 1 1 18 0M8 12l3 3 5-6" fill="none" stroke="#126b41" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="1175" y="225.42" fill="#126b41" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">已自动匹配</text>
+<text x="1097" y="255.42" fill="#595961" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">接收标识</text>
+<text x="1188" y="255.76" fill="#1d1d1f" font-family="Consolas, monospace" font-weight="400" font-size="14" text-anchor="start" xml:space="preserve">43249f7c837d</text>
+<text x="1097" y="283.42" fill="#595961" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">匹配字典</text>
+<text x="1188" y="283.76" fill="#1d1d1f" font-family="Consolas, monospace" font-weight="400" font-size="14" text-anchor="start" xml:space="preserve">43249f7c837d</text>
+<text x="1424" y="283.08" fill="#595961" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="12" text-anchor="end" xml:space="preserve">自动</text>
+</g>
+<g id="6-recovery">
+<rect x="1096" y="304" width="328" height="59" rx="5" fill="#edf8f1" stroke="none"/>
+<g transform="translate(1110 315) scale(0.6666666666666666)">
+<path d="M21 12A9 9 0 1 1 3 12a9 9 0 1 1 18 0M8 12l3 3 5-6" fill="none" stroke="#126b41" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="1131" y="327.42" fill="#126b41" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">已重新解析 199 B 缓存</text>
+<text x="1131" y="350.08" fill="#595961" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="12" text-anchor="start" xml:space="preserve">12 条日志  ·  1 条构建信息</text>
+<rect x="1080" y="380" width="360" height="39" rx="0" fill="#f7f7f9" stroke="none"/>
+<rect x="1080" y="380" width="360" height="1" rx="0" fill="#e5e5ea" stroke="none"/>
+<rect x="1080" y="418" width="360" height="1" rx="0" fill="#e5e5ea" stroke="none"/>
+<text x="1097" y="403.42" fill="#1d1d1f" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">全部等级</text>
+<g transform="translate(1156 391) scale(0.6666666666666666)">
+<path d="M6 9l6 6 6-6" fill="none" stroke="#595961" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(1340 391) scale(0.6666666666666666)">
+<path d="M6 5h3v14H6ZM15 5h3v14h-3Z" fill="none" stroke="#1d1d1f" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="1361" y="403.42" fill="#1d1d1f" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">暂停显示</text>
+<text x="1097" y="446.42" fill="#c52828" font-family="Consolas, monospace" font-weight="600" font-size="13" text-anchor="start" xml:space="preserve">ERROR</text>
+<text x="1160" y="446.42" fill="#0066cc" font-family="Consolas, monospace" font-weight="600" font-size="13" text-anchor="start" xml:space="preserve">#1011</text>
+<text x="1216" y="446.76" fill="#1d1d1f" font-family="Consolas, monospace" font-weight="400" font-size="14" text-anchor="start" xml:space="preserve">Timeout 470 ms</text>
+<text x="1097" y="468.08" fill="#595961" font-family="Consolas, monospace" font-weight="400" font-size="12" text-anchor="start" xml:space="preserve">src/uart.c:104</text>
+<text x="1234" y="468.08" fill="#595961" font-family="Consolas, monospace" font-weight="400" font-size="12" text-anchor="start" xml:space="preserve">timeout_ms=470</text>
+<rect x="1096" y="478" width="324" height="1" rx="0" fill="#e5e5ea" stroke="none"/>
+<text x="1097" y="504.42" fill="#994400" font-family="Consolas, monospace" font-weight="600" font-size="13" text-anchor="start" xml:space="preserve">WARNING</text>
+<text x="1160" y="504.42" fill="#0066cc" font-family="Consolas, monospace" font-weight="600" font-size="13" text-anchor="start" xml:space="preserve">#1001</text>
+<text x="1216" y="504.76" fill="#1d1d1f" font-family="Consolas, monospace" font-weight="400" font-size="14" text-anchor="start" xml:space="preserve">Queue depth 96</text>
+<text x="1097" y="526.08" fill="#595961" font-family="Consolas, monospace" font-weight="400" font-size="12" text-anchor="start" xml:space="preserve">src/queue.c:48</text>
+<text x="1234" y="526.08" fill="#595961" font-family="Consolas, monospace" font-weight="400" font-size="12" text-anchor="start" xml:space="preserve">depth=96</text>
+<rect x="1096" y="536" width="324" height="1" rx="0" fill="#e5e5ea" stroke="none"/>
+<text x="1097" y="562.42" fill="#295ca6" font-family="Consolas, monospace" font-weight="600" font-size="13" text-anchor="start" xml:space="preserve">INFO</text>
+<text x="1160" y="562.42" fill="#0066cc" font-family="Consolas, monospace" font-weight="600" font-size="13" text-anchor="start" xml:space="preserve">#1000</text>
+<text x="1216" y="562.76" fill="#1d1d1f" font-family="Consolas, monospace" font-weight="400" font-size="14" text-anchor="start" xml:space="preserve">Sample 23</text>
+<text x="1097" y="584.08" fill="#595961" font-family="Consolas, monospace" font-weight="400" font-size="12" text-anchor="start" xml:space="preserve">src/main.c:25</text>
+<text x="1234" y="584.08" fill="#595961" font-family="Consolas, monospace" font-weight="400" font-size="12" text-anchor="start" xml:space="preserve">seq=23</text>
+<rect x="1096" y="594" width="324" height="1" rx="0" fill="#e5e5ea" stroke="none"/>
+<text x="1097" y="620.42" fill="#994400" font-family="Consolas, monospace" font-weight="600" font-size="13" text-anchor="start" xml:space="preserve">WARNING</text>
+<text x="1160" y="620.42" fill="#0066cc" font-family="Consolas, monospace" font-weight="600" font-size="13" text-anchor="start" xml:space="preserve">#1010</text>
+<text x="1216" y="620.76" fill="#1d1d1f" font-family="Consolas, monospace" font-weight="400" font-size="14" text-anchor="start" xml:space="preserve">Retry 1</text>
+<text x="1097" y="642.08" fill="#595961" font-family="Consolas, monospace" font-weight="400" font-size="12" text-anchor="start" xml:space="preserve">src/uart.c:96</text>
+<text x="1234" y="642.08" fill="#595961" font-family="Consolas, monospace" font-weight="400" font-size="12" text-anchor="start" xml:space="preserve">attempt=1</text>
+<rect x="1096" y="652" width="324" height="1" rx="0" fill="#e5e5ea" stroke="none"/>
+<text x="1097" y="678.42" fill="#295ca6" font-family="Consolas, monospace" font-weight="600" font-size="13" text-anchor="start" xml:space="preserve">INFO</text>
+<text x="1160" y="678.42" fill="#0066cc" font-family="Consolas, monospace" font-weight="600" font-size="13" text-anchor="start" xml:space="preserve">#1000</text>
+<text x="1216" y="678.76" fill="#1d1d1f" font-family="Consolas, monospace" font-weight="400" font-size="14" text-anchor="start" xml:space="preserve">Sample 22</text>
+<text x="1097" y="700.08" fill="#595961" font-family="Consolas, monospace" font-weight="400" font-size="12" text-anchor="start" xml:space="preserve">src/main.c:25</text>
+<text x="1234" y="700.08" fill="#595961" font-family="Consolas, monospace" font-weight="400" font-size="12" text-anchor="start" xml:space="preserve">seq=22</text>
+<rect x="1096" y="710" width="324" height="1" rx="0" fill="#e5e5ea" stroke="none"/>
+<text x="1097" y="736.42" fill="#295ca6" font-family="Consolas, monospace" font-weight="600" font-size="13" text-anchor="start" xml:space="preserve">INFO</text>
+<text x="1160" y="736.42" fill="#0066cc" font-family="Consolas, monospace" font-weight="600" font-size="13" text-anchor="start" xml:space="preserve">#1000</text>
+<text x="1216" y="736.76" fill="#1d1d1f" font-family="Consolas, monospace" font-weight="400" font-size="14" text-anchor="start" xml:space="preserve">Sample 21</text>
+<text x="1097" y="758.08" fill="#595961" font-family="Consolas, monospace" font-weight="400" font-size="12" text-anchor="start" xml:space="preserve">src/main.c:25</text>
+<text x="1234" y="758.08" fill="#595961" font-family="Consolas, monospace" font-weight="400" font-size="12" text-anchor="start" xml:space="preserve">seq=21</text>
+<rect x="1096" y="768" width="324" height="1" rx="0" fill="#e5e5ea" stroke="none"/>
+<rect x="1432" y="422" width="5" height="155" rx="2" fill="#b8bbca" stroke="none"/>
+<text x="1097" y="801.08" fill="#595961" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="12" text-anchor="start" xml:space="preserve">最近 256 条  ·  点击 ID 查看字典</text>
+<rect x="1080" y="815" width="360" height="1" rx="0" fill="#e5e5ea" stroke="none"/>
+<g transform="translate(1098 837) scale(0.6666666666666666)">
+<path d="M6 2h8l5 5v15H5V2Z M14 3v5h5M9 12h6M9 16h6" fill="none" stroke="#1d1d1f" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="1119" y="849.42" fill="#1d1d1f" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="start" xml:space="preserve">查看快照</text>
+<rect x="1253.5" y="831" width="114" height="28" rx="5" fill="#ffffff" stroke="#b8bbca"/>
+<g transform="translate(1262.5 837.5) scale(0.625)">
+<path d="M4 15v5h16v-5M12 3v13m-5-5 5 5 5-5" fill="none" stroke="#1d1d1f" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="1320.5" y="849.42" fill="#1d1d1f" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-weight="400" font-size="13" text-anchor="middle" xml:space="preserve">保存 XLOG</text>
+<g transform="translate(1400 836) scale(0.75)">
+<path d="M5 12v.5M12 12v.5M19 12v.5" fill="none" stroke="#1d1d1f" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<rect x="1080" y="84" width="1" height="790" rx="0" fill="#e5e5ea" stroke="none"/>
+</g>
+</svg>
+<rect x="424" y="131" width="360" height="790" fill="none" stroke="#d1d5df"/>
+</svg>

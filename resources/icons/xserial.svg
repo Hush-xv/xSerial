@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <title>xSerial</title>
+  <rect width="24" height="24" rx="6" fill="#1d1d1f"/>
+  <!-- Same 16 px SquareTerminal glyph as the GPUI title bar. -->
+  <g transform="translate(4 4) scale(.66666667)" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="3" y="3" width="18" height="18" rx="2"/>
+    <path d="m7 11 2-2-2-2M11 13h4"/>
+  </g>
+</svg>

@@ -1,0 +1,3 @@
+licenses/** -text
+trice.exe binary
+*.py text eol=lf

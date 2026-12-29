@@ -1,0 +1,10 @@
+[build]
+target-dir = "target"
+
+# MSVC D8050 while compiling bundled Zstd C sources. Keep Rust app debuginfo.
+[profile.dev.package.zstd-sys]
+debug = false
+
+[alias]
+xs-debug = "build --locked -p xserial-lab --bin xserial"
+xs-release = "build --locked --release -p xserial-lab --bin xserial"

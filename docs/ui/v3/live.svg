@@ -1,0 +1,387 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900" font-family="Segoe UI,Microsoft YaHei UI,sans-serif"><title>xSerial · live · 模拟会话设计稿</title>
+<rect x="0" y="0" width="1440" height="900" rx="0" fill="#141415" stroke="none"/>
+<rect x="0" y="0" width="1440" height="40" rx="0" fill="#212224" stroke="none"/>
+<rect x="14" y="9" width="23" height="23" rx="6" fill="#775AD2" stroke="none"/>
+<path transform="translate(17 14)" stroke="#fff" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.9" d="M0 8h4V1h5v12h5V6h3"/>
+<text x="45" y="26" font-size="16" font-weight="700" fill="#E0E0E0" text-anchor="start" >xSerial</text>
+<rect x="0" y="40" width="1440" height="50" rx="0" fill="#1B1B1C" stroke="none"/>
+<rect x="120" y="5" width="204" height="35" rx="6" fill="#1B1B1C" stroke="none"/>
+<rect x="120" y="32" width="204" height="8" rx="0" fill="#1B1B1C" stroke="none"/>
+<rect x="134" y="19" width="8" height="8" rx="4" fill="#58C667" stroke="none"/>
+<text x="151" y="28" font-size="13" font-weight="600" fill="#E0E0E0" text-anchor="start" >COM7  ·  电源板</text>
+<path transform="translate(298 19)" stroke="#909091" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M0 0l9 9M9 0l-9 9"/>
+<rect x="342" y="19" width="8" height="8" rx="4" fill="#909091" stroke="none"/>
+<text x="358" y="28" font-size="13" font-weight="400" fill="#909091" text-anchor="start" >COM12  ·  从机</text>
+<path transform="translate(491 19)" stroke="#909091" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M0 0l9 9M9 0l-9 9"/>
+<rect x="516" y="12" width="1" height="21" rx="0" fill="#303136" stroke="none"/>
+<path transform="translate(533 16)" stroke="#909091" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M0 6h12M6 0v12"/>
+<path transform="translate(1322 21)" stroke="#E0E0E0" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1" d="M0 0h10"/>
+<path transform="translate(1366 16)" stroke="#E0E0E0" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1" d="M0 0h10v10h-10z"/>
+<path transform="translate(1412 16)" stroke="#909091" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M0 0l9 9M9 0l-9 9"/>
+<path transform="translate(1216 14)" stroke="#909091" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M0 2h14M0 8h14M0 14h14M5 0v4M10 6v4M4 12v4"/>
+<text x="1239" y="26" font-size="13" font-weight="400" fill="#E0E0E0" text-anchor="start" >设置…</text>
+<rect x="1291" y="12" width="1" height="18" rx="0" fill="#303136" stroke="none"/>
+<rect x="16" y="52" width="48" height="26" rx="5" fill="#322B47" stroke="none"/>
+<text x="27" y="70" font-size="13" font-weight="600" fill="#A997EF" text-anchor="start" >模拟</text>
+<rect x="76" y="51" width="168" height="28" rx="5" fill="#141415" stroke="#57575E"/>
+<text x="86" y="70" font-size="13" font-weight="400" fill="#E0E0E0" text-anchor="start" >COM7  ·  CH340</text>
+<path transform="translate(226 63)" stroke="#909091" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M0 0l4 4 4 -4"/>
+<rect x="253" y="51" width="105" height="28" rx="5" fill="#141415" stroke="#57575E"/>
+<text x="263" y="70" font-size="13" font-weight="400" fill="#E0E0E0" text-anchor="start" >115200</text>
+<path transform="translate(340 63)" stroke="#909091" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M0 0l4 4 4 -4"/>
+<rect x="367" y="51" width="129" height="28" rx="5" fill="#141415" stroke="#57575E"/>
+<text x="377" y="70" font-size="13" font-weight="400" fill="#E0E0E0" text-anchor="start" >8N1  ·  无流控</text>
+<path transform="translate(478 63)" stroke="#909091" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M0 0l4 4 4 -4"/>
+<rect x="508" y="51" width="80" height="28" rx="5" fill="#141415" stroke="#57575E"/>
+<text x="548" y="70" font-size="13" font-weight="500" fill="#E0E0E0" text-anchor="middle" >断开连接</text>
+<rect x="602" y="61" width="8" height="8" rx="4" fill="#58C667" stroke="none"/>
+<text x="617" y="70" font-size="13" font-weight="500" fill="#58C667" text-anchor="start" >已连接</text>
+<rect x="683" y="55" width="1" height="20" rx="0" fill="#303136" stroke="none"/>
+<text x="702" y="70" font-size="13" font-weight="400" fill="#E0E0E0" text-anchor="start" >线路</text>
+<path transform="translate(738 63)" stroke="#909091" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M0 0l4 4 4 -4"/>
+<text x="762" y="70" font-size="13" font-weight="400" fill="#909091" text-anchor="start" >DTR 关　RTS 关</text>
+<rect x="883" y="54" width="1" height="22" rx="0" fill="#303136" stroke="none"/>
+<rect x="899" y="51" width="112" height="28" rx="5" fill="#141415" stroke="#303136"/>
+<rect x="901" y="53" width="52" height="24" rx="4" fill="#322B47" stroke="#8E76E3"/>
+<text x="927" y="70" font-size="13" font-weight="600" fill="#A997EF" text-anchor="middle" >文本</text>
+<text x="983" y="70" font-size="13" font-weight="400" fill="#909091" text-anchor="middle" >HEX</text>
+<rect x="1021" y="51" width="88" height="28" rx="5" fill="#141415" stroke="#57575E"/>
+<text x="1031" y="70" font-size="13" font-weight="400" fill="#E0E0E0" text-anchor="start" >UTF-8</text>
+<path transform="translate(1091 63)" stroke="#909091" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M0 0l4 4 4 -4"/>
+<path transform="translate(1126 59)" stroke="#909091" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M0 0h14M0 5h11q6 0 5 4q0 3-4 3H7m3-3-3 3 3 3M0 12h3"/>
+<path transform="translate(1169 58)" stroke="#909091" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M0 8h4l3 -8 4 14 3 -6h4"/>
+<text x="1195" y="70" font-size="13" font-weight="400" fill="#E0E0E0" text-anchor="start" >波形</text>
+<path transform="translate(1254 58)" stroke="#909091" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M12 6a6 6 0 1 1 -12 0a6 6 0 1 1 12 0M10 10l5 5"/>
+<text x="1277" y="70" font-size="13" font-weight="400" fill="#E0E0E0" text-anchor="start" >查找</text>
+<path transform="translate(1321 59)" stroke="#909091" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="2" d="M1 0v12M7 0v12"/>
+<text x="1339" y="70" font-size="13" font-weight="400" fill="#E0E0E0" text-anchor="start" >暂停显示</text>
+<text x="1403" y="69" font-size="14" font-weight="600" fill="#909091" text-anchor="start" >•••</text>
+<rect x="0" y="90" width="1440" height="1" rx="0" fill="#303136" stroke="none"/>
+<rect x="0" y="91" width="1440" height="29" rx="0" fill="#212224" stroke="none"/>
+<rect x="0" y="120" width="1440" height="1" rx="0" fill="#303136" stroke="none"/>
+<text x="18" y="110" font-size="12" font-weight="400" fill="#909091" text-anchor="start" >行号</text>
+<text x="91" y="110" font-size="12" font-weight="400" fill="#909091" text-anchor="start" >时间</text>
+<text x="472" y="110" font-size="12" font-weight="400" fill="#909091" text-anchor="start" >内容</text>
+<text x="245" y="110" font-size="12" font-weight="400" fill="#909091" text-anchor="start" >间隔</text>
+<text x="337" y="110" font-size="12" font-weight="400" fill="#909091" text-anchor="start" >字节</text>
+<text x="400" y="110" font-size="12" font-weight="400" fill="#909091" text-anchor="start" >方向</text>
+<path transform="translate(436 103)" stroke="#909091" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M0 0l4 4 4 -4"/>
+<text x="63" y="140" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">12401</text>
+<text x="91" y="140" font-size="14" font-weight="400" fill="#909091" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">14:32:13.500</text>
+<text x="400" y="140" font-size="14" font-weight="600" fill="#FFB45B" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↑ TX</text>
+<g transform="translate(182 0)">
+<text x="290" y="140" font-size="14" font-weight="600" fill="#FFB45B" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">sys info</text>
+</g>
+<text x="269" y="140" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">163 ms</text>
+<text x="361" y="140" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">10</text>
+<text x="63" y="161" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">12402</text>
+<text x="91" y="161" font-size="14" font-weight="400" fill="#909091" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">14:32:13.663</text>
+<text x="400" y="161" font-size="14" font-weight="600" fill="#75CACA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↓ RX</text>
+<g transform="translate(182 0)">
+<text x="290" y="161" font-size="14" font-weight="400" fill="#B6B6BA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">[SYS]</text>
+<text x="328.4865" y="161" font-size="14" font-weight="400" fill="#E0E0E0" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">  Power Board   rev=B2   fw=1.8.4   build=0412</text>
+</g>
+<text x="269" y="161" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">163 ms</text>
+<text x="361" y="161" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">53</text>
+<text x="63" y="182" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">12403</text>
+<text x="91" y="182" font-size="14" font-weight="400" fill="#909091" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">14:32:13.826</text>
+<text x="400" y="182" font-size="14" font-weight="600" fill="#75CACA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↓ RX</text>
+<g transform="translate(182 0)">
+<text x="290" y="182" font-size="14" font-weight="400" fill="#B6B6BA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">[SYS]</text>
+<text x="328.4865" y="182" font-size="14" font-weight="400" fill="#E0E0E0" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">  UART1   115200 8N1   flow=none</text>
+</g>
+<text x="269" y="182" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">163 ms</text>
+<text x="361" y="182" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">39</text>
+<text x="63" y="203" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">12404</text>
+<text x="91" y="203" font-size="14" font-weight="400" fill="#909091" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">14:32:13.989</text>
+<text x="400" y="203" font-size="14" font-weight="600" fill="#75CACA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↓ RX</text>
+<g transform="translate(182 0)">
+<text x="290" y="203" font-size="14" font-weight="400" fill="#B6B6BA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">[SYS]</text>
+<text x="328.4865" y="203" font-size="14" font-weight="400" fill="#E0E0E0" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">  Ready</text>
+</g>
+<text x="269" y="203" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">163 ms</text>
+<text x="361" y="203" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">14</text>
+<text x="63" y="224" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">12405</text>
+<text x="91" y="224" font-size="14" font-weight="400" fill="#909091" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">14:32:14.152</text>
+<text x="400" y="224" font-size="14" font-weight="600" fill="#FFB45B" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↑ TX</text>
+<g transform="translate(182 0)">
+<text x="290" y="224" font-size="14" font-weight="600" fill="#FFB45B" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">pd status</text>
+</g>
+<text x="269" y="224" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">163 ms</text>
+<text x="361" y="224" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">11</text>
+<text x="63" y="245" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">12406</text>
+<text x="91" y="245" font-size="14" font-weight="400" fill="#909091" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">14:32:14.315</text>
+<text x="400" y="245" font-size="14" font-weight="600" fill="#75CACA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↓ RX</text>
+<g transform="translate(182 0)">
+<text x="290" y="245" font-size="14" font-weight="400" fill="#B6B6BA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">[PD]</text>
+<text x="320.7892" y="245" font-size="14" font-weight="400" fill="#E0E0E0" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">   Port 1   Attached.SNK    CC1   USB-PD 3.0</text>
+</g>
+<text x="269" y="245" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">163 ms</text>
+<text x="361" y="245" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">50</text>
+<text x="63" y="266" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">12407</text>
+<text x="91" y="266" font-size="14" font-weight="400" fill="#909091" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">14:32:14.478</text>
+<text x="400" y="266" font-size="14" font-weight="600" fill="#75CACA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↓ RX</text>
+<g transform="translate(182 0)">
+<text x="290" y="266" font-size="14" font-weight="400" fill="#B6B6BA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">[PD]</text>
+<text x="320.7892" y="266" font-size="14" font-weight="400" fill="#E0E0E0" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">   Source_Capabilities    4 PDOs</text>
+</g>
+<text x="269" y="266" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">163 ms</text>
+<text x="361" y="266" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">38</text>
+<text x="63" y="287" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">12408</text>
+<text x="91" y="287" font-size="14" font-weight="400" fill="#909091" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">14:32:14.641</text>
+<text x="400" y="287" font-size="14" font-weight="600" fill="#75CACA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↓ RX</text>
+<g transform="translate(182 0)">
+<text x="290" y="287" font-size="14" font-weight="400" fill="#B6B6BA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">[PD]</text>
+<text x="320.7892" y="287" font-size="14" font-weight="400" fill="#E0E0E0" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">   PDO 1    Fixed     5.00 V    3.00 A</text>
+</g>
+<text x="269" y="287" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">163 ms</text>
+<text x="361" y="287" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">44</text>
+<text x="63" y="308" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">12409</text>
+<text x="91" y="308" font-size="14" font-weight="400" fill="#909091" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">14:32:14.804</text>
+<text x="400" y="308" font-size="14" font-weight="600" fill="#75CACA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↓ RX</text>
+<g transform="translate(182 0)">
+<text x="290" y="308" font-size="14" font-weight="400" fill="#B6B6BA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">[PD]</text>
+<text x="320.7892" y="308" font-size="14" font-weight="400" fill="#E0E0E0" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">   PDO 2    Fixed     9.00 V    3.00 A</text>
+</g>
+<text x="269" y="308" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">163 ms</text>
+<text x="361" y="308" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">44</text>
+<text x="63" y="329" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">12410</text>
+<text x="91" y="329" font-size="14" font-weight="400" fill="#909091" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">14:32:14.967</text>
+<text x="400" y="329" font-size="14" font-weight="600" fill="#75CACA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↓ RX</text>
+<g transform="translate(182 0)">
+<text x="290" y="329" font-size="14" font-weight="400" fill="#B6B6BA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">[PD]</text>
+<text x="320.7892" y="329" font-size="14" font-weight="400" fill="#E0E0E0" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">   PDO 3    Fixed    12.00 V    3.00 A</text>
+</g>
+<text x="269" y="329" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">163 ms</text>
+<text x="361" y="329" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">44</text>
+<text x="63" y="350" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">12411</text>
+<text x="91" y="350" font-size="14" font-weight="400" fill="#909091" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">14:32:15.130</text>
+<text x="400" y="350" font-size="14" font-weight="600" fill="#75CACA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↓ RX</text>
+<g transform="translate(182 0)">
+<text x="290" y="350" font-size="14" font-weight="400" fill="#B6B6BA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">[PD]</text>
+<text x="320.7892" y="350" font-size="14" font-weight="400" fill="#E0E0E0" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">   PDO 4    Fixed    20.00 V    3.25 A</text>
+</g>
+<text x="269" y="350" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">163 ms</text>
+<text x="361" y="350" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">44</text>
+<text x="63" y="371" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">12412</text>
+<text x="91" y="371" font-size="14" font-weight="400" fill="#909091" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">14:32:15.293</text>
+<text x="400" y="371" font-size="14" font-weight="600" fill="#75CACA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↓ RX</text>
+<g transform="translate(182 0)">
+<text x="290" y="371" font-size="14" font-weight="400" fill="#B6B6BA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">[PD]</text>
+<text x="320.7892" y="371" font-size="14" font-weight="400" fill="#E0E0E0" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">   Request  PDO 2     9.00 V    2.00 A</text>
+</g>
+<text x="269" y="371" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">163 ms</text>
+<text x="361" y="371" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">44</text>
+<text x="63" y="392" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">12413</text>
+<text x="91" y="392" font-size="14" font-weight="400" fill="#909091" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">14:32:15.456</text>
+<text x="400" y="392" font-size="14" font-weight="600" fill="#75CACA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↓ RX</text>
+<g transform="translate(182 0)">
+<text x="290" y="392" font-size="14" font-weight="400" fill="#B6B6BA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">[PD]</text>
+<text x="320.7892" y="392" font-size="14" font-weight="400" fill="#E0E0E0" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">   Accept</text>
+</g>
+<text x="269" y="392" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">163 ms</text>
+<text x="361" y="392" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">15</text>
+<text x="63" y="413" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">12414</text>
+<text x="91" y="413" font-size="14" font-weight="400" fill="#909091" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">14:32:15.619</text>
+<text x="400" y="413" font-size="14" font-weight="600" fill="#75CACA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↓ RX</text>
+<g transform="translate(182 0)">
+<text x="290" y="413" font-size="14" font-weight="400" fill="#B6B6BA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">[PD]</text>
+<text x="320.7892" y="413" font-size="14" font-weight="400" fill="#E0E0E0" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">   PS_RDY    contract=9000 mV / 2000 mA</text>
+</g>
+<text x="269" y="413" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">163 ms</text>
+<text x="361" y="413" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">45</text>
+<text x="63" y="434" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">12415</text>
+<text x="91" y="434" font-size="14" font-weight="400" fill="#909091" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">14:32:15.782</text>
+<text x="400" y="434" font-size="14" font-weight="600" fill="#FFB45B" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↑ TX</text>
+<g transform="translate(182 0)">
+<text x="290" y="434" font-size="14" font-weight="600" fill="#FFB45B" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">adc read</text>
+</g>
+<text x="269" y="434" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">163 ms</text>
+<text x="361" y="434" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">10</text>
+<text x="63" y="455" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">12416</text>
+<text x="91" y="455" font-size="14" font-weight="400" fill="#909091" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">14:32:15.945</text>
+<text x="400" y="455" font-size="14" font-weight="600" fill="#75CACA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↓ RX</text>
+<g transform="translate(182 0)">
+<text x="290" y="455" font-size="14" font-weight="400" fill="#B6B6BA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">[ADC]</text>
+<text x="328.4865" y="455" font-size="14" font-weight="400" fill="#E0E0E0" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">  VBUS=8996 mV   IBUS=1240 mA   TEMP=32.4 C</text>
+</g>
+<text x="269" y="455" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">163 ms</text>
+<text x="361" y="455" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">50</text>
+<text x="63" y="476" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">12417</text>
+<text x="91" y="476" font-size="14" font-weight="400" fill="#909091" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">14:32:16.108</text>
+<text x="400" y="476" font-size="14" font-weight="600" fill="#75CACA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↓ RX</text>
+<g transform="translate(182 0)">
+<text x="290" y="476" font-size="14" font-weight="400" fill="#B6B6BA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">[ADC]</text>
+<text x="328.4865" y="476" font-size="14" font-weight="400" fill="#E0E0E0" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">  VBUS=8998 mV   IBUS=1242 mA   TEMP=32.5 C</text>
+</g>
+<text x="269" y="476" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">163 ms</text>
+<text x="361" y="476" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">50</text>
+<text x="63" y="497" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">12418</text>
+<text x="91" y="497" font-size="14" font-weight="400" fill="#909091" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">14:32:16.271</text>
+<text x="400" y="497" font-size="14" font-weight="600" fill="#75CACA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↓ RX</text>
+<g transform="translate(182 0)">
+<text x="290" y="497" font-size="14" font-weight="400" fill="#B6B6BA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">[ADC]</text>
+<text x="328.4865" y="497" font-size="14" font-weight="400" fill="#E0E0E0" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">  VBUS=9001 mV   IBUS=1239 mA   TEMP=32.5 C</text>
+</g>
+<text x="269" y="497" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">163 ms</text>
+<text x="361" y="497" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">50</text>
+<text x="63" y="518" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">12419</text>
+<text x="91" y="518" font-size="14" font-weight="400" fill="#909091" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">14:32:16.434</text>
+<text x="400" y="518" font-size="14" font-weight="600" fill="#75CACA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↓ RX</text>
+<g transform="translate(182 0)">
+<text x="290" y="518" font-size="14" font-weight="400" fill="#B6B6BA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">[ADC]</text>
+<text x="328.4865" y="518" font-size="14" font-weight="400" fill="#E0E0E0" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">  VBUS=8999 mV   IBUS=1241 mA   TEMP=32.5 C</text>
+</g>
+<text x="269" y="518" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">163 ms</text>
+<text x="361" y="518" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">50</text>
+<text x="63" y="539" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">12420</text>
+<text x="91" y="539" font-size="14" font-weight="400" fill="#909091" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">14:32:16.597</text>
+<text x="400" y="539" font-size="14" font-weight="600" fill="#75CACA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↓ RX</text>
+<g transform="translate(182 0)">
+<text x="290" y="539" font-size="14" font-weight="400" fill="#B6B6BA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">[ADC]</text>
+<text x="328.4865" y="539" font-size="14" font-weight="400" fill="#E0E0E0" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">  VBUS=8997 mV   IBUS=1240 mA   TEMP=32.6 C</text>
+</g>
+<text x="269" y="539" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">163 ms</text>
+<text x="361" y="539" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">50</text>
+<text x="63" y="560" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">12421</text>
+<text x="91" y="560" font-size="14" font-weight="400" fill="#909091" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">14:32:16.760</text>
+<text x="400" y="560" font-size="14" font-weight="600" fill="#75CACA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↓ RX</text>
+<g transform="translate(182 0)">
+<text x="290" y="560" font-size="14" font-weight="400" fill="#B6B6BA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">[ADC]</text>
+<text x="328.4865" y="560" font-size="14" font-weight="400" fill="#E0E0E0" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">  VBUS=9000 mV   IBUS=1238 mA   TEMP=32.6 C</text>
+</g>
+<text x="269" y="560" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">163 ms</text>
+<text x="361" y="560" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">50</text>
+<text x="63" y="581" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">12422</text>
+<text x="91" y="581" font-size="14" font-weight="400" fill="#909091" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">14:32:16.923</text>
+<text x="400" y="581" font-size="14" font-weight="600" fill="#75CACA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↓ RX</text>
+<g transform="translate(182 0)">
+<text x="290" y="581" font-size="14" font-weight="400" fill="#B6B6BA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">[ADC]</text>
+<text x="328.4865" y="581" font-size="14" font-weight="400" fill="#E0E0E0" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">  VBUS=9002 mV   IBUS=1242 mA   TEMP=32.6 C</text>
+</g>
+<text x="269" y="581" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">163 ms</text>
+<text x="361" y="581" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">50</text>
+<text x="63" y="602" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">12423</text>
+<text x="91" y="602" font-size="14" font-weight="400" fill="#909091" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">14:32:17.086</text>
+<text x="400" y="602" font-size="14" font-weight="600" fill="#75CACA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↓ RX</text>
+<g transform="translate(182 0)">
+<text x="290" y="602" font-size="14" font-weight="400" fill="#B6B6BA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">[ADC]</text>
+<text x="328.4865" y="602" font-size="14" font-weight="400" fill="#E0E0E0" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">  VBUS=8999 mV   IBUS=1240 mA   TEMP=32.7 C</text>
+</g>
+<text x="269" y="602" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">163 ms</text>
+<text x="361" y="602" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">50</text>
+<text x="63" y="623" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">12424</text>
+<text x="91" y="623" font-size="14" font-weight="400" fill="#909091" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">14:32:17.249</text>
+<text x="400" y="623" font-size="14" font-weight="600" fill="#75CACA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↓ RX</text>
+<g transform="translate(182 0)">
+<text x="290" y="623" font-size="14" font-weight="400" fill="#B6B6BA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">[ADC]</text>
+<text x="328.4865" y="623" font-size="14" font-weight="400" fill="#E0E0E0" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">  Done    samples=8</text>
+</g>
+<text x="269" y="623" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">163 ms</text>
+<text x="361" y="623" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">26</text>
+<text x="63" y="644" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">12425</text>
+<text x="91" y="644" font-size="14" font-weight="400" fill="#909091" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">14:32:17.412</text>
+<text x="400" y="644" font-size="14" font-weight="600" fill="#FFB45B" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↑ TX</text>
+<g transform="translate(182 0)">
+<text x="290" y="644" font-size="14" font-weight="600" fill="#FFB45B" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">pd status</text>
+</g>
+<text x="269" y="644" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">163 ms</text>
+<text x="361" y="644" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">11</text>
+<text x="63" y="665" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">12426</text>
+<text x="91" y="665" font-size="14" font-weight="400" fill="#909091" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">14:32:17.575</text>
+<text x="400" y="665" font-size="14" font-weight="600" fill="#75CACA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↓ RX</text>
+<g transform="translate(182 0)">
+<text x="290" y="665" font-size="14" font-weight="400" fill="#B6B6BA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">[PD]</text>
+<text x="320.7892" y="665" font-size="14" font-weight="400" fill="#E0E0E0" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">   Port 1   Ready    9.00 V / 2.00 A</text>
+</g>
+<text x="269" y="665" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">163 ms</text>
+<text x="361" y="665" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">42</text>
+<text x="63" y="686" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">12427</text>
+<text x="91" y="686" font-size="14" font-weight="400" fill="#909091" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">14:32:17.738</text>
+<text x="400" y="686" font-size="14" font-weight="600" fill="#75CACA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↓ RX</text>
+<g transform="translate(182 0)">
+<text x="290" y="686" font-size="14" font-weight="400" fill="#B6B6BA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">[PD]</text>
+<text x="320.7892" y="686" font-size="14" font-weight="400" fill="#E0E0E0" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">   CC1 active    VCONN=off    data_role=UFP    power_role=Sink</text>
+</g>
+<text x="269" y="686" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">163 ms</text>
+<text x="361" y="686" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">68</text>
+<rect x="76" y="91" width="1" height="605" rx="0" fill="#303136" stroke="none"/>
+<rect x="455" y="91" width="1" height="605" rx="0" fill="#303136" stroke="none"/>
+<rect x="1433" y="605" width="4" height="81" rx="2" fill="#57575E" stroke="none"/>
+<rect x="0" y="696" width="1440" height="1" rx="0" fill="#303136" stroke="none"/>
+<rect x="0" y="697" width="1440" height="43" rx="0" fill="#1B1B1C" stroke="none"/>
+<text x="16" y="724" font-size="14" font-weight="600" fill="#E0E0E0" text-anchor="start" >发送区</text>
+<rect x="75" y="704" width="108" height="28" rx="5" fill="#141415" stroke="#303136"/>
+<rect x="77" y="706" width="50" height="24" rx="4" fill="#322B47" stroke="#8E76E3"/>
+<text x="102" y="723" font-size="13" font-weight="600" fill="#A997EF" text-anchor="middle" >文本</text>
+<text x="156" y="723" font-size="13" font-weight="400" fill="#909091" text-anchor="middle" >HEX</text>
+<rect x="195" y="704" width="88" height="28" rx="5" fill="#141415" stroke="#57575E"/>
+<text x="205" y="723" font-size="13" font-weight="400" fill="#E0E0E0" text-anchor="start" >UTF-8</text>
+<path transform="translate(265 716)" stroke="#909091" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M0 0l4 4 4 -4"/>
+<text x="295" y="723" font-size="13" font-weight="400" fill="#909091" text-anchor="start" >结束符</text>
+<rect x="346" y="704" width="104" height="28" rx="5" fill="#141415" stroke="#57575E"/>
+<text x="356" y="723" font-size="13" font-weight="400" fill="#E0E0E0" text-anchor="start" >CR + LF</text>
+<path transform="translate(432 716)" stroke="#909091" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M0 0l4 4 4 -4"/>
+<text x="678" y="723" font-size="13" font-weight="400" fill="#E0E0E0" text-anchor="start" >发送历史</text>
+<path transform="translate(745 717)" stroke="#909091" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M0 0l4 4 4 -4"/>
+<rect x="773" y="709" width="1" height="18" rx="0" fill="#303136" stroke="none"/>
+<path transform="translate(794 711)" stroke="#909091" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M14 7a7 7 0 1 1 -14 0a7 7 0 1 1 14 0M7 3v4l3 2"/>
+<text x="816" y="723" font-size="13" font-weight="400" fill="#E0E0E0" text-anchor="start" >定时发送…</text>
+<text x="896" y="723" font-size="13" font-weight="400" fill="#909091" text-anchor="start" >已停</text>
+<rect x="0" y="740" width="952" height="1" rx="0" fill="#303136" stroke="none"/>
+<text x="18" y="769" font-size="14" font-weight="400" fill="#909091" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">1</text>
+<text x="52" y="769" font-size="15" font-weight="400" fill="#E0E0E0" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">pd status</text>
+<rect x="128" y="754" width="1" height="19" rx="0" fill="#A997EF" stroke="none"/>
+<rect x="0" y="819" width="952" height="1" rx="0" fill="#303136" stroke="none"/>
+<rect x="0" y="820" width="952" height="50" rx="0" fill="#1B1B1C" stroke="none"/>
+<text x="16" y="848" font-size="14" font-weight="600" fill="#E0E0E0" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">11 B</text>
+<rect x="70" y="834" width="1" height="18" rx="0" fill="#303136" stroke="none"/>
+<text x="88" y="848" font-size="13" font-weight="400" fill="#909091" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">70 64 20 73 74 61 74 75 73</text>
+<text x="279" y="848" font-size="13" font-weight="600" fill="#A997EF" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">0D 0A</text>
+<text x="340" y="848" font-size="12" font-weight="400" fill="#909091" text-anchor="start" >含结束符</text>
+<text x="666" y="848" font-size="13" font-weight="400" fill="#909091" text-anchor="start" >目标</text>
+<text x="707" y="848" font-size="14" font-weight="600" fill="#E0E0E0" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">COM7</text>
+<rect x="771" y="828" width="165" height="34" rx="6" fill="#775AD2" stroke="none"/>
+<path transform="translate(788 838)" stroke="#fff" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M0 0l15 7-15 7 3-7zM3 7h10"/>
+<text x="811" y="850" font-size="14" font-weight="600" fill="#fff" text-anchor="start" >发送</text>
+<text x="853" y="850" font-size="12" font-weight="400" fill="#fff" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">Ctrl Enter</text>
+<rect x="952" y="697" width="488" height="43" rx="0" fill="#1B1B1C" stroke="none"/>
+<rect x="952" y="696" width="1" height="174" rx="0" fill="#303136" stroke="none"/>
+<text x="968" y="724" font-size="14" font-weight="600" fill="#E0E0E0" text-anchor="start" >快捷指令</text>
+<text x="1061" y="724" font-size="13" font-weight="400" fill="#A997EF" text-anchor="start" >常用</text>
+<path transform="translate(1097 718)" stroke="#909091" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M0 0l4 4 4 -4"/>
+<text x="1163" y="724" font-size="12" font-weight="400" fill="#909091" text-anchor="start" >单击填入</text>
+<path transform="translate(1289 710)" stroke="#909091" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M12 6a6 6 0 1 1 -12 0a6 6 0 1 1 12 0M10 10l5 5"/>
+<path transform="translate(1330 712)" stroke="#909091" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M0 6h12M6 0v12"/>
+<text x="1364" y="724" font-size="13" font-weight="400" fill="#E0E0E0" text-anchor="start" >全部</text>
+<path transform="translate(1401 718)" stroke="#909091" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.5" d="M0 0l4 4 4 -4"/>
+<rect x="952" y="740" width="488" height="1" rx="0" fill="#303136" stroke="none"/>
+<rect x="966" y="749" width="226" height="33" rx="5" fill="#322B47" stroke="#8E76E3"/>
+<text x="978" y="771" font-size="13" font-weight="500" fill="#A997EF" text-anchor="start" >查询协商状态</text>
+<text x="1178" y="771" font-size="13" font-weight="400" fill="#A997EF" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">pd status</text>
+<rect x="1200" y="749" width="226" height="33" rx="5" fill="#1B1B1C" stroke="#303136"/>
+<text x="1212" y="771" font-size="13" font-weight="500" fill="#E0E0E0" text-anchor="start" >读取电源能力</text>
+<text x="1412" y="771" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">pd caps</text>
+<rect x="966" y="788" width="226" height="33" rx="5" fill="#1B1B1C" stroke="#303136"/>
+<text x="978" y="810" font-size="13" font-weight="500" fill="#E0E0E0" text-anchor="start" >读取电压电流</text>
+<text x="1178" y="810" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">adc read</text>
+<rect x="1200" y="788" width="226" height="33" rx="5" fill="#1B1B1C" stroke="#303136"/>
+<text x="1212" y="810" font-size="13" font-weight="500" fill="#E0E0E0" text-anchor="start" >系统信息</text>
+<text x="1412" y="810" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">sys info</text>
+<rect x="966" y="827" width="226" height="33" rx="5" fill="#1B1B1C" stroke="#303136"/>
+<text x="978" y="849" font-size="13" font-weight="500" fill="#E0E0E0" text-anchor="start" >固件版本</text>
+<text x="1178" y="849" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">sys version</text>
+<rect x="1200" y="827" width="226" height="33" rx="5" fill="#1B1B1C" stroke="#303136"/>
+<text x="1212" y="849" font-size="13" font-weight="500" fill="#E0E0E0" text-anchor="start" >错误计数</text>
+<text x="1412" y="849" font-size="13" font-weight="400" fill="#909091" text-anchor="end" font-family="Consolas,monospace" xml:space="preserve">err count</text>
+<rect x="0" y="870" width="1440" height="30" rx="0" fill="#1B1B1C" stroke="none"/>
+<rect x="0" y="870" width="1440" height="1" rx="0" fill="#303136" stroke="none"/>
+<text x="16" y="890" font-size="13" font-weight="600" fill="#75CACA" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↓ RX</text>
+<text x="62" y="890" font-size="13" font-weight="400" fill="#E0E0E0" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">1,248,032 B    11.2 KB/s</text>
+<rect x="267" y="878" width="1" height="14" rx="0" fill="#303136" stroke="none"/>
+<text x="287" y="890" font-size="13" font-weight="600" fill="#FFB45B" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">↑ TX</text>
+<text x="334" y="890" font-size="13" font-weight="400" fill="#E0E0E0" text-anchor="start" font-family="Consolas,monospace" xml:space="preserve">3,624 B    22 B/s</text>
+<rect x="512" y="878" width="1" height="14" rx="0" fill="#303136" stroke="none"/>
+<text x="532" y="890" font-size="12" font-weight="400" fill="#909091" text-anchor="start" >积压 0 B　　缺口 0</text>
+<text x="1424" y="890" font-size="12" font-weight="400" fill="#909091" text-anchor="end" >未录制     |     会话  00:18:42</text>
+</svg>

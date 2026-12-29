@@ -1,0 +1,216 @@
+﻿14:20:00.000  RX  xSerial  /  Trice v2.0.0    ·    模拟回放    ·    每条记录独立显示    ·    时间为模拟 UTC，每条 +5 ms
+14:20:00.005  RX  检索示例    #1021  /  #1048  /  #1054  /  width64  /  PWM=  /  故障注入    ·    ts 为解码所得目标时间戳
+14:20:00.010  RX  【启动示例】 INFO  #1000  System start    ·    模拟补入
+14:20:00.015  RX  ━━  STATIC-TCOBS    /    协议与格式    ·    252 条，节选
+14:20:00.020  RX  DEBUG  #1001  ts=4294967264    Trice test begin
+14:20:00.025  RX  INFO   #1002  ts=4294967265    中文测试 STM32H7 100%
+14:20:00.030  RX  WARNING #1003  ts=4294967266    sample warning
+14:20:00.035  RX  ERROR  #1004  ts=4294967267    sample error
+14:20:00.040  RX  INFO   #1005  ts=4294967268    escapes: \"quote\" \ tab\tend\n
+14:20:00.045  RX  INFO   #1006  ts=4294967269    i8=-128..127 u8=255 char=A
+14:20:00.050  RX  INFO   #1007  ts=4294967270    i16=-32768..32767 u16=65535 zero=0
+14:20:00.055  RX  INFO   #1008  ts=4294967271    i32=-2147483648..2147483647 u32=4294967295
+14:20:00.060  RX  INFO   #1009  ts=4294967272    i64=-9223372036854775808..9223372036854775807 u64=18446744073709551615
+14:20:00.065  RX  INFO   #1010  ts=4294967273    hex=00001A2B bin=10100101 oct=77
+14:20:00.070  RX  INFO   #1011  ts=4294967274    left=[42    ] right=[    42] sign=+42
+14:20:00.075  RX  INFO   #1012  ts=4294967275    float=3.125 sci=-1.25e+01
+14:20:00.080  RX  INFO   #1013  ts=4294967276    double=3.141592654
+14:20:00.085  RX  INFO   #1014  ts=4294967277    runtime=H750
+14:20:00.090  RX  INFO   #1015  ts=4294967278    slice=1234
+14:20:00.095  RX  INFO   #1016  ts=4294967279    00 01 7F 80 FF FF FF 00 
+14:20:00.100  RX  INFO   #1017  ts=4294967280    0000 1234 ABCD FFFF 
+14:20:00.105  RX  INFO   #1018  ts=4294967281    12345678 89ABCDEF 
+14:20:00.110  RX  INFO   #1019  ts=4294967282    0123456789ABCDEF 
+14:20:00.115  RX  INFO   #1020  ts=         —    no stamp
+14:20:00.120  RX  INFO   #1021  ts=     65523    stamp16
+14:20:00.125  RX  INFO   #1022  ts=4294967284    stamp32
+14:20:00.130  RX  INFO   #1023  ts=4294967285    args 0
+14:20:00.135  RX  INFO   #1024  ts=4294967286    args 1: 1
+14:20:00.140  RX  INFO   #1025  ts=4294967287    args 2: 1 2
+14:20:00.145  RX  INFO   #1026  ts=4294967288    args 3: 1 2 3
+14:20:00.150  RX  INFO   #1027  ts=4294967289    args 4: 1 2 3 4
+14:20:00.155  RX  INFO   #1028  ts=4294967290    args 5: 1 2 3 4 5
+14:20:00.160  RX  INFO   #1029  ts=4294967291    args 6: 1 2 3 4 5 6
+14:20:00.165  RX  INFO   #1030  ts=4294967292    args 7: 1 2 3 4 5 6 7
+14:20:00.170  RX  INFO   #1031  ts=4294967293    args 8: 1 2 3 4 5 6 7 8
+14:20:00.175  RX  INFO   #1032  ts=4294967294    args 9: 1 2 3 4 5 6 7 8 9
+14:20:00.180  RX  INFO   #1033  ts=4294967295    args 10: 1 2 3 4 5 6 7 8 9 10
+14:20:00.185  RX  INFO   #1034  ts=         0    args 11: 1 2 3 4 5 6 7 8 9 10 11
+14:20:00.190  RX  INFO   #1035  ts=         1    args 12: 1 2 3 4 5 6 7 8 9 10 11 12
+14:20:00.195  RX  INFO   #1040  ts=         2    extended begin
+14:20:00.200  RX  INFO   #1041  ts=         3    pad=[-0000123][ 123][0000002a]
+14:20:00.205  RX  INFO   #1042  ts=         4    radix=0x2a 0X2A 052
+14:20:00.210  RX  INFO   #1043  ts=         5    precision=000042 literal=%
+14:20:00.215  RX  INFO   #1044  ts=         6    f32=-1.250000E+01 0.125 1E+10
+14:20:00.220  RX  INFO   #1045  ts=         7    f64=-1.250000E+01 0.125 1E+100
+14:20:00.225  RX  INFO   #1046  ts=         8    special32=NaN +Inf -Inf
+14:20:00.230  RX  INFO   #1047  ts=         9    special64=NaN +Inf -Inf
+14:20:00.235  RX  INFO   #1048  ts=        10    0 -0 1.25 -2.5 1e-20 1e+20 
+14:20:00.240  RX  INFO   #1049  ts=        11    0 -0 1.25 -2.5 1e-100 1e+100 
+14:20:00.245  RX  INFO   #1050  ts=        12    empty=[]
+14:20:00.250  RX  INFO   #1051  ts=        13    unicode=[测试 µA Ω]
+14:20:00.255  RX  INFO   #1052  ts=        14    slice0=[]
+14:20:00.260  RX  INFO   #1053  ts=        15    slice3=[abc]
+14:20:00.265  RX  INFO   #1054  ts=        16    〈空负载〉
+14:20:00.270  RX  INFO   #1054  ts=        17    FF 
+14:20:00.275  RX  INFO   #1054  ts=        18    FF FF 
+14:20:00.280  RX  INFO   #1054  ts=        19    FF FF FF 
+14:20:00.285  RX  INFO   #1054  ts=        20    FF FF FF FF 
+14:20:00.290  RX  INFO   #1054  ts=        21    FF FF FF FF 00 00 00 
+14:20:00.295  RX  INFO   #1054  ts=        22    FF FF FF FF 00 00 00 00 
+14:20:00.300  RX  INFO   #1054  ts=        23    FF FF FF FF 00 00 00 00 01 01 01 01 80 7F 00 
+14:20:00.305  RX  INFO   #1054  ts=        24    FF FF FF FF 00 00 00 00 01 01 01 01 80 7F 00 00 
+14:20:00.310  RX  INFO   #1054  ts=        25    FF FF FF FF 00 00 00 00 01 01 01 01 80 7F 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+14:20:00.315  RX  INFO   #1054  ts=        26    FF FF FF FF 00 00 00 00 01 01 01 01 80 7F 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+14:20:00.320  RX  INFO   #1054  ts=        27    FF FF FF FF 00 00 00 00 01 01 01 01 80 7F 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+14:20:00.325  RX  INFO   #1054  ts=        28    FF FF FF FF 00 00 00 00 01 01 01 01 80 7F 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+14:20:00.330  RX  INFO   #1054  ts=        29    FF FF FF FF 00 00 00 00 01 01 01 01 80 7F 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+14:20:00.335  RX  INFO   #1054  ts=        30    FF FF FF FF 00 00 00 00 01 01 01 01 80 7F 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+14:20:00.340  RX  INFO   #1055  ts=        31    fragment A 
+14:20:00.345  RX  INFO   #1056  ts=        32    fragment B\n
+14:20:00.350  RX  INFO   #1057  ts=        33    line1\nline2\n
+14:20:00.355  RX  INFO   #1058  ts=        34    V=12000 I=-321 T=235
+14:20:00.360  RX  INFO   #1059  ts=        35    width8 n0 
+14:20:00.365  RX  INFO   #1060  ts=        36    width8 n1 1
+14:20:00.370  RX  INFO   #1061  ts=        37    width8 n2 1 2
+14:20:00.375  RX  INFO   #1062  ts=        38    width8 n3 1 2 3
+14:20:00.380  RX  INFO   #1063  ts=        39    width8 n4 1 2 3 4
+14:20:00.385  RX  INFO   #1064  ts=        40    width8 n5 1 2 3 4 5
+14:20:00.390  RX  INFO   #1065  ts=        41    width8 n6 1 2 3 4 5 6
+14:20:00.395  RX  INFO   #1066  ts=        42    width8 n7 1 2 3 4 5 6 7
+14:20:00.400  RX  INFO   #1067  ts=        43    width8 n8 1 2 3 4 5 6 7 8
+14:20:00.405  RX  INFO   #1068  ts=        44    width8 n9 1 2 3 4 5 6 7 8 9
+14:20:00.410  RX  INFO   #1069  ts=        45    width8 n10 1 2 3 4 5 6 7 8 9 10
+14:20:00.415  RX  INFO   #1070  ts=        46    width8 n11 1 2 3 4 5 6 7 8 9 10 11
+14:20:00.420  RX  INFO   #1071  ts=        47    width8 n12 1 2 3 4 5 6 7 8 9 10 11 12
+14:20:00.425  RX  INFO   #1072  ts=        48    width16 n0 
+14:20:00.430  RX  INFO   #1073  ts=        49    width16 n1 1
+14:20:00.435  RX  INFO   #1074  ts=        50    width16 n2 1 2
+14:20:00.440  RX  INFO   #1075  ts=        51    width16 n3 1 2 3
+14:20:00.445  RX  INFO   #1076  ts=        52    width16 n4 1 2 3 4
+14:20:00.450  RX  INFO   #1077  ts=        53    width16 n5 1 2 3 4 5
+14:20:00.455  RX  INFO   #1078  ts=        54    width16 n6 1 2 3 4 5 6
+14:20:00.460  RX  INFO   #1079  ts=        55    width16 n7 1 2 3 4 5 6 7
+14:20:00.465  RX  INFO   #1080  ts=        56    width16 n8 1 2 3 4 5 6 7 8
+14:20:00.470  RX  INFO   #1081  ts=        57    width16 n9 1 2 3 4 5 6 7 8 9
+14:20:00.475  RX  INFO   #1082  ts=        58    width16 n10 1 2 3 4 5 6 7 8 9 10
+14:20:00.480  RX  INFO   #1083  ts=        59    width16 n11 1 2 3 4 5 6 7 8 9 10 11
+14:20:00.485  RX  INFO   #1084  ts=        60    width16 n12 1 2 3 4 5 6 7 8 9 10 11 12
+14:20:00.490  RX  INFO   #1085  ts=        61    width32 n0 
+14:20:00.495  RX  INFO   #1086  ts=        62    width32 n1 1
+14:20:00.500  RX  INFO   #1087  ts=        63    width32 n2 1 2
+14:20:00.505  RX  INFO   #1088  ts=        64    width32 n3 1 2 3
+14:20:00.510  RX  INFO   #1089  ts=        65    width32 n4 1 2 3 4
+14:20:00.515  RX  INFO   #1090  ts=        66    width32 n5 1 2 3 4 5
+14:20:00.520  RX  INFO   #1091  ts=        67    width32 n6 1 2 3 4 5 6
+14:20:00.525  RX  INFO   #1092  ts=        68    width32 n7 1 2 3 4 5 6 7
+14:20:00.530  RX  INFO   #1093  ts=        69    width32 n8 1 2 3 4 5 6 7 8
+14:20:00.535  RX  INFO   #1094  ts=        70    width32 n9 1 2 3 4 5 6 7 8 9
+14:20:00.540  RX  INFO   #1095  ts=        71    width32 n10 1 2 3 4 5 6 7 8 9 10
+14:20:00.545  RX  INFO   #1096  ts=        72    width32 n11 1 2 3 4 5 6 7 8 9 10 11
+14:20:00.550  RX  INFO   #1097  ts=        73    width32 n12 1 2 3 4 5 6 7 8 9 10 11 12
+14:20:00.555  RX  INFO   #1098  ts=        74    width64 n0 
+14:20:00.560  RX  INFO   #1099  ts=        75    width64 n1 1
+14:20:00.565  RX  INFO   #1100  ts=        76    width64 n2 1 2
+14:20:00.570  RX  INFO   #1101  ts=        77    width64 n3 1 2 3
+14:20:00.575  RX  INFO   #1102  ts=        78    width64 n4 1 2 3 4
+14:20:00.580  RX  INFO   #1103  ts=        79    width64 n5 1 2 3 4 5
+14:20:00.585  RX  INFO   #1104  ts=        80    width64 n6 1 2 3 4 5 6
+14:20:00.590  RX  INFO   #1105  ts=        81    width64 n7 1 2 3 4 5 6 7
+14:20:00.595  RX  INFO   #1106  ts=        82    width64 n8 1 2 3 4 5 6 7 8
+14:20:00.600  RX  INFO   #1107  ts=        83    width64 n9 1 2 3 4 5 6 7 8 9
+14:20:00.605  RX  INFO   #1108  ts=        84    width64 n10 1 2 3 4 5 6 7 8 9 10
+14:20:00.610  RX  INFO   #1109  ts=        85    width64 n11 1 2 3 4 5 6 7 8 9 10 11
+14:20:00.615  RX  INFO   #1110  ts=        86    width64 n12 1 2 3 4 5 6 7 8 9 10 11 12
+14:20:00.620  RX  INFO   #1111  ts=        87    extended end
+14:20:00.625  RX  INFO   #1036  ts=       214    burst 126
+14:20:00.630  RX  INFO   #1036  ts=       215    burst 127
+14:20:00.635  RX  INFO   #1037  ts=       216    burst attempts=128 enqueue_cycles=0 drained_cycles=0 cpu_hz=480000000
+14:20:00.640  RX  INFO   #1038  ts=       217    burst dropped=0 dma_errors=0
+14:20:00.645  RX  INFO   #1039  ts=       218    Trice test end
+14:20:00.650  RX  ━━  STATIC-TCOBS    /    长负载与扩展    ·    6 条，节选
+14:20:00.655  RX  INFO   #1015  ts=         —    slice=ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ
+14:20:00.660  RX  INFO   #1015  ts=         —    slice=ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ
+14:20:00.665  RX  INFO   #1015  ts=         —    slice=ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ
+14:20:00.670  RX  INFO   #1015  ts=         —    slice=ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ
+14:20:00.675  RX  INFO   #0     ts=         —    5A 5A 5A 5A 5A 5A 5A 5A 5A 5A 5A 5A 5A
+14:20:00.680  RX  INFO   #1036  ts=       219    burst 9999
+14:20:00.685  RX  ━━  STATIC-TCOBS    /    双线程并发    ·    512 条，节选
+14:20:00.690  RX  INFO   #1036  ts=       220    burst 1000
+14:20:00.695  RX  INFO   #1036  ts=       221    burst 1001
+14:20:00.700  RX  INFO   #1036  ts=       222    burst 1002
+14:20:00.705  RX  INFO   #1036  ts=       223    burst 1003
+14:20:00.710  RX  INFO   #1036  ts=       224    burst 1004
+14:20:00.715  RX  INFO   #1036  ts=       729    burst 2253
+14:20:00.720  RX  INFO   #1036  ts=       730    burst 2254
+14:20:00.725  RX  INFO   #1036  ts=       731    burst 2255
+14:20:00.730  RX  ━━  WAVE    /    协议与格式    ·    799 条，节选
+14:20:00.735  RX  INFO   #1112  ts=        88    seq=0 V=11.500 I=0.000 T=25.000 PWM=1
+14:20:00.740  RX  INFO   #1113  ts=        89    11.500 0.000 25.000 1.000 
+14:20:00.745  RX  INFO   #1114  ts=        90    stamp16 seq=0
+14:20:00.750  RX  INFO   #1112  ts=        91    seq=1 V=11.520 I=0.010 T=25.002 PWM=1
+14:20:00.755  RX  INFO   #1113  ts=        92    11.520 0.010 25.002 1.000 
+14:20:00.760  RX  INFO   #1114  ts=        93    stamp16 seq=1
+14:20:00.765  RX  INFO   #1112  ts=        94    seq=2 V=11.540 I=0.020 T=25.004 PWM=1
+14:20:00.770  RX  INFO   #1113  ts=        95    11.540 0.020 25.004 1.000 
+14:20:00.775  RX  INFO   #1114  ts=        96    stamp16 seq=2
+14:20:00.780  RX  INFO   #1112  ts=        97    seq=3 V=11.560 I=0.030 T=25.006 PWM=1
+14:20:00.785  RX  INFO   #1113  ts=        98    11.560 0.030 25.006 1.000 
+14:20:00.790  RX  INFO   #1114  ts=        99    stamp16 seq=3
+14:20:00.795  RX  INFO   #1112  ts=       100    seq=4 V=11.580 I=0.040 T=25.008 PWM=1
+14:20:00.800  RX  INFO   #1113  ts=       101    11.580 0.040 25.008 1.000 
+14:20:00.805  RX  INFO   #1114  ts=       102    stamp16 seq=4
+14:20:00.810  RX  INFO   #1112  ts=       103    seq=5 V=11.600 I=0.050 T=25.010 PWM=1
+14:20:00.815  RX  INFO   #1113  ts=       104    11.600 0.050 25.010 1.000 
+14:20:00.820  RX  INFO   #1114  ts=       105    stamp16 seq=5
+14:20:00.825  RX  INFO   #1112  ts=       106    seq=6 V=11.620 I=0.060 T=25.012 PWM=1
+14:20:00.830  RX  INFO   #1113  ts=       107    11.620 0.060 25.012 1.000 
+14:20:00.835  RX  INFO   #1114  ts=       108    stamp16 seq=6
+14:20:00.840  RX  INFO   #1112  ts=       109    seq=7 V=11.640 I=0.070 T=25.014 PWM=1
+14:20:00.845  RX  INFO   #1112  ts=       631    seq=181 V=11.880 I=0.810 T=25.362 PWM=0
+14:20:00.850  RX  INFO   #1113  ts=       632    11.880 0.810 25.362 0.000 
+14:20:00.855  RX  INFO   #1114  ts=       633    stamp16 seq=181
+14:20:00.860  RX  INFO   #1116  ts=       634    stream n=182 dropped=0 dma_errors=0 cycles=0
+14:20:00.865  RX  ━━  BE    /    协议与格式    ·    252 条，节选
+14:20:00.870  RX  INFO   #1006  ts=4294967269    i8=-128..127 u8=255 char=A
+14:20:00.875  RX  INFO   #1020  ts=         —    no stamp
+14:20:00.880  RX  INFO   #1021  ts=     65523    stamp16
+14:20:00.885  RX  INFO   #1022  ts=4294967284    stamp32
+14:20:00.890  RX  ━━  FIXED    /    协议与格式    ·    252 条，节选
+14:20:00.895  RX  INFO   #1006  ts=4294967269    i8=-128..127 u8=255 char=A
+14:20:00.900  RX  INFO   #1020  ts=         —    no stamp
+14:20:00.905  RX  INFO   #1021  ts=     65523    stamp16
+14:20:00.910  RX  INFO   #1022  ts=4294967284    stamp32
+14:20:00.915  RX  ━━  DOUBLE-TCOBS    /    协议与格式    ·    252 条，节选
+14:20:00.920  RX  INFO   #1006  ts=4294967269    i8=-128..127 u8=255 char=A
+14:20:00.925  RX  INFO   #1020  ts=         —    no stamp
+14:20:00.930  RX  INFO   #1021  ts=     65523    stamp16
+14:20:00.935  RX  INFO   #1022  ts=4294967284    stamp32
+14:20:00.940  RX  ━━  RING-COBS    /    协议与格式    ·    252 条，节选
+14:20:00.945  RX  INFO   #1006  ts=4294967269    i8=-128..127 u8=255 char=A
+14:20:00.950  RX  INFO   #1020  ts=         —    no stamp
+14:20:00.955  RX  INFO   #1021  ts=     65523    stamp16
+14:20:00.960  RX  INFO   #1022  ts=4294967284    stamp32
+14:20:00.965  RX  ━━  SEQ    /    协议与格式    ·    10253 条，节选
+14:20:00.970  RX  INFO   #1115  ts=        88    seq=0
+14:20:00.975  RX  INFO   #1115  ts=        89    seq=1
+14:20:00.980  RX  INFO   #1115  ts=     10087    seq=9999
+14:20:00.985  RX  INFO   #1116  ts=     10088    stream n=10000 dropped=0 dma_errors=0 cycles=0
+14:20:00.990  RX  ━━  故障注入    /    以下为人工模拟的显示样例，不是解码器实测输出
+14:20:00.995  RX  RAW    #0     TREX 负载截断
+14:20:01.000  RX  WARN   #1021  重复 ID 设置不匹配
+14:20:01.005  RX  INFO   #1021  stamp16 · 恢复解码
+14:20:01.010  RX  RAW    #16383 未找到字典条目
+14:20:01.015  RX  WARN   Cycle 预期 42，收到 45
+14:20:01.020  RX  INFO   Cycle 255 → 0 · 正常回绕
+14:20:01.025  RX  ERROR  TCOBS 帧损坏
+14:20:01.030  RX  INFO   下一有效帧已恢复
+14:20:01.035  RX  WARN   字典版本不匹配
+14:20:01.040  RX  INFO   字典重新绑定，历史重解析完成
+14:20:01.045  RX  WARN   连接断开，保留历史
+14:20:01.050  RX  INFO   连接恢复，清除残留半帧
+14:20:01.055  RX  WARN   burst attempts=128 dropped=106 dma_errors=0
+14:20:01.060  RX  INFO   观察到 22 条 burst 记录
+14:20:01.065  TX  PING seq=1
+14:20:01.070  RX  PONG seq=1
+14:20:01.075  RX  结束 · END

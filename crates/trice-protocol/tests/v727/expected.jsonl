@@ -1,0 +1,6 @@
+{"tag":"ERROR","level":"ERROR","message":"failure=42","id":2000}
+{"tag":"INFO","level":"INFO","message":"alpha","id":2001}
+{"tag":"untagged","level":"INFO","message":"data:01 02 03 \n","id":2002}
+{"tag":"INTERRUPT","level":"TRACE","message":"entry","id":2003}
+{"tag":"CONFIG","level":"INFO","message":"ok","id":2004}
+{"tag":"DELTATIME","level":"TRACE","message":"123","id":2005}

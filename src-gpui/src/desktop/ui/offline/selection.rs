@@ -1,0 +1,348 @@
+use super::*;
+use std::ops::Range;
+
+// Coordinates are in the filtered list, then column, then UTF-8 byte.
+// Sorting two positions gives the same range for forward and reverse drags.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct Pos(pub usize, pub usize, pub usize);
+
+#[derive(Default)]
+pub(super) struct Selection {
+    anchor: Option<Pos>,
+    end: Option<Pos>,
+    dragging: bool,
+    edge: AutoScroll,
+}
+
+impl Selection {
+    // The last move event can precede the release by several characters.
+    pub(super) fn finish(&mut self, pos: Pos) -> bool {
+        if !self.dragging {
+            return false;
+        }
+        self.end = Some(pos);
+        self.stop();
+        true
+    }
+    pub(super) fn stop(&mut self) {
+        if !self.dragging {
+            return;
+        }
+        self.dragging = false;
+        self.edge.stop();
+    }
+    pub(super) fn start(&mut self, pos: Pos, extend: bool) {
+        self.stop();
+        if !extend || self.anchor.is_none() {
+            self.anchor = Some(pos);
+        }
+        self.end = Some(pos);
+        self.dragging = true;
+    }
+    pub(super) fn all(&mut self, rows: usize) {
+        self.stop();
+        self.anchor = Some(Pos(0, 0, 0));
+        self.end = Some(Pos(rows - 1, 5, usize::MAX));
+    }
+    pub(super) fn span(&self) -> Option<(Pos, Pos)> {
+        let (a, b) = (self.anchor?, self.end?);
+        (a != b).then_some((a.min(b), a.max(b)))
+    }
+}
+
+// Render and copy exactly the same six fields, including the original row
+// number and the delta relative to the previous record in the source.
+pub(super) fn cells(data: &Trace, i: usize) -> [String; 6] {
+    let [a,b,c,d,e] = metadata(data,i);
+    [a,b,c,d,e,data.rows[i].message.clone()]
+}
+pub(super) fn metadata(data: &Trace, i: usize) -> [String; 5] {
+    let r = &data.rows[i];
+    [
+        data.row_number(i).to_string(),
+        r.time
+            .get(11..)
+            .filter(|_| r.time.len() > 12)
+            .unwrap_or(&r.time)
+            .to_owned(),
+        if data.serial_csv {
+            r.payload.len().to_string()
+        } else {
+            r.event
+                .as_ref()
+                .map_or_else(|| r.ticks.to_string(), |e| e.level.clone())
+        },
+        if data.serial_csv {
+            if r.id == 1 { "TX".into() } else { "RX".into() }
+        } else if r.event.is_some() {
+            if r.is_extension() {
+                "X0".into()
+            } else {
+                r.id.to_string()
+            }
+        } else {
+            format!("{:02X}", r.id)
+        },
+        if i == 0 {
+            "—".into()
+        } else {
+            (r.millis - data.rows[i - 1].millis).to_string()
+        },
+    ]
+}
+
+pub(super) fn selected(
+    span: (Pos, Pos),
+    row: usize,
+    col: usize,
+    text: &str,
+) -> Option<Range<usize>> {
+    let (a, b) = span;
+    let cell = (row, col);
+    if cell < (a.0, a.1) || cell > (b.0, b.1) {
+        return None;
+    }
+    let start = if cell == (a.0, a.1) {
+        text.floor_char_boundary(a.2.min(text.len()))
+    } else {
+        0
+    };
+    let end = if cell == (b.0, b.1) {
+        text.floor_char_boundary(b.2.min(text.len()))
+    } else {
+        text.len()
+    };
+    Some(start..end)
+}
+
+fn copy_text_only(
+    _order: [usize; 5],
+    data: &Trace,
+    shown: &[usize],
+    span: (Pos, Pos),
+) -> Option<(String, usize)> {
+    // The live text view copies only the intersection with the message column.
+    let mut text = String::new();
+    let mut units = 1usize;
+    let mut count = 0usize;
+    for row in span.0.0..=span.1.0 {
+        let value = &data.rows.get(*shown.get(row)?)?.message;
+        let Some(range) = selected(span, row, 5, value) else { continue };
+        let slice = &value[range];
+        if count > 0 {
+            text.push_str("\r\n");
+            units += 2;
+        }
+        units += slice.encode_utf16().count();
+        if units > 8 * 1024 * 1024 {
+            return None;
+        }
+        text.push_str(slice);
+        count += 1;
+    }
+    Some((text, count))
+}
+
+fn copy_full_rows(
+    order: [usize; 5],
+    widths: [f32; 5],
+    data: &Trace,
+    shown: &[usize],
+    rows: std::ops::RangeInclusive<usize>,
+) -> Option<(String, usize)> {
+    let mut text = String::new();
+    let mut units = 1usize;
+    let mut count = 0usize;
+    for row in rows {
+        let values = cells(data, *shown.get(row)?);
+        if count > 0 {
+            text.push_str("\r\n");
+            units += 2;
+        }
+        let mut first = true;
+        for col in order.into_iter().chain([5]) {
+            if col < 5 && widths[col] == 0. {
+                continue;
+            }
+            if !first {
+                text.push('\t');
+                units += 1;
+            }
+            first = false;
+            let value = &values[col];
+            units += value.encode_utf16().count();
+            if units > 8 * 1024 * 1024 {
+                return None;
+            }
+            text.push_str(value);
+        }
+        count += 1;
+    }
+    Some((text, count))
+}
+
+impl Console {
+    pub(super) fn copy_trace(&mut self, full: bool, cx: &mut Context<Self>) {
+        let Some(grid) = self.offline.view.as_ref().map(TraceView::grid) else {
+            return;
+        };
+        let widths = grid.widths(self.widths(grid), f32::MAX, [true; 5]);
+        let order = self.widths(grid).order();
+        let Some(v) = self.offline.view.as_mut() else {
+            return;
+        };
+        if v.shown.is_empty() {
+            return;
+        }
+        v.selection.stop();
+        let Some(bounds) = v.selection.span() else { return; };
+        let span = Some(bounds);
+        let data = v.data.clone();
+        let shown = v.shown.clone();
+        cx.spawn(async move |weak, cx| {
+            let (result, shown) = cx
+                .background_spawn(async move {
+                    let res = if full {
+                        copy_full_rows(order, widths, &data, &shown, bounds.0.0..=bounds.1.0)
+                    } else {
+                        copy_text_only(order, &data, &shown, bounds)
+                    };
+                    (res, shown)
+                })
+                .await;
+            let _ = weak.update(cx, |s, cx| {
+                if !s.offline.visible
+                    || !s.offline.view.as_ref().is_some_and(|v| {
+                        Arc::ptr_eq(&v.shown, &shown) && v.selection.span() == span
+                    })
+                {
+                    return;
+                }
+                if let Some((text, n)) = result {
+                    if text.is_empty() {
+                        return;
+                    }
+                    cx.write_to_clipboard(ClipboardItem::new_string(text));
+                    s.offline.report(
+                        if full {
+                            format!("已复制全部 {n} 行（含元信息）")
+                        } else {
+                            format!("已复制 {n} 行文本")
+                        },
+                        true,
+                    );
+                    cx.notify();
+                } else {
+                    s.offline.notice = "选区超过 16 MiB，请缩小选区或导出日志".into();
+                    cx.notify();
+                }
+            });
+        })
+        .detach()
+    }
+
+    pub(super) fn trace_drag(&mut self, pos: Option<Pos>, y: Pixels, cx: &mut Context<Self>) {
+        let Some(v) = &mut self.offline.view else {
+            return;
+        };
+        if !v.selection.dragging {
+            return;
+        }
+        if let Some(at) = pos
+            && Some(at) != v.selection.end
+        {
+            v.selection.end = Some(at);
+            v.selected = at.0;
+            cx.notify();
+        }
+        let bounds = v.scroll.0.borrow().base_handle.bounds();
+        let delta = AutoScroll::compute_delta(y, bounds);
+        v.selection.edge.set(delta, cx, |delta, s, cx| {
+            let Some(v) = &mut s.offline.view else { return };
+            if !s.offline.visible || !v.selection.dragging {
+                v.selection.stop();
+                return;
+            }
+            let Some(Pos(row, col, byte)) = v.selection.end else {
+                return;
+            };
+            let down = delta > px(0.);
+            let step = (f32::from(delta).abs() / log_height()).ceil() as usize;
+            let next = if down {
+                (row + step).min(v.shown.len() - 1)
+            } else {
+                row.saturating_sub(step)
+            };
+            if next == row {
+                v.selection.edge.stop();
+                return;
+            }
+            v.selection.end = Some(Pos(next, col, byte));
+            v.selected = next;
+            v.scroll.scroll_to_item(
+                next,
+                if down {
+                    ScrollStrategy::Bottom
+                } else {
+                    ScrollStrategy::Top
+                },
+            );
+            cx.notify()
+        });
+    }
+}
+
+#[cfg(test)]
+mod dual_copy_tests {
+    use super::{Pos, copy_full_rows, copy_text_only};
+    use crate::desktop::trp::{Record, Trace};
+    use serial_core::Document;
+
+    #[test]
+    fn offline_dual_copy_text_only_and_full_metadata() {
+        let trace = Trace {
+            serial_csv: true,
+            csv_crc: 0,
+            csv_warning: String::new(),
+            colors: Default::default(),
+            source_rows: vec![1, 2],
+            rows: vec![
+                Record {
+                    time: "2026-12-25 12:05:48.397".into(),
+                    millis: 1000,
+                    ticks: 0,
+                    id: 1,
+                    event: None,
+                    message: "hello".into(),
+                    payload: 0..5,
+                },
+                Record {
+                    time: "2026-12-25 12:05:48.400".into(),
+                    millis: 1003,
+                    ticks: 0,
+                    id: 0,
+                    event: None,
+                    message: "world".into(),
+                    payload: 5..10,
+                },
+            ],
+            ids: vec![0, 1],
+            capture: None,
+            raw: Document::default(),
+        };
+        let shown = [0usize, 1];
+        let order = [0, 1, 2, 3, 4];
+        let widths = [60., 100., 50., 50., 50.];
+
+        let (plain, n_plain) =
+            copy_text_only(order, &trace, &shown, (Pos(0, 0, 0), Pos(1, 5, 5))).unwrap();
+        assert_eq!(n_plain, 2);
+        assert_eq!(plain, "hello\r\nworld");
+
+        let (full, n_full) = copy_full_rows(order, widths, &trace, &shown, 0..=1).unwrap();
+        assert_eq!(n_full, 2);
+        let lines: Vec<_> = full.split("\r\n").collect();
+        assert_eq!(lines[0], "1\t12:05:48.397\t5\tTX\t—\thello");
+        assert_eq!(lines[1], "2\t12:05:48.400\t5\tRX\t3\tworld");
+    }
+}

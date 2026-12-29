@@ -1,0 +1,17 @@
+{
+  "licenses/Rust-dependencies.txt": "67333df34151097709765f2b7e65c70d8eaffad387dfcf5e90a43ca016c95106",
+  "licenses/Rust-licenses.zip": "4c6932a1f064eaa462dd4d6782b7bb8a8f4240d379e5ad5b5c8a39a8d36dee6e",
+  "licenses/Codex-Prism/LICENSE": "ebdc0e5b7005f8b7597d69cdbf3d11a57d7c8b8fce39236e62e8b90882f4875c",
+  "licenses/Codex-Prism/NOTICE": "bfbad95294a65e986e483360d49a434a6574e589ebd956d4ac477500f54e9745",
+  "licenses/Codex-Prism/THIRD_PARTY_NOTICES.md": "3c6bb79380b0a1d0e86516c6aefec075f5f187faef8e9100c12d1e6224ea25e5",
+  "licenses/Trice/LICENSE.md": "f2676f2a7db06dd5e861584580f3a9c62444f57f8fa4037458926426135d64f0",
+  "licenses/vendor/Reasonix-LICENSE": "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0",
+  "licenses/vendor/THIRD-PARTY-NOTICES.txt": "8af446db49fd96ada42b27af9ddf13f8db449e61e3e7f91baf49c454dc6c5c18",
+  "licenses/crates/argus-gpui-kit/LICENSE": "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0",
+  "licenses/crates/trice-protocol/TRICE-LICENSE.md": "b950f950e4ccc0169a881d3ef6388780e8a35452e548a6d86e5fc3d214ce2941",
+  "licenses/vendor/gpui/LICENSE-APACHE": "752daf2fb234ca4a1fa372c073fe127f44b7b90fd2529ae44273a64f9d53da7a",
+  "trice.exe": "5efbba3896d2e60120b7eb7bbcf18e0eceabef49070c2a5ddb37bc8c8152a047",
+  "assets/spectrum/preview.jpg": "02b1f457c5e76219c0f106254b3cecd1f839e764537e8b442146746863f172e9",
+  "assets/spectrum/Prism-Spectrum-30.mp4": "f2eaf74f0e34afe1d37d2a88d52cb87ce1cfb29ab0b7f0ba9051e8f655a90f54",
+  "assets/spectrum/Prism-Spectrum.mp4": "61d31dab0499f51a05169fd84bb27cba286f0810ab0cd128e5d8ffaeb1178d64"
+}

@@ -1,0 +1,11 @@
+{"tag":"MESSAGE","level":"INFO","message":"Device=设备甲\n","id":1000}
+{"tag":"MESSAGE","level":"INFO","message":"RAW=0100FE\n","id":1001}
+{"tag":"MESSAGE","level":"INFO","message":"V=-1.25 E=1.250e+00\n","id":1002,"fields":{"V":-1.25,"E":1.25}}
+{"tag":"MESSAGE","level":"INFO","message":"G=1.23e+03\n","id":1003}
+{"tag":"MESSAGE","level":"INFO","message":"FF \n80 \n","id":1004}
+{"tag":"MESSAGE","level":"INFO","message":"4241 \n4443 \n","id":1005}
+{"tag":"MESSAGE","level":"INFO","message":"44434241 \n","id":1006}
+{"tag":"MESSAGE","level":"INFO","message":"4847464544434241 \n","id":1007}
+{"tag":"MESSAGE","level":"INFO","message":"empty=\n","id":1008}
+{"tag":"MESSAGE","level":"INFO","message":"abc\n","id":1009,"fields":{"name":"abc"}}
+{"tag":"MESSAGE","level":"INFO","message":"NaN +Inf -0\n","id":1010}

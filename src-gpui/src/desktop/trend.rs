@@ -1,0 +1,788 @@
+use super::*;
+use serial_core::numeric::History;
+use serial_core::numeric::{self, Mapping, Sample, Series};
+
+pub struct Field {
+    pub group: String,
+    pub enabled: bool,
+    pub name: Entity<InputState>,
+    pub unit: Entity<InputState>,
+    pub scale: Entity<InputState>,
+}
+impl Field {
+    fn new(group: &str, w: &mut Window, cx: &mut Context<Console>) -> Self {
+        let (label, unit) = match group {
+            "temp" => ("温度", "°C"),
+            "volt" => ("电压", "V"),
+            "amp" => ("电流", "A"),
+            _ => (group, ""),
+        };
+        Self {
+            group: group.into(),
+            enabled: true,
+            name: practical::field(label, w, cx),
+            unit: practical::field(unit, w, cx),
+            scale: practical::field("1", w, cx),
+        }
+    }
+    pub fn mapping(&self, cx: &App) -> Result<Mapping, String> {
+        let name = self.name.read(cx).value().trim().to_string();
+        let unit = self.unit.read(cx).value().trim().to_string();
+        if name.is_empty() || name.chars().count() > 16 || unit.chars().count() > 8 {
+            return Err("名称须为 1–16 字，单位最多 8 字".into());
+        }
+        let scale = self
+            .scale
+            .read(cx)
+            .value()
+            .trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|v| v.is_finite())
+            .ok_or("倍率须为有限数值")?;
+        Ok(Mapping {
+            id: 0,
+            group: self.group.clone(),
+            name,
+            unit,
+            scale,
+        })
+    }
+}
+pub struct Editor {
+    pub alternate: String,
+    pub pattern: Entity<TextareaState>,
+    pub fields: Vec<Field>,
+    pub simple: bool,
+    pub tx: bool,
+    pub result: Option<Result<regex::Regex, String>>,
+    pub lines: Vec<String>,
+    pub tested: usize,
+    pub index: usize,
+    revision: u64,
+}
+impl Editor {
+    pub fn mappings(&self, cx: &App) -> Result<Vec<Mapping>, String> {
+        let out = self
+            .fields
+            .iter()
+            .filter(|f| f.enabled)
+            .map(|f| f.mapping(cx))
+            .collect::<Result<Vec<_>, _>>()?;
+        if out.is_empty() {
+            return Err("至少选择一个捕获组".into());
+        }
+        Ok(out)
+    }
+}
+impl Console {
+    pub(super) fn number_edit(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let pattern = cx.new(|cx| TextareaState::new(w, cx));
+        pattern.update(cx, |v, cx| v.set_value(numeric::TEMPLATE, w, cx));
+        cx.subscribe_in(&pattern, w, |s, field, e: &InputEvent, w, cx| {
+            if matches!(e, InputEvent::Change)
+                && let Some(i) = s.tabs.iter().position(|t| {
+                    t.watch_form
+                        .numeric
+                        .as_ref()
+                        .is_some_and(|d| d.pattern == *field)
+                })
+            {
+                s.preview_numeric(i, w, cx)
+            }
+        })
+        .detach();
+        self.tabs[self.active].watch_form.numeric = Some(Editor {
+            alternate: "V=".into(),
+            pattern,
+            simple: false,
+            tx: false,
+            fields: vec![],
+            result: None,
+            lines: vec![],
+            tested: 0,
+            index: 0,
+            revision: 0,
+        });
+        self.preview_numeric(self.active, w, cx)
+    }
+    pub(super) fn preview_numeric(&mut self, i: usize, w: &mut Window, cx: &mut Context<Self>) {
+        let tab = &mut self.tabs[i];
+        let Some(d) = tab.watch_form.numeric.as_mut() else {
+            return;
+        };
+        d.revision += 1;
+        let rev = d.revision;
+        let field = d.pattern.clone();
+        d.result = None;
+        d.lines.clear();
+        d.index = 0;
+        let simple = d.simple;
+        let text = field.read(cx).value().to_string();
+        let log = tab.log.read(cx);
+        let codec = log.sim().codec;
+        let n = log.doc.lines();
+        let rows = (n.saturating_sub(500)..n)
+            .rev()
+            .filter(|&i| log.sim().tx_at(i) == d.tx)
+            .take(100)
+            .filter_map(|i| {
+                let r = log.doc.row_range(i);
+                if r.len() > 8192 {
+                    return None;
+                }
+                numeric::decode(&log.doc.slice(r), codec)
+                    .map(|l| l.trim_end_matches(['\r', '\n']).to_owned())
+            })
+            .collect::<Vec<_>>();
+        cx.notify();
+        cx.spawn_in(w, async move |weak, cx| {
+            let (result, lines, tested) = cx
+                .background_spawn(async move {
+                    let re = numeric::compile(&text, simple);
+                    let lines = rows
+                        .iter()
+                        .filter(|l| re.as_ref().is_ok_and(|r| r.is_match(l)))
+                        .cloned()
+                        .collect();
+                    (re, lines, rows.len())
+                })
+                .await;
+            let _ = weak.update_in(cx, |s, w, cx| {
+                let Some(d) = s
+                    .tabs
+                    .iter_mut()
+                    .filter_map(|t| t.watch_form.numeric.as_mut())
+                    .find(|d| d.pattern == field && d.revision == rev)
+                else {
+                    return;
+                };
+                if let Ok(re) = &result {
+                    let mut old = std::mem::take(&mut d.fields);
+                    d.fields = re
+                        .capture_names()
+                        .flatten()
+                        .map(|g| {
+                            if let Some(j) = old.iter().position(|v| v.group == g) {
+                                old.remove(j)
+                            } else {
+                                Field::new(g, w, cx)
+                            }
+                        })
+                        .collect()
+                }
+                d.tested = tested;
+                d.lines = lines;
+                d.result = Some(result);
+                cx.notify()
+            });
+        })
+        .detach()
+    }
+}
+pub struct Channel {
+    pub source: Arc<str>,
+    pub codec:u8,
+    pub map: Mapping,
+    pub tx: bool,
+    pub visible: bool,
+}
+#[derive(Default, Clone, Copy)]
+pub struct Pair {
+    pub points: [Option<Sample>; 2],
+    pub active: usize,
+}
+impl Pair {
+    pub fn span(self) -> Option<(Instant, Instant)> {
+        let [a, b] = self.points;
+        let (a, b) = (a?.hit.time, b?.hit.time);
+        Some((a.min(b), a.max(b)))
+    }
+    pub fn hit(self, at: Instant, tolerance: Duration) -> usize {
+        if self.points[0].is_none() {
+            return 0;
+        }
+        if self.points[1].is_none() {
+            return 1;
+        }
+        [self.active, 1 - self.active]
+            .into_iter()
+            .filter_map(|i| Some((i, distance(self.points[i]?.hit.time, at))))
+            .filter(|(_, d)| *d <= tolerance)
+            .min_by_key(|(_, d)| *d)
+            .map_or(self.active, |v| v.0)
+    }
+}
+pub struct Trend {
+    pub(super) lanes: super::ui::lanes::Layout,
+    pub navigator: Option<(Instant, Instant, u8)>,
+    pub edit_scale: Option<(u64, [Entity<InputState>; 2])>,
+    pub view: Option<(Instant, Instant)>,
+    pub capacity: usize,
+    pub custom_limit: usize,
+    pub edit_limit: Option<Entity<InputState>>,
+    pub scales: std::collections::HashMap<u64, (f64, f64)>,
+    pub pan: Option<(Instant, (Instant, Instant))>,
+    pub channels: Vec<Channel>,
+    pub open: bool,
+    pub focus: bool,
+    pub single: bool,
+    pub selected: Option<u64>,
+    pub span: usize,
+    pub cursor: Option<Sample>,
+    pub locked: bool,
+    pub pair: Option<Pair>,
+    pub range_mode: bool,
+    pub range: Option<(Instant, Instant)>,
+    pub drag: Option<Instant>,
+    pub frozen: Option<Vec<(u64, Series)>>,
+    pub delete: Option<u64>,
+    pub height: f32,
+}
+impl Default for Trend {
+    fn default() -> Self {
+        Self {
+            lanes: Default::default(),
+            navigator: None,
+            edit_scale: None,
+            view: None,
+            capacity: 1, // 64 K in ascending ["4 K", "64 K", "128 K", "256 K", "自定义"]
+            custom_limit: 0,
+            edit_limit: None,
+            scales: std::collections::HashMap::new(),
+            pan: None,
+            channels: Vec::new(),
+            open: false,
+            focus: false,
+            single: false,
+            selected: None,
+            span: 0,
+            cursor: None,
+            locked: false,
+            pair: None,
+            range_mode: false,
+            range: None,
+            drag: None,
+            frozen: None,
+            delete: None,
+            height: 0.,
+        }
+    }
+}
+impl Trend {
+    pub fn remove(&mut self, id: u64) {
+        self.channels.retain(|c| c.map.id != id);
+        if self.lanes.solo==Some(id){self.lanes.solo=None}
+        if self.lanes.hover==Some(id){self.lanes.hover=None}
+        self.lanes.heights.remove(&id);
+        self.delete = None;
+        if self.channels.is_empty() {
+            *self = Self::default()
+        } else if self.selected == Some(id) {
+            self.selected = None;
+            self.reset()
+        }
+        if !self.channels.iter().any(|c| c.visible)
+            && let Some(c) = self.channels.first_mut()
+        {
+            c.visible = true;
+        }
+    }
+    pub fn select_marker(&mut self, i: usize) {
+        if let Some(pair) = &mut self.pair
+            && let Some(pt) = pair.points[i]
+        {
+            pair.active = i;
+            self.cursor = Some(pt);
+            self.drag = None
+        }
+    }
+    pub fn clear_markers(&mut self) {
+        if self.view.is_none() {
+            self.reset();
+            return;
+        }
+        self.range = None;
+        self.cursor = None;
+        self.drag = None;
+        self.pair = self.pair.map(|_| Pair::default());
+    }
+    pub fn reset(&mut self) {
+        self.pair = self.pair.map(|_| Pair::default());
+        self.navigator = None;
+        self.view = None;
+        self.pan = None;
+        self.frozen = None;
+        self.cursor = None;
+        self.range = None;
+        self.drag = None;
+        self.locked = false
+    }
+    pub fn active(&self) -> Option<u64> {
+        self.selected
+            .or_else(|| self.channels.first().map(|c| c.map.id))
+    }
+    pub fn show(&self, c: &Channel) -> bool {
+        if let Some(id)=self.lanes.solo && self.channels.iter().any(|ch|ch.map.id==id) {return c.map.id==id}
+        if self.single {
+            Some(c.map.id) == self.active()
+        } else {
+            c.visible
+        }
+    }
+}
+pub const SPANS: [u64; 5] = [30, 8, 60, 120, 300];
+impl Console {
+    pub(super) fn start_trend_demo(&mut self, cx: &mut Context<Self>) {
+        let rx = self.tabs[0].log.clone();
+        let tx = self.tabs[1].log.clone();
+        self.pane = Some(Pane::Stats);
+        rx.update(cx, |l, cx| {
+            let sim = l.sim_mut();
+            sim.monitor.page = 2;
+            if let Ok(re) = numeric::compile(numeric::TEMPLATE, false) {
+                let fields = [
+                    ("volt", "电压", "V"),
+                    ("amp", "电流", "A"),
+                    ("temp", "温度", "°C"),
+                ]
+                .into_iter()
+                .map(|(g, name, u)| Mapping {
+                    id: 0,
+                    name: name.into(),
+                    group: g.into(),
+                    scale: 1.,
+                    unit: u.into(),
+                })
+                .collect();
+                sim.watch.observe(re, false, 0, fields);
+                sim.watch.trend.open = true;
+            }
+            cx.notify()
+        });
+        cx.spawn(async move |weak, cx| {
+            for i in 0..301 {
+                cx.background_executor()
+                    .timer(Duration::from_millis(100))
+                    .await;
+                if !weak
+                    .update(cx, |s, cx| {
+                        if !s.tabs.iter().any(|t| {
+                            t.log == rx && t.serial.kind == ports::Kind::Pair && t.ready(cx)
+                        }) {
+                            return false;
+                        }
+                        let Some(t) = s.tabs.iter_mut().find(|t| {
+                            t.log == tx
+                                && t.serial.kind == ports::Kind::Pair
+                                && t.ready(cx)
+                                && t.timer.is_none()
+                        }) else {
+                            return false;
+                        };
+                        let x = i as f64;
+                        let pulse = |center: f64, d: f64| (-(x - center).powi(2) / d).exp();
+                        let v = if i == 216 {
+                            18.50
+                        } else {
+                            12. + 0.24 * (x / 11.).sin()
+                                + 0.17 * (x / 5.).cos()
+                                + 0.045 * (x * 1.7).sin()
+                                + 0.39 * pulse(58., 30.)
+                                + 6.37 * pulse(216., 1.1)
+                                - 0.71 * pulse(220., 6.)
+                        };
+                        let a = 1.17
+                            + 0.28 * (x / 17.).sin()
+                            + 0.13 * (x / 4.).cos()
+                            + 0.07 * (x / 2.).sin()
+                            + 0.032 * (x * 1.5).sin()
+                            + 0.41 * pulse(216., 9.);
+                        let temp = 35.71
+                            + 0.0048 * x
+                            + 0.22 * (x / 23.).sin()
+                            + 0.064 * (x / 5.).sin()
+                            + 0.022 * (x * 0.77).cos();
+                        t.queue_sample(
+                            format!("T={temp:.2}  V={v:.2}  I={a:.2}  seq={:04}", i + 1),
+                            cx,
+                        );
+                        true
+                    })
+                    .unwrap_or(false)
+                {
+                    break;
+                }
+            }
+        })
+        .detach()
+    }
+}
+impl watch::Session {
+    pub fn reports(&self) -> &[(u64, Series)] {
+        self.trend
+            .frozen
+            .as_deref()
+            .or_else(|| self.worker.as_ref().map(|w| w.numeric.as_slice()))
+            .unwrap_or_default()
+    }
+    pub fn series(&self, id: u64) -> Option<&Series> {
+        self.reports().iter().find(|v| v.0 == id).map(|v| &v.1)
+    }
+    pub fn hold(&mut self) {
+        if self.trend.frozen.is_none() {
+            self.trend.frozen = Some(self.reports().to_vec())
+        }
+        self.trend.locked = true
+    }
+    pub fn end_point(&self) -> Option<Sample> {
+        self.trend
+            .channels
+            .iter()
+            .filter(|c| self.trend.show(c))
+            .filter_map(|c| self.series(c.map.id)?.points.back().copied())
+            .max_by_key(|p| p.hit.time)
+    }
+    pub fn browse(&mut self, start: Instant, len: Duration) {
+        let Some(end) = self.end_point().map(|s| s.hit.time) else {
+            return;
+        };
+        let first = self
+            .reports()
+            .iter()
+            .filter_map(|(_, s)| s.points.front().map(|p| p.hit.time))
+            .min()
+            .unwrap_or(end);
+        let max_span = end
+            .saturating_duration_since(first)
+            .max(Duration::from_millis(10));
+        let len = len.clamp(Duration::from_millis(10), max_span);
+        let max_start = end.checked_sub(len).unwrap_or(first).max(first);
+        let start = start.max(first).min(max_start);
+        if self.trend.range_mode {
+            self.trend.range = None;
+            self.trend.drag = None;
+            self.trend.cursor = None;
+        }
+        self.hold();
+        let view_end = (start + len).min(end.max(start));
+        self.trend.view = Some((start, view_end))
+    }
+    pub fn window(&self) -> Option<(Instant, Instant)> {
+        if let Some(v) = self.trend.view {
+            return Some(v);
+        }
+        let span = Duration::from_secs(SPANS[self.trend.span]);
+        let end = self.end_point()?.hit.time;
+        let end = if let Some(c) = self.trend.cursor.filter(|_| {
+            self.trend.locked
+                && self.trend.pair.is_none()
+                && self.trend.range.is_none()
+                && self.trend.drag.is_none()
+                && self.trend.span == 1
+        }) {
+            (c.hit.time + span / 2).min(end)
+        } else {
+            end
+        };
+        Some((
+            end.checked_sub(span).unwrap_or_else(|| {
+                self.reports()
+                    .iter()
+                    .filter_map(|(_, s)| s.points.front().map(|p| p.hit.time))
+                    .min()
+                    .unwrap_or(end)
+            }),
+            end,
+        ))
+    }
+    pub fn step_sample(&mut self, forward: bool, step: usize) {
+        let Some(id) = self.trend.active() else {
+            return;
+        };
+        let Some(s) = self.series(id) else { return };
+        let index = self.trend.cursor.and_then(|c| {
+            s.points
+                .iter()
+                .position(|p| p.hit.end == c.hit.end && p.hit.tx == c.hit.tx)
+        });
+        let i = match index {
+            Some(i) if forward => (i + step).min(s.points.len() - 1),
+            Some(i) => i.saturating_sub(step),
+            None => s.points.len().saturating_sub(1),
+        };
+        if let Some(a) = s.points.get(i).copied()
+            && self
+                .trend
+                .range
+                .is_none_or(|(lo, hi)| (lo..=hi).contains(&a.hit.time))
+        {
+            self.hold();
+            self.trend.cursor = Some(a);
+            if let Some(pair) = &mut self.trend.pair {
+                pair.points[pair.active] = Some(a)
+            }
+        }
+    }
+}
+pub fn nearest(points: &History, t: Instant) -> Option<Sample> {
+    let i = points.partition_point(|p| p.hit.time < t);
+    [i, i.saturating_sub(1)]
+        .into_iter()
+        .filter_map(|j| points.get(j))
+        .min_by_key(|p| distance(p.hit.time, t))
+        .copied()
+}
+// A single transport read can contain many lines with identical timestamps.
+pub fn reasons(mask: u8, csv: bool) -> String {
+    [
+        (numeric::CONNECT, "重连", "reconnect"),
+        (numeric::DISCONNECT, "断开", "disconnect"),
+        (numeric::OVERFLOW, "观察溢出", "queue_overflow"),
+        (numeric::RX_ERROR, "接收异常", "rx_boundary"),
+        (numeric::CLEAR, "清空", "clear"),
+        (numeric::INVALID, "数值无效", "invalid_value"),
+        (numeric::DECODE, "解码失败", "decode_error"),
+        (numeric::UNMATCHED, "未匹配", "no_match"),
+    ]
+    .into_iter()
+    .filter(|(bit, _, _)| mask & bit != 0)
+    .map(|(_, label, key)| if csv { key } else { label })
+    .collect::<Vec<_>>()
+    .join("|")
+}
+pub fn aligned(points: &History, c: Sample) -> Result<Sample, &'static str> {
+    let i = points.partition_point(|p| p.record < c.record);
+    if let Some(p) = points
+        .get(i)
+        .filter(|p| p.record == c.record && p.segment == c.segment)
+    {
+        return Ok(*p);
+    }
+    let first = points.front().ok_or("无样本")?;
+    let last = points.back().unwrap();
+    let time = c.hit.time;
+    if time < first.hit.time || time > last.hit.time {
+        return Err("范围外");
+    }
+    let p = nearest(points, time).unwrap();
+    // A break before the next record does not invalidate a unique earlier match in this batch.
+    if points.get(i).is_some_and(|q| q.gap) && !(p.record < c.record && p.hit.time == time) {
+        return Err("数据中断");
+    }
+    if p.segment != c.segment {
+        return Err("连接段不同");
+    }
+    let j = points.partition_point(|q| q.hit.time < p.hit.time);
+    if points.get(j + 1).is_some_and(|q| q.hit.time == p.hit.time) {
+        return Err("无法确定");
+    }
+    if i > 0
+        && i < points.len()
+        && distance(points[i - 1].hit.time, time) == distance(points[i].hit.time, time)
+    {
+        return Err("无法确定");
+    }
+    Ok(p)
+}
+pub fn offset(c: Sample, p: Sample) -> String {
+    if c.record == p.record {
+        return String::new();
+    }
+    if c.hit.time == p.hit.time {
+        return " · 同批次".into();
+    }
+    format!(" · {:+.3} ms", delta_ms(c, p))
+}
+pub fn delta_ms(a: Sample, b: Sample) -> f64 {
+    distance(b.hit.time, a.hit.time).as_secs_f64()
+        * if b.hit.time < a.hit.time {
+            -1000.
+        } else {
+            1000.
+        }
+}
+pub fn source(doc: &Document, total: u64, s: Sample) -> Option<(usize, std::ops::Range<usize>)> {
+    if s.split_source { return None; }
+    let end = doc
+        .byte_len()
+        .checked_sub(usize::try_from(total.checked_sub(s.document_end)?).ok()?)?;
+    let start = end.checked_sub(s.len)?;
+    Some((doc.row_at(start)?, start..end))
+}
+pub fn distance(a: Instant, b: Instant) -> Duration {
+    a.max(b) - a.min(b)
+}
+#[derive(Clone, Copy)]
+pub struct Stats {
+    pub rms: f64,
+    pub stddev: f64,
+    pub change: f64,
+    pub intervals: usize,
+    pub reasons: [usize; 8],
+    pub min: Sample,
+    pub max: Sample,
+    pub avg: f64,
+    pub count: usize,
+    pub breaks: usize,
+    pub flags: u8,
+    pub covered: Duration,
+    pub last: Sample,
+    pub first: Sample,
+}
+pub fn stats(series: &Series, range: (Instant, Instant)) -> Option<Stats> {
+    type Entry = (std::sync::Weak<History>, (Instant, Instant), Option<Stats>);
+    thread_local! {static RECENT: std::cell::RefCell<std::collections::VecDeque<Entry>>=const{std::cell::RefCell::new(std::collections::VecDeque::new())};}
+    let weak = std::sync::Arc::downgrade(&series.points);
+    if let Some(hit) = RECENT.with_borrow(|cache| {
+        cache
+            .iter()
+            .find(|(k, r, _)| k.ptr_eq(&weak) && *r == range)
+            .map(|x| x.2)
+    }) {
+        return hit;
+    }
+    let mut result: Option<Stats> = None;
+    let mut scale = 0f64;
+    let mut sum = 0.;
+    let mut mean = 0.;
+    let mut m2 = 0.;
+    let lo = series.points.partition_point(|p| p.hit.time < range.0);
+    let hi = series.points.partition_point(|p| p.hit.time <= range.1);
+    for idx in lo..hi {
+        let p = series.points[idx];
+        let s = result.get_or_insert(Stats {
+            rms: 0.,
+            stddev: 0.,
+            change: 0.,
+            intervals: 0,
+            reasons: [0; 8],
+            min: p,
+            max: p,
+            avg: 0.,
+            count: 0,
+            breaks: 0,
+            flags: 0,
+            covered: Duration::ZERO,
+            first: p,
+            last: p,
+        });
+        if s.count > 0 {
+            if p.gap || p.segment != s.last.segment {
+                s.breaks += 1;
+                s.flags |= p.reasons;
+                for (i, count) in s.reasons.iter_mut().enumerate() {
+                    if p.reasons & (1 << i) != 0 {
+                        *count += 1
+                    }
+                }
+            } else {
+                s.change = s.change.max((p.value - s.last.value).abs());
+                if p.hit.time > s.last.hit.time {
+                    s.intervals += 1
+                }
+                s.covered += p.hit.time.saturating_duration_since(s.last.hit.time)
+            }
+        }
+        s.last = p;
+        if p.value < s.min.value {
+            s.min = p
+        }
+        if p.value > s.max.value {
+            s.max = p
+        }
+        s.count += 1;
+        if p.value.abs() > scale {
+            let ratio = scale / p.value.abs();
+            scale = p.value.abs();
+            sum *= ratio * ratio;
+            m2 *= ratio * ratio;
+            mean *= ratio
+        }
+        let x = if scale == 0. { 0. } else { p.value / scale };
+        sum += x * x;
+        let delta = x - mean;
+        mean += delta / s.count as f64;
+        m2 += delta * (x - mean);
+
+        s.avg = s.avg * ((s.count - 1) as f64 / s.count as f64) + p.value / s.count as f64;
+    }
+    if let Some(s) = &mut result {
+        s.rms = scale * (sum / s.count as f64).sqrt().min(1.);
+        s.stddev = scale * (m2 / s.count as f64).max(0.).sqrt().min(1.)
+    }
+    RECENT.with_borrow_mut(|cache| {
+        if cache.len() >= 96 {
+            cache.pop_front();
+        }
+        cache.push_back((weak, range, result))
+    });
+    result
+}
+
+#[cfg(test)]
+mod p0_2_browse_tests {
+    use super::{Channel, stats};
+    use crate::desktop::watch;
+    use serial_core::numeric::{Extractor, Mapping, compile};
+    use serial_core::watch::Batch;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn browse_24h_zoom_never_exceeds_end_or_underflows() {
+        let mut session = watch::Session::default();
+        let t0 = Instant::now();
+        let t1 = t0 + Duration::from_secs(1);
+        let map = Mapping {
+            id: 1,
+            group: "value".into(),
+            name: "V".into(),
+            unit: "V".into(),
+            scale: 1.0,
+        };
+        let mut ext = Extractor::new(compile("V=", true).unwrap(), false, 0, vec![map.clone()]);
+        ext.feed(
+            Batch {
+                at: t0,
+                ms: 0,
+                start: 0,
+                tx: false,
+                frame: true,
+            },
+            b"V=1.0\n",
+            0,
+        );
+        ext.feed(
+            Batch {
+                at: t1,
+                ms: 1000,
+                start: 6,
+                tx: false,
+                frame: true,
+            },
+            b"V=2.0\n",
+            6,
+        );
+        let series = ext.channels.pop().unwrap().1;
+        session.trend.channels.push(Channel {
+            source: "".into(), codec:0,
+            map,
+            tx: false,
+            visible: true,
+        });
+        session.trend.frozen = Some(vec![(1, series)]);
+
+        // Request 24h zoom on a 1s trace (previously panicked via Instant underflow).
+        session.browse(t0, Duration::from_secs(86_400));
+        let (v0, v1) = session.trend.view.unwrap();
+        assert!(v0 >= t0);
+        assert!(
+            v1 <= t1,
+            "view end {v1:?} must not exceed last sample {t1:?}"
+        );
+        assert!(v1 >= v0);
+        // Binary-search stats() works accurately over clamped window.
+        let st = stats(session.series(1).unwrap(), (v0, v1)).unwrap();
+        assert_eq!(st.count, 2);
+    }
+}

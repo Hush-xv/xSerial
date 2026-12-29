@@ -1,0 +1,17 @@
+/target/
+/evidence/
+/.codegraph/
+/debug.log
+.xserial-save-*.tmp
+xserial.*.json
+xserial.*.json.bak
+xserial.*.lock
+*.xlog
+*.dmp
+*.pdb
+__pycache__/
+/trice-dictionaries/
+/sessions.json
+/commands.json
+/til.json
+/li.json

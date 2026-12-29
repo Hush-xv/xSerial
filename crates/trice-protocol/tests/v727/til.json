@@ -1,0 +1,1 @@
+{"2000": {"Type": "LOG_ERROR", "Strg": "failure=%u"}, "2001": {"Type": "LOG_INFO", "Strg": "SAlias_Strg('foo')SAlias_Strg"}, "2002": {"Type": "TRICE8_B", "Strg": "data:%02X \\n"}, "2003": {"Type": "TRICE0", "Strg": "isr:entry"}, "2004": {"Type": "TRICE0", "Strg": "cfg:ok"}, "2005": {"Type": "TRICE0", "Strg": "dt:123"}}

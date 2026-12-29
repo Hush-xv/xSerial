@@ -1,0 +1,15 @@
+[workspace]
+
+[package]
+name = "trice-simulator"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+allocation-count = []
+
+[dependencies]
+anyhow = "1"
+serial-app = { path = "../../crates/serial-app" }
+trice-protocol = { path = "../../crates/trice-protocol" }

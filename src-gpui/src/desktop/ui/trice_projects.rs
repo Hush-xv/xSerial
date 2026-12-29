@@ -1,0 +1,1561 @@
+//! Unified Trice project dictionary UI (manager / add-project / diff modal)
+//! and debounced background watcher for both Way A (manual project) and Way B
+//! (build-time `xserial-trice register`).
+use super::*;
+use crate::desktop::xlog::{
+    projects::{
+        self, ConflictKind, FilePairStamp, FileStamp, ProjectEntry, Registry, SourceKind,
+    },
+    source_jump::{self, EditorPreset},
+    trigger,
+};
+use gpui_kit::component::switch::Switch;
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+const WATCH_POLL_MS: u64 = 400;
+const DEBOUNCE_MS: u64 = 400;
+const RETRY_AFTER_MS: u64 = 550;
+
+#[derive(Clone)]
+pub(in crate::desktop) enum ProjectModalMode {
+    Manager {
+        custom_editor: Entity<InputState>,
+    },
+    Editor {
+        editing: Option<String>,
+        name: Entity<InputState>,
+        path: Entity<InputState>,
+        source_root: Entity<InputState>,
+        auto_load: bool,
+        watch: bool,
+        saving: bool,
+        error: String,
+    },
+    Diff,
+}
+
+#[derive(Clone)]
+pub(in crate::desktop) struct ProjectModal {
+    pub(super) mode: ProjectModalMode,
+    focus: FocusHandle,
+    restore: Option<FocusHandle>,
+    scroll: ScrollHandle,
+    note: String,
+}
+
+struct PendingFileChange {
+    stamp: FilePairStamp,
+    since: Instant,
+    retries: u8,
+}
+
+/// Window-local coordinator for `projects.json` + debounced `til.json`/`li.json` watching.
+pub(in crate::desktop) struct ProjectWatcher {
+    pub(in crate::desktop) registry: Registry,
+    registry_stamp: FileStamp,
+    last_poll: Instant,
+    /// Per-project debounce state for file changes awaiting stable read.
+    pending_files: HashMap<String, PendingFileChange>,
+    /// Last stamp already dispatched to background loader for each project.
+    inflight: HashMap<String, FilePairStamp>,
+    /// Bounded cache for `li.json` source-file lookups `(root, file) -> resolved path`.
+    source_cache: HashMap<(PathBuf, String), Option<PathBuf>>,
+    pub(super) panel_scroll: ScrollHandle,
+    last_trigger_tick: u64,
+    /// Set after external registry updates (e.g. Settings Center backup restore) so the
+    /// main window loop pushes updated trigger config into idle `InputState` fields.
+    pub(in crate::desktop) trigger_sync_pending: bool,
+}
+
+impl ProjectWatcher {
+    /// Syncs local stamp/caches after an external save to `projects.json` and requests
+    /// main-window trigger input synchronization on the next loop tick.
+    pub(in crate::desktop) fn mark_registry_saved(&mut self) {
+        self.registry_stamp = projects::registry_stamp();
+        self.source_cache.clear();
+        self.trigger_sync_pending = true;
+    }
+}
+
+impl Default for ProjectWatcher {
+    fn default() -> Self {
+        let registry = projects::load_registry().unwrap_or_default();
+        let registry_stamp = projects::registry_stamp();
+        Self {
+            registry,
+            registry_stamp,
+            last_poll: Instant::now() - Duration::from_secs(1),
+            pending_files: HashMap::new(),
+            inflight: HashMap::new(),
+            source_cache: HashMap::new(),
+            panel_scroll: ScrollHandle::new(),
+            last_trigger_tick: 0,
+            trigger_sync_pending: false,
+        }
+    }
+}
+
+impl Console {
+    pub(super) fn open_project_manager(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.refresh_project_registry();
+        let restore = self
+            .project_modal
+            .as_ref()
+            .and_then(|m| m.restore.clone())
+            .or_else(|| w.focused(cx));
+        let custom_val = self.project_watcher.registry.editor.custom_command.clone();
+        let custom_editor = cx.new(|cx| {
+            InputState::new(w, cx).placeholder("例如 code -g \"{file}:{line}\"")
+        });
+        custom_editor.update(cx, |s, cx| s.set_value(custom_val, w, cx));
+        let focus = cx.focus_handle();
+        focus.focus(w, cx);
+        self.project_modal = Some(ProjectModal {
+            mode: ProjectModalMode::Manager { custom_editor },
+            focus,
+            restore,
+            scroll: ScrollHandle::new(),
+            note: String::new(),
+        });
+        cx.notify();
+    }
+
+    pub(super) fn open_project_editor(
+        &mut self,
+        editing: Option<String>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.refresh_project_registry();
+        let existing = editing
+            .as_deref()
+            .and_then(|n| self.project_watcher.registry.get(n))
+            .cloned();
+        let name_val = existing.as_ref().map(|e| e.name.clone()).unwrap_or_default();
+        let path_val = existing
+            .as_ref()
+            .map(|e| e.til_path.display().to_string())
+            .unwrap_or_default();
+        let root_val = existing
+            .as_ref()
+            .and_then(|e| e.source_root.as_ref())
+            .map(|p| p.display().to_string())
+            .unwrap_or_default();
+        let auto_load = existing.as_ref().is_none_or(|e| e.auto_load);
+        let watch = existing.as_ref().is_none_or(|e| e.watch);
+
+        let name = cx.new(|cx| InputState::new(w, cx).placeholder("例如 DemoBoard"));
+        name.update(cx, |s, cx| s.set_value(name_val, w, cx));
+        let path = cx.new(|cx| InputState::new(w, cx).placeholder("选择或输入 til.json 路径"));
+        path.update(cx, |s, cx| s.set_value(path_val, w, cx));
+        let source_root =
+            cx.new(|cx| InputState::new(w, cx).placeholder("可选 · 留空则按 til.json 自动推断"));
+        source_root.update(cx, |s, cx| s.set_value(root_val, w, cx));
+
+        let restore = self
+            .project_modal
+            .as_ref()
+            .and_then(|m| m.restore.clone())
+            .or_else(|| w.focused(cx));
+        let focus = cx.focus_handle();
+        name.read(cx).focus_handle(cx).focus(w, cx);
+        self.project_modal = Some(ProjectModal {
+            mode: ProjectModalMode::Editor {
+                editing,
+                name,
+                path,
+                source_root,
+                auto_load,
+                watch,
+                saving: false,
+                error: String::new(),
+            },
+            focus,
+            restore,
+            scroll: ScrollHandle::new(),
+            note: String::new(),
+        });
+        cx.notify();
+    }
+
+    pub(super) fn open_project_diff(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.tab().trice.project_conflict.is_none() {
+            return;
+        }
+        let restore = self
+            .project_modal
+            .as_ref()
+            .and_then(|m| m.restore.clone())
+            .or_else(|| w.focused(cx));
+        let focus = cx.focus_handle();
+        focus.focus(w, cx);
+        self.project_modal = Some(ProjectModal {
+            mode: ProjectModalMode::Diff,
+            focus,
+            restore,
+            scroll: ScrollHandle::new(),
+            note: String::new(),
+        });
+        cx.notify();
+    }
+
+    pub(in crate::desktop) fn close_project_modal(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if let Some(modal) = self.project_modal.take() {
+            if let Some(restore) = modal.restore {
+                restore.focus(w, cx);
+            } else {
+                self.focus_workspace(w, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    pub(in crate::desktop) fn project_modal_key(
+        &mut self,
+        key: &str,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(modal) = &self.project_modal else {
+            return false;
+        };
+        if let ProjectModalMode::Manager { custom_editor } = &modal.mode {
+            if custom_editor.read(cx).is_composing() {
+                return false;
+            }
+            if key == "enter" && custom_editor.read(cx).focus_handle(cx).is_focused(w) {
+                self.save_custom_editor_command(cx);
+                return true;
+            }
+        }
+        if let ProjectModalMode::Editor {
+            name,
+            path,
+            source_root,
+            saving,
+            ..
+        } = &modal.mode
+        {
+            if name.read(cx).is_composing()
+                || path.read(cx).is_composing()
+                || source_root.read(cx).is_composing()
+            {
+                return false;
+            }
+            if key == "tab" {
+                let name_fh = name.read(cx).focus_handle(cx);
+                let path_fh = path.read(cx).focus_handle(cx);
+                let root_fh = source_root.read(cx).focus_handle(cx);
+                if name_fh.is_focused(w) {
+                    path_fh.focus(w, cx);
+                } else if path_fh.is_focused(w) {
+                    root_fh.focus(w, cx);
+                } else {
+                    name_fh.focus(w, cx);
+                }
+                return true;
+            }
+            if key == "enter" {
+                if !*saving {
+                    self.commit_project_editor(w, cx);
+                }
+                return true;
+            }
+        }
+        if key == "escape" {
+            self.close_project_modal(w, cx);
+            return true;
+        }
+        false
+    }
+
+    fn refresh_project_registry(&mut self) {
+        if let Ok(reg) = projects::load_registry() {
+            self.project_watcher.registry = reg;
+            self.project_watcher.registry_stamp = projects::registry_stamp();
+        }
+    }
+
+    fn browse_project_til(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let picker = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("选择工程中的 til.json".into()),
+        });
+        cx.spawn_in(w, async move |weak, cx| {
+            if let Ok(Ok(Some(files))) = picker.await
+                && let Some(chosen) = files.into_iter().next()
+            {
+                let _ = weak.update_in(cx, |s, w, cx| {
+                    if let Some(modal) = &mut s.project_modal
+                        && let ProjectModalMode::Editor {
+                            name, path, error, ..
+                        } = &mut modal.mode
+                    {
+                        path.update(cx, |inp, cx| {
+                            inp.set_value(chosen.display().to_string(), w, cx);
+                        });
+                        if name.read(cx).value().trim().is_empty() {
+                            let suggested = projects::suggest_name(&chosen);
+                            name.update(cx, |inp, cx| inp.set_value(suggested, w, cx));
+                        }
+                        error.clear();
+                        cx.notify();
+                    }
+                });
+            }
+        })
+        .detach();
+    }
+
+    fn browse_project_source_root(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let picker = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some("选择工程源码根目录".into()),
+        });
+        cx.spawn_in(w, async move |weak, cx| {
+            if let Ok(Ok(Some(dirs))) = picker.await
+                && let Some(chosen) = dirs.into_iter().next()
+            {
+                let _ = weak.update_in(cx, |s, w, cx| {
+                    if let Some(modal) = &mut s.project_modal
+                        && let ProjectModalMode::Editor {
+                            source_root, error, ..
+                        } = &mut modal.mode
+                    {
+                        let clean = projects::strip_verbatim_prefix(chosen);
+                        source_root.update(cx, |inp, cx| {
+                            inp.set_value(clean.display().to_string(), w, cx);
+                        });
+                        error.clear();
+                        cx.notify();
+                    }
+                });
+            }
+        })
+        .detach();
+    }
+
+    fn save_custom_editor_command(&mut self, cx: &mut Context<Self>) {
+        let cmd = match self.project_modal.as_ref().map(|m| &m.mode) {
+            Some(ProjectModalMode::Manager { custom_editor }) => {
+                custom_editor.read(cx).value().trim().to_owned()
+            }
+            _ => return,
+        };
+        self.project_watcher.registry.editor.custom_command = cmd;
+        let _ = projects::save_registry(&self.project_watcher.registry);
+        self.project_watcher.registry_stamp = projects::registry_stamp();
+        if let Some(m) = &mut self.project_modal {
+            m.note = "已保存自定义编辑器命令".into();
+        }
+        cx.notify();
+    }
+
+    pub(super) fn jump_to_trice_source(&mut self, file: &str, line: u32, cx: &mut Context<Self>) {
+        let bound_name = self
+            .tab()
+            .trice
+            .project
+            .as_ref()
+            .map(|p| p.name.clone())
+            .or_else(|| self.project_watcher.registry.active.clone());
+        let entry = bound_name
+            .as_deref()
+            .and_then(|n| self.project_watcher.registry.get(n))
+            .cloned();
+        let source_root = entry.as_ref().and_then(|e| e.source_root.as_deref());
+        let til_path = entry.as_ref().map(|e| e.til_path.as_path());
+        let editor = self.project_watcher.registry.editor.clone();
+
+        match source_jump::resolve_source_file(
+            file,
+            source_root,
+            til_path,
+            &mut self.project_watcher.source_cache,
+        ) {
+            Ok(resolved) => match source_jump::open_in_editor(&editor, &resolved, line) {
+                Ok(()) => {
+                    let fname = resolved
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_else(|| file.to_owned());
+                    self.offline
+                        .report(format!("已打开源码 {fname}:{}", line.max(1)), true);
+                }
+                Err(e) => {
+                    self.offline.notice = format!("源码跳转失败 · {e:#}");
+                }
+            },
+            Err(e) => {
+                self.offline.notice = format!("源码定位失败 · {e:#}");
+            }
+        }
+        cx.notify();
+    }
+
+    fn commit_project_editor(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(modal) = &self.project_modal else {
+            return;
+        };
+        let ProjectModalMode::Editor {
+            editing,
+            name,
+            path,
+            source_root,
+            auto_load,
+            watch,
+            saving,
+            ..
+        } = &modal.mode
+        else {
+            return;
+        };
+        if *saving {
+            return;
+        }
+        let editing = editing.clone();
+        let name_str = name.read(cx).value().trim().to_owned();
+        let path_str = projects::clean_user_path(&path.read(cx).value());
+        let root_str = projects::clean_user_path(&source_root.read(cx).value());
+        let auto_load = *auto_load;
+        let watch = *watch;
+
+        if let Err(e) = projects::validate_name(&name_str) {
+            self.set_project_editor_error(e.to_string(), cx);
+            return;
+        }
+        if path_str.is_empty() {
+            self.set_project_editor_error("请选择或输入 til.json 路径".into(), cx);
+            return;
+        }
+        let til_path = projects::normalize_path(PathBuf::from(&path_str));
+        if !til_path.is_file() {
+            self.set_project_editor_error("找不到指定的 til.json 文件".into(), cx);
+            return;
+        }
+        let source_root_path = if root_str.is_empty() {
+            None
+        } else {
+            let p = projects::normalize_path(PathBuf::from(&root_str));
+            if !p.is_dir() {
+                self.set_project_editor_error("找不到指定的源码目录".into(), cx);
+                return;
+            }
+            Some(p)
+        };
+        if editing
+            .as_deref()
+            .is_none_or(|old| !old.eq_ignore_ascii_case(&name_str))
+            && self.project_watcher.registry.get(&name_str).is_some()
+        {
+            self.set_project_editor_error(format!("工程「{name_str}」已存在"), cx);
+            return;
+        }
+        if let Some(m) = &mut self.project_modal
+            && let ProjectModalMode::Editor { saving, error, .. } = &mut m.mode
+        {
+            *saving = true;
+            error.clear();
+            cx.notify();
+        }
+
+        let prev_entry = editing
+            .as_deref()
+            .and_then(|old| self.project_watcher.registry.get(old))
+            .cloned();
+        let mut entry = ProjectEntry {
+            name: name_str,
+            til_path,
+            li_path: None,
+            source_root: source_root_path,
+            auto_load,
+            watch,
+            source: prev_entry
+                .as_ref()
+                .map_or(SourceKind::Manual, |p| p.source),
+            last_build_sha: prev_entry.as_ref().and_then(|p| p.last_build_sha.clone()),
+            last_registered_ms: prev_entry.as_ref().map_or(0, |p| p.last_registered_ms),
+        };
+
+        let test_entry = entry.clone();
+        cx.spawn_in(w, async move |weak, cx| {
+            let result = cx
+                .background_spawn(async move { projects::load_project_profile(&test_entry) })
+                .await;
+            let _ = weak.update_in(cx, |s, w, cx| match result {
+                Ok(loaded) => {
+                    entry.last_build_sha = Some(loaded.content_sha.clone());
+                    if let Some(old_name) = editing.as_deref()
+                        && !old_name.eq_ignore_ascii_case(&entry.name)
+                    {
+                        s.project_watcher.registry.remove(old_name);
+                    }
+                    if let Err(e) = s.project_watcher.registry.upsert(entry.clone()) {
+                        s.set_project_editor_error(e.to_string(), cx);
+                        return;
+                    }
+                    s.project_watcher.registry.active = Some(entry.name.clone());
+                    if let Err(e) = projects::save_registry(&s.project_watcher.registry) {
+                        s.set_project_editor_error(format!("保存清单失败 · {e}"), cx);
+                        return;
+                    }
+                    s.project_watcher.registry_stamp = projects::registry_stamp();
+                    s.project_watcher.pending_files.remove(&entry.name);
+                    s.project_watcher.inflight.remove(&entry.name);
+                    s.project_watcher.source_cache.clear();
+                    // Bind immediately on the active tab when possible.
+                    if let Some(tab) = s.tabs.get_mut(s.active) {
+                        if let Err(e) = tab.trice.bind_project(loaded) {
+                            s.offline.notice = e.to_string();
+                        } else {
+                            tab.poll_trice(cx);
+                        }
+                    }
+                    s.open_project_manager(w, cx);
+                    if let Some(m) = &mut s.project_modal {
+                        m.note = format!("已保存并加载工程 {}", entry.name);
+                    }
+                    cx.notify();
+                }
+                Err(e) => {
+                    s.set_project_editor_error(format!("字典校验失败 · {e:#}"), cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn set_project_editor_error(&mut self, msg: String, cx: &mut Context<Self>) {
+        if let Some(modal) = &mut self.project_modal
+            && let ProjectModalMode::Editor { saving, error, .. } = &mut modal.mode
+        {
+            *saving = false;
+            *error = msg;
+            cx.notify();
+        }
+    }
+
+    pub(super) fn select_trice_project(&mut self, name: Option<String>, cx: &mut Context<Self>) {
+        let Some(name) = name else {
+            self.project_watcher.registry.active = None;
+            let _ = projects::save_registry(&self.project_watcher.registry);
+            self.project_watcher.registry_stamp = projects::registry_stamp();
+            if let Err(e) = self.tabs[self.active].trice.clear_project() {
+                self.offline.notice = e.to_string();
+            } else {
+                self.tabs[self.active].poll_trice(cx);
+            }
+            cx.notify();
+            return;
+        };
+        let Some(entry) = self.project_watcher.registry.get(&name).cloned() else {
+            return;
+        };
+        self.project_watcher.registry.active = Some(entry.name.clone());
+        let _ = projects::save_registry(&self.project_watcher.registry);
+        self.project_watcher.registry_stamp = projects::registry_stamp();
+        let target_log = self.log();
+        let epoch = self.tab().trice.generation;
+        cx.spawn(async move |weak, cx| {
+            let result = cx
+                .background_spawn(async move { projects::load_project_profile(&entry) })
+                .await;
+            let _ = weak.update(cx, |s, cx| {
+                if let Some(tab) = s.tabs.iter_mut().find(|t| t.log == target_log) {
+                    if tab.trice.generation != epoch {
+                        return;
+                    }
+                    match result {
+                        Ok(loaded) => {
+                            if let Err(e) = tab.trice.bind_project(loaded) {
+                                s.offline.notice = e.to_string();
+                            } else {
+                                tab.poll_trice(cx);
+                            }
+                        }
+                        Err(e) => {
+                            s.offline.notice = format!("加载工程字典失败 · {e:#}");
+                        }
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(super) fn toggle_active_project_watch(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        let Some(name) = self
+            .tab()
+            .trice
+            .project
+            .as_ref()
+            .map(|p| p.name.clone())
+        else {
+            return;
+        };
+        if let Some(entry) = self.project_watcher.registry.get_mut(&name) {
+            entry.watch = enabled;
+            let _ = projects::save_registry(&self.project_watcher.registry);
+            self.project_watcher.registry_stamp = projects::registry_stamp();
+            if !enabled {
+                self.project_watcher.pending_files.remove(&name);
+            }
+            cx.notify();
+        }
+    }
+
+    pub(super) fn accept_trice_conflict(&mut self, cx: &mut Context<Self>) {
+        if let Err(e) = self.tabs[self.active].trice.accept_project_conflict() {
+            self.offline.notice = e.to_string();
+        } else {
+            self.tabs[self.active].poll_trice(cx);
+        }
+        cx.notify();
+    }
+
+    pub(in crate::desktop) fn auto_load_trice_project(&mut self, tab_idx: usize, cx: &mut Context<Self>) {
+        let Some(tab) = self.tabs.get(tab_idx) else {
+            return;
+        };
+        if tab.trice.manual.is_some()
+            || tab.trice.decoded.is_some()
+            || tab.trice.received.is_some()
+            || tab.trice.changed
+        {
+            return;
+        }
+        let Some(entry) = self.project_watcher.registry.default_auto_project().cloned() else {
+            return;
+        };
+        let target_log = tab.log.clone();
+        cx.spawn(async move |weak, cx| {
+            let result = cx
+                .background_spawn(async move { projects::load_project_profile(&entry) })
+                .await;
+            if let Ok(loaded) = result {
+                let _ = weak.update(cx, |s, cx| {
+                    if let Some(tab) = s.tabs.iter_mut().find(|t| t.log == target_log)
+                        && tab.trice.manual.is_none()
+                        && tab.trice.decoded.is_none()
+                        && tab.trice.received.is_none()
+                        && tab.trice.bind_project(loaded).is_ok()
+                    {
+                        tab.poll_trice(cx);
+                        cx.notify();
+                    }
+                });
+            }
+        })
+        .detach();
+    }
+
+    /// Periodic non-blocking watcher invoked from `Console`'s main loop.
+    /// Polls `projects.json` (Way B build registration) and active project
+    /// `til.json`/`li.json` stamps (Way A + Way B hot reload) with 400 ms debounce.
+    pub(in crate::desktop) fn poll_trice_projects(&mut self, now: Instant, cx: &mut Context<Self>) {
+        if now.saturating_duration_since(self.project_watcher.last_poll)
+            < Duration::from_millis(WATCH_POLL_MS)
+        {
+            return;
+        }
+        self.project_watcher.last_poll = now;
+
+        // 1. Detect external Way B (`xserial-trice register`) updates to projects.json.
+        let reg_stamp = projects::registry_stamp();
+        if reg_stamp != self.project_watcher.registry_stamp {
+            self.project_watcher.registry_stamp = reg_stamp;
+            if let Ok(new_reg) = projects::load_registry() {
+                self.project_watcher.registry = new_reg;
+                // Auto-load on enabled tabs that still have no dictionary.
+                for idx in 0..self.tabs.len() {
+                    if self.tabs[idx].trice.enabled
+                        && self.tabs[idx].trice.manual.is_none()
+                        && self.tabs[idx].trice.decoded.is_none()
+                        && self.tabs[idx].trice.received.is_none()
+                    {
+                        self.auto_load_trice_project(idx, cx);
+                    }
+                }
+                cx.notify();
+            }
+        }
+
+        // 2. Watch distinct bound projects across all tabs whose `watch == true`.
+        let mut bound: Vec<String> = Vec::new();
+        for tab in &self.tabs {
+            if let Some(loaded) = &tab.trice.project
+                && !bound.iter().any(|n| n.eq_ignore_ascii_case(&loaded.name))
+            {
+                bound.push(loaded.name.clone());
+            }
+        }
+        for name in bound {
+            let Some(entry) = self.project_watcher.registry.get(&name).cloned() else {
+                continue;
+            };
+            if !entry.watch {
+                self.project_watcher.pending_files.remove(&name);
+                continue;
+            }
+            let current_stamp = entry.stamp();
+            if !current_stamp.til.exists {
+                continue;
+            }
+            // Skip re-reading disk if every bound tab already holds either this exact
+            // loaded stamp or an already-pending conflict for the same file stamp.
+            let needs_reload = self.tabs.iter().any(|t| {
+                let Some(p) = &t.trice.project else {
+                    return false;
+                };
+                if !p.name.eq_ignore_ascii_case(&name) {
+                    return false;
+                }
+                let sha_bumped = entry
+                    .last_build_sha
+                    .as_deref()
+                    .is_some_and(|s| s != p.content_sha);
+                let pending_same = t.trice.project_conflict.as_ref().is_some_and(|c| {
+                    c.candidate.stamp == current_stamp
+                        && entry
+                            .last_build_sha
+                            .as_deref()
+                            .is_none_or(|s| s == c.candidate.content_sha)
+                });
+                if pending_same {
+                    return false;
+                }
+                p.stamp != current_stamp || sha_bumped
+            });
+            if !needs_reload {
+                self.project_watcher.pending_files.remove(&name);
+                continue;
+            }
+            if self.project_watcher.inflight.get(&name) == Some(&current_stamp) {
+                continue;
+            }
+            let ready = match self.project_watcher.pending_files.get_mut(&name) {
+                Some(pending) if pending.stamp == current_stamp => {
+                    let wait = if pending.retries == 0 {
+                        Duration::from_millis(DEBOUNCE_MS)
+                    } else {
+                        Duration::from_millis(RETRY_AFTER_MS)
+                    };
+                    now.saturating_duration_since(pending.since) >= wait
+                }
+                _ => {
+                    self.project_watcher.pending_files.insert(
+                        name.clone(),
+                        PendingFileChange {
+                            stamp: current_stamp,
+                            since: now,
+                            retries: 0,
+                        },
+                    );
+                    false
+                }
+            };
+            if !ready {
+                continue;
+            }
+            self.project_watcher
+                .inflight
+                .insert(name.clone(), current_stamp);
+            let dispatch_name = name.clone();
+            cx.spawn(async move |weak, cx| {
+                let result = cx
+                    .background_spawn(async move { projects::load_project_profile(&entry) })
+                    .await;
+                let _ = weak.update(cx, |s, cx| {
+                    s.project_watcher.inflight.remove(&dispatch_name);
+                    match result {
+                        Ok(candidate) => {
+                            s.project_watcher.pending_files.remove(&dispatch_name);
+                            let mut changed = false;
+                            for tab in &mut s.tabs {
+                                match tab.trice.apply_project_reload(candidate.clone()) {
+                                    xlog::ProjectReload::Applied => {
+                                        tab.poll_trice(cx);
+                                        changed = true;
+                                    }
+                                    xlog::ProjectReload::Conflict
+                                    | xlog::ProjectReload::Unchanged => {
+                                        changed = true;
+                                    }
+                                    xlog::ProjectReload::Ignored => {}
+                                }
+                            }
+                            if changed {
+                                s.regions.batch(cx);
+                                cx.notify();
+                            }
+                        }
+                        Err(_) => {
+                            // Likely half-written JSON from external build tool: keep current
+                            // dictionary silently and retry up to 2 times.
+                            if let Some(pending) =
+                                s.project_watcher.pending_files.get_mut(&dispatch_name)
+                            {
+                                if pending.retries < 2 {
+                                    pending.retries += 1;
+                                    pending.since = Instant::now();
+                                } else {
+                                    s.project_watcher.pending_files.remove(&dispatch_name);
+                                }
+                            }
+                        }
+                    }
+                });
+            })
+            .detach();
+        }
+    }
+
+    pub(super) fn save_trice_trigger_config(&mut self, cfg: trigger::TriggerConfig) {
+        if self.project_watcher.registry.trigger == cfg {
+            return;
+        }
+        self.project_watcher.registry.trigger = cfg;
+        let _ = projects::save_registry(&self.project_watcher.registry);
+        self.project_watcher.registry_stamp = projects::registry_stamp();
+    }
+
+    /// Drives Trice post-trigger capture countdowns and dispatches background `.xlog` saves.
+    pub(in crate::desktop) fn poll_trice_triggers(&mut self, now: Instant, cx: &mut Context<Self>) {
+        let mut any_tick = false;
+        let mut expired = false;
+        let mut due_saves = Vec::new();
+        for tab in &mut self.tabs {
+            if tab.trice.trigger.pending.is_some()
+                || tab.trice.trigger.remaining_cooldown_secs(now).is_some()
+            {
+                any_tick = true;
+            }
+            if tab.trice.trigger.clear_expired_cooldown(now) {
+                expired = true;
+            }
+            if let Some(pending) = tab.trice.trigger.take_due_capture(now) {
+                let cap = tab.trice.window_snapshot(pending.pre_start_ns);
+                let target = tab.target();
+                let tab_log = tab.log.clone();
+                due_saves.push((tab_log, target, cap, pending.reason));
+            }
+        }
+        if expired {
+            cx.notify();
+        } else if any_tick {
+            let sec = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs();
+            if sec != self.project_watcher.last_trigger_tick {
+                self.project_watcher.last_trigger_tick = sec;
+                cx.notify();
+            }
+        }
+        for (tab_log, target, cap, reason) in due_saves {
+            cx.notify();
+            cx.spawn(async move |weak, cx| {
+                let res = cx
+                    .background_spawn(async move {
+                        let path = trigger::capture_output_path(&target)
+                            .map_err(|e| e.to_string())?;
+                        let fallback = cap.clone();
+                        match cap.save(path.clone(), false) {
+                            Ok(_) => Ok(path),
+                            Err(_) => fallback
+                                .save(path.clone(), true)
+                                .map(|_| path)
+                                .map_err(|e| e.to_string()),
+                        }
+                    })
+                    .await;
+                let _ = weak.update(cx, |s, cx| {
+                    if let Some(tab) = s.tabs.iter_mut().find(|t| t.log == tab_log) {
+                        tab.trice.trigger.finish_save(res.clone());
+                    }
+                    match res {
+                        Ok(path) => {
+                            let fname = path
+                                .file_name()
+                                .map(|n| n.to_string_lossy().into_owned())
+                                .unwrap_or_else(|| path.display().to_string());
+                            s.offline.report(
+                                format!("Trice 异常抓拍已保存（{reason}）· {fname}"),
+                                true,
+                            );
+                        }
+                        Err(e) => {
+                            s.offline.notice = format!("Trice 异常抓拍失败 · {e}");
+                        }
+                    }
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
+    }
+
+    pub(super) fn project_modal_overlay(
+        &self,
+        modal: &ProjectModal,
+        p: Palette,
+        cx: &Context<Self>,
+    ) -> Div {
+        let card = match &modal.mode {
+            ProjectModalMode::Manager { custom_editor } => {
+                self.project_manager_card(modal, custom_editor, p, cx)
+            }
+            ProjectModalMode::Editor {
+                editing,
+                name,
+                path,
+                source_root,
+                auto_load,
+                watch,
+                saving,
+                error,
+            } => self.project_editor_card(
+                editing.as_deref(),
+                name,
+                path,
+                source_root,
+                *auto_load,
+                *watch,
+                *saving,
+                error,
+                p,
+                cx,
+            ),
+            ProjectModalMode::Diff => self.project_diff_card(modal, p, cx),
+        };
+        dialogs::scrim()
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|s, _, w, cx| s.close_project_modal(w, cx)),
+            )
+            .child(
+                card.id("trice-project-dialog")
+                    .track_focus(&modal.focus)
+                    .role(Role::Dialog)
+                    .aria_label("Trice 工程字典管理"),
+            )
+    }
+
+    fn project_manager_card(
+        &self,
+        modal: &ProjectModal,
+        custom_editor: &Entity<InputState>,
+        p: Palette,
+        cx: &Context<Self>,
+    ) -> Div {
+        let active_name = self.tab().trice.project.as_ref().map(|lp| lp.name.as_str());
+        let reg = &self.project_watcher.registry;
+        let mut list = div()
+            .id("trice-projects-list")
+            .max_h(px(340.))
+            .overflow_y_scroll()
+            .track_scroll(&modal.scroll)
+            .flex()
+            .flex_col()
+            .gap_2()
+            .pr(px(scrollbar::SIZE));
+        if reg.projects.is_empty() {
+            list = list.child(
+                div()
+                    .py_6()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap_2()
+                    .text_color(p.sub)
+                    .child("尚未登记 Trice 工程")
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .child("方式 A：点击「添加工程」选择 til.json · 方式 B：编译后调用 xserial-trice register"),
+                    ),
+            );
+        } else {
+            for (idx, entry) in reg.projects.iter().enumerate() {
+                let is_active = active_name.is_some_and(|n| n.eq_ignore_ascii_case(&entry.name));
+                let name_use = entry.name.clone();
+                let name_edit = entry.name.clone();
+                let name_del = entry.name.clone();
+                let cmd = projects::cli_register_command(entry);
+                let src_tag = match entry.source {
+                    SourceKind::Manual => "手动添加",
+                    SourceKind::BuildAuto => "编译注册",
+                };
+                let mut flags = Vec::new();
+                if entry.auto_load {
+                    flags.push("自动加载");
+                }
+                if entry.watch {
+                    flags.push("监听更新");
+                }
+                let registered_at = projects::format_registered_time(entry.last_registered_ms);
+                let mut meta = if flags.is_empty() {
+                    "仅手动切换".to_owned()
+                } else {
+                    flags.join(" · ")
+                };
+                if !registered_at.is_empty() {
+                    meta.push_str(" · ");
+                    meta.push_str(&registered_at);
+                }
+                let missing_file = !projects::file_stamp(&entry.til_path).exists;
+                list = list.child(
+                    div()
+                        .p_3()
+                        .rounded_md()
+                        .border_1()
+                        .border_color(if is_active { p.accent } else { p.edge })
+                        .bg(if is_active {
+                            p.row_selected
+                        } else {
+                            p.bg.opacity(0.45)
+                        })
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .child(
+                            row()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(p.ink)
+                                        .child(entry.name.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .px_1()
+                                        .rounded_sm()
+                                        .bg(p.hover)
+                                        .text_size(px(11.))
+                                        .text_color(if entry.source == SourceKind::BuildAuto {
+                                            p.good
+                                        } else {
+                                            p.sub
+                                        })
+                                        .child(src_tag),
+                                )
+                                .when(missing_file, |r| {
+                                    r.child(
+                                        div()
+                                            .px_1()
+                                            .rounded_sm()
+                                            .bg(p.search_match)
+                                            .text_size(px(11.))
+                                            .text_color(p.tx)
+                                            .child("文件未找到"),
+                                    )
+                                })
+                                .child(div().text_size(px(11.)).text_color(p.sub).child(meta))
+                                .child(spacer())
+                                .child(
+                                    btn(("proj-use", idx), if is_active { "当前使用" } else { "选用" })
+                                        .when_else(is_active, |b| b.ghost().disabled(true), |b| b.primary())
+                                        .on_click(cx.listener(move |s, _, w, cx| {
+                                            s.select_trice_project(Some(name_use.clone()), cx);
+                                            s.close_project_modal(w, cx);
+                                        })),
+                                )
+                                .child(btn(("proj-edit", idx), "编辑").outline().on_click(
+                                    cx.listener(move |s, _, w, cx| {
+                                        s.open_project_editor(Some(name_edit.clone()), w, cx);
+                                    }),
+                                ))
+                                .child(
+                                    btn(("proj-copy", idx), "")
+                                        .icon(icon(I::Copy))
+                                        .tooltip("复制方式 B 编译自动注册命令")
+                                        .on_click(cx.listener(move |s, _, _, cx| {
+                                            cx.write_to_clipboard(ClipboardItem::new_string(
+                                                cmd.clone(),
+                                            ));
+                                            if let Some(m) = &mut s.project_modal {
+                                                m.note = "已复制编译自动注册命令（支持 set PROJECT_NAME=...）".into();
+                                            }
+                                            cx.notify();
+                                        })),
+                                )
+                                .child(
+                                    btn(("proj-del", idx), "")
+                                        .icon(icon(I::Trash))
+                                        .tooltip("移除工程登记（不删磁盘文件）")
+                                        .on_click(cx.listener(move |s, _, _, cx| {
+                                            s.project_watcher.registry.remove(&name_del);
+                                            let _ = projects::save_registry(&s.project_watcher.registry);
+                                            s.project_watcher.registry_stamp = projects::registry_stamp();
+                                            for tab in &mut s.tabs {
+                                                if tab.trice.project.as_ref().is_some_and(|p| {
+                                                    p.name.eq_ignore_ascii_case(&name_del)
+                                                }) {
+                                                    let _ = tab.trice.clear_project();
+                                                }
+                                            }
+                                            cx.notify();
+                                        })),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(12.))
+                                .text_color(p.sub)
+                                .truncate()
+                                .child(entry.til_path.display().to_string()),
+                        ),
+                );
+            }
+        }
+        let scroll_wrap = div()
+            .relative()
+            .child(list)
+            .child(scrollbar::scrollbar(
+                "trice-projects-bar",
+                &modal.scroll,
+                p.dark,
+            ));
+
+        dialogs::card(p, 580.)
+            .child(
+                row()
+                    .gap_2()
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(px(15.))
+                            .child("Trice 字典管理"),
+                    )
+                    .child(spacer())
+                    .child(
+                        btn("proj-open-dir", "打开目录")
+                            .icon(icon(I::FolderOpen))
+                            .outline()
+                            .tooltip("在资源管理器中打开 Trice 字典存储目录")
+                            .on_click(cx.listener(|s, _, _, cx| match projects::root_dir() {
+                                Ok(dir) => {
+                                    let _ = std::fs::create_dir_all(&dir);
+                                    cx.reveal_path(&dir);
+                                }
+                                Err(e) => {
+                                    if let Some(m) = &mut s.project_modal {
+                                        m.note = format!("无法打开目录 · {e}");
+                                    }
+                                    cx.notify();
+                                }
+                            })),
+                    )
+                    .child(
+                        btn("proj-open-toolbox", "Trice 工具箱…")
+                            .outline()
+                            .on_click(cx.listener(|s, _, w, cx| {
+                                s.close_project_modal(w, cx);
+                                s.open_toolbox(cx);
+                            })),
+                    )
+                    .child(
+                        tool("proj-close", I::X, "关闭 · Esc")
+                            .on_click(cx.listener(|s, _, w, cx| s.close_project_modal(w, cx))),
+                    ),
+            )
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(p.sub)
+                    .child("方式 A 手动添加工程后自动监听 til.json 更新；方式 B 可在编译脚本中调用 xserial-trice register 自动注册。"),
+            )
+            .child(scroll_wrap)
+            .child(
+                div()
+                    .pt_2()
+                    .border_t_1()
+                    .border_color(p.edge)
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .child(
+                        row()
+                            .gap_2()
+                            .child(div().text_size(px(12.)).text_color(p.sub).child("源码跳转编辑器"))
+                            .child(spacer())
+                            .child(parameter(
+                                self.log(),
+                                btn(
+                                    "proj-editor-preset",
+                                    reg.editor.preset.label(),
+                                )
+                                .outline()
+                                .tooltip("点击 Trice 日志的 file:line 时使用的外部编辑器"),
+                                EditorPreset::ALL
+                                    .iter()
+                                    .map(|e| e.label().to_owned())
+                                    .collect(),
+                                reg.editor.preset.index(),
+                                cx,
+                                |s, i, _, cx| {
+                                    s.project_watcher.registry.editor.preset =
+                                        EditorPreset::from_index(i);
+                                    let _ = projects::save_registry(&s.project_watcher.registry);
+                                    s.project_watcher.registry_stamp = projects::registry_stamp();
+                                    cx.notify();
+                                },
+                            )),
+                    )
+                    .when(reg.editor.preset == EditorPreset::Custom, |d| {
+                        d.child(
+                            row()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .child(widgets::input(custom_editor).small()),
+                                )
+                                .child(btn("proj-editor-save", "保存命令").outline().on_click(
+                                    cx.listener(|s, _, _, cx| s.save_custom_editor_command(cx)),
+                                )),
+                        )
+                    }),
+            )
+            .when(!modal.note.is_empty(), |d| {
+                d.child(div().text_size(px(12.)).text_color(p.good).child(modal.note.clone()))
+            })
+            .child(
+                row()
+                    .gap_2()
+                    .child(
+                        btn("proj-add", "添加工程")
+                            .icon(icon(I::Plus))
+                            .primary()
+                            .on_click(cx.listener(|s, _, w, cx| s.open_project_editor(None, w, cx))),
+                    )
+                    .child(spacer())
+                    .child(
+                        btn("proj-done", "关闭")
+                            .outline()
+                            .on_click(cx.listener(|s, _, w, cx| s.close_project_modal(w, cx))),
+                    ),
+            )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn project_editor_card(
+        &self,
+        editing: Option<&str>,
+        name: &Entity<InputState>,
+        path: &Entity<InputState>,
+        source_root: &Entity<InputState>,
+        auto_load: bool,
+        watch: bool,
+        saving: bool,
+        error: &str,
+        p: Palette,
+        cx: &Context<Self>,
+    ) -> Div {
+        let is_edit = editing.is_some();
+        dialogs::card(p, 520.)
+            .child(
+                row()
+                    .gap_2()
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(px(15.))
+                            .child(if is_edit { "编辑工程" } else { "添加工程" }),
+                    )
+                    .child(spacer())
+                    .child(
+                        tool("proj-ed-close", I::X, "关闭 · Esc")
+                            .on_click(cx.listener(|s, _, w, cx| s.close_project_modal(w, cx))),
+                    ),
+            )
+            .child(
+                row()
+                    .gap_2()
+                    .child(div().w(px(76.)).flex_shrink_0().text_color(p.sub).child("工程名称"))
+                    .child(div().flex_1().min_w_0().child(widgets::input(name).small())),
+            )
+            .child(
+                row()
+                    .gap_2()
+                    .child(div().w(px(76.)).flex_shrink_0().text_color(p.sub).child("字典路径"))
+                    .child(div().flex_1().min_w_0().child(widgets::input(path).small()))
+                    .child(
+                        btn("proj-browse", "浏览…")
+                            .outline()
+                            .on_click(cx.listener(|s, _, w, cx| s.browse_project_til(w, cx))),
+                    ),
+            )
+            .child(
+                row()
+                    .gap_2()
+                    .child(div().w(px(76.)).flex_shrink_0().text_color(p.sub).child("源码目录"))
+                    .child(div().flex_1().min_w_0().child(widgets::input(source_root).small()))
+                    .child(
+                        btn("proj-browse-root", "浏览…")
+                            .outline()
+                            .tooltip("用于点击 Trice 日志 file:line 跳转源码；留空自动推断")
+                            .on_click(cx.listener(|s, _, w, cx| {
+                                s.browse_project_source_root(w, cx)
+                            })),
+                    ),
+            )
+            .child(
+                div()
+                    .pl(px(84.))
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .child(
+                        row()
+                            .gap_2()
+                            .child(
+                                Switch::new("proj-auto-load")
+                                    .checked(auto_load)
+                                    .color(p.accent)
+                                    .accessibility_label("自动加载")
+                                    .on_change(cx.listener(|s, v: &bool, _, cx| {
+                                        if let Some(m) = &mut s.project_modal
+                                            && let ProjectModalMode::Editor { auto_load, .. } =
+                                                &mut m.mode
+                                        {
+                                            *auto_load = *v;
+                                            cx.notify();
+                                        }
+                                    })),
+                            )
+                            .child("自动加载（新建会话或启用 Trice 时默认选用）"),
+                    )
+                    .child(
+                        row()
+                            .gap_2()
+                            .child(
+                                Switch::new("proj-watch")
+                                    .checked(watch)
+                                    .color(p.accent)
+                                    .accessibility_label("监听更新")
+                                    .on_change(cx.listener(|s, v: &bool, _, cx| {
+                                        if let Some(m) = &mut s.project_modal
+                                            && let ProjectModalMode::Editor { watch, .. } =
+                                                &mut m.mode
+                                        {
+                                            *watch = *v;
+                                            cx.notify();
+                                        }
+                                    })),
+                            )
+                            .child("监听更新（纯新增 ID 静默重载，ID 冲突时保留当前并提示）"),
+                    ),
+            )
+            .when(!error.is_empty(), |d| {
+                d.child(div().text_size(px(12.)).text_color(p.bad).child(error.to_owned()))
+            })
+            .child(
+                row()
+                    .gap_2()
+                    .child(
+                        btn("proj-back", "返回列表")
+                            .ghost()
+                            .on_click(cx.listener(|s, _, w, cx| s.open_project_manager(w, cx))),
+                    )
+                    .child(spacer())
+                    .child(
+                        btn("proj-cancel", "取消")
+                            .outline()
+                            .on_click(cx.listener(|s, _, w, cx| s.close_project_modal(w, cx))),
+                    )
+                    .child(
+                        btn(
+                            "proj-submit",
+                            if saving {
+                                "校验中…"
+                            } else if is_edit {
+                                "保存"
+                            } else {
+                                "添加"
+                            },
+                        )
+                        .primary()
+                        .disabled(saving)
+                        .on_click(cx.listener(|s, _, w, cx| s.commit_project_editor(w, cx))),
+                    ),
+            )
+    }
+
+    fn project_diff_card(
+        &self,
+        modal: &ProjectModal,
+        p: Palette,
+        cx: &Context<Self>,
+    ) -> Div {
+        let Some(conflict) = &self.tab().trice.project_conflict else {
+            return dialogs::card(p, 480.)
+                .child("当前没有待处理的字典冲突。")
+                .child(
+                    row().child(spacer()).child(
+                        btn("diff-empty-close", "关闭")
+                            .outline()
+                            .on_click(cx.listener(|s, _, w, cx| s.close_project_modal(w, cx))),
+                    ),
+                );
+        };
+        let diff = &conflict.diff;
+        let summary = format!(
+            "工程 {} · 冲突 {} 项（修改 {} / 移除 {}）· 新增 {} 项",
+            conflict.project_name,
+            diff.conflicts.len(),
+            diff.modified_count(),
+            diff.removed_count(),
+            diff.added.len()
+        );
+        let mut rows = div()
+            .id("trice-diff-list")
+            .max_h(px(340.))
+            .overflow_y_scroll()
+            .track_scroll(&modal.scroll)
+            .flex()
+            .flex_col()
+            .gap_2()
+            .pr(px(scrollbar::SIZE));
+        for item in &diff.conflicts {
+            let (tag, tag_color) = match item.kind {
+                ConflictKind::Modified => ("修改", p.tx),
+                ConflictKind::Removed => ("移除", p.bad),
+            };
+            rows = rows.child(
+                div()
+                    .p_2()
+                    .rounded_md()
+                    .border_1()
+                    .border_color(p.edge)
+                    .bg(p.bg.opacity(0.45))
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(
+                        row()
+                            .gap_2()
+                            .child(mono(format!("#{}", item.id)).text_color(p.blue))
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(tag_color)
+                                    .child(tag),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(p.sub)
+                            .child(format!("原：{}", item.before)),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(p.ink)
+                            .child(format!("新：{}", item.after)),
+                    ),
+            );
+        }
+        if !diff.added.is_empty() {
+            let mut added_box = div()
+                .p_2()
+                .rounded_md()
+                .border_1()
+                .border_color(p.edge)
+                .bg(p.bg.opacity(0.35))
+                .flex()
+                .flex_col()
+                .gap_1()
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(p.good)
+                        .child(format!("同步新增 {} 项", diff.added.len())),
+                );
+            for (id, text) in diff.added.iter().take(20) {
+                added_box = added_box.child(
+                    row()
+                        .gap_2()
+                        .child(mono(format!("#{id}")).text_size(px(12.)).text_color(p.blue))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .text_size(px(12.))
+                                .text_color(p.sub)
+                                .child(text.clone()),
+                        ),
+                );
+            }
+            if diff.added.len() > 20 {
+                added_box = added_box.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(p.sub)
+                        .child(format!("… 其余 {} 项新增已省略", diff.added.len() - 20)),
+                );
+            }
+            rows = rows.child(added_box);
+        }
+        let scroll_wrap = div()
+            .relative()
+            .child(rows)
+            .child(scrollbar::scrollbar("trice-diff-bar", &modal.scroll, p.dark));
+
+        dialogs::card(p, 580.)
+            .child(
+                row()
+                    .gap_2()
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(px(15.))
+                            .text_color(p.tx)
+                            .child("字典 ID 冲突差异"),
+                    )
+                    .child(spacer())
+                    .child(
+                        tool("diff-close", I::X, "关闭 · Esc")
+                            .on_click(cx.listener(|s, _, w, cx| s.close_project_modal(w, cx))),
+                    ),
+            )
+            .child(div().text_size(px(12.)).text_color(p.sub).child(summary))
+            .child(scroll_wrap)
+            .child(
+                row()
+                    .gap_2()
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(p.sub)
+                            .child("当前仍保留旧字典以防止已采记录错位"),
+                    )
+                    .child(spacer())
+                    .child(
+                        btn("diff-keep", "保留当前字典")
+                            .outline()
+                            .on_click(cx.listener(|s, _, w, cx| s.close_project_modal(w, cx))),
+                    )
+                    .child(
+                        btn("diff-switch", "切换版本")
+                            .primary()
+                            .on_click(cx.listener(|s, _, w, cx| {
+                                s.accept_trice_conflict(cx);
+                                s.close_project_modal(w, cx);
+                            })),
+                    ),
+            )
+    }
+}
