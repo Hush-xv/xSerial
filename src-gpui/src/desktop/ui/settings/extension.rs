@@ -673,102 +673,82 @@ pub(in crate::desktop) fn tr(s: &'static str) -> &'static str {
     }
 }
 
-// No network client or package installation. A distribution may supply a
-// bounded JSON manifest via its own local update agent.
-static UPDATES: std::sync::OnceLock<Option<Result<Vec<semver::Version>, ()>>> =
-    std::sync::OnceLock::new();
-fn check_manifest() -> Option<Result<Vec<semver::Version>, ()>> {
-    use std::io::Read;
-    let path = std::env::current_exe()
-        .ok()?
-        .with_file_name("xserial.updates.json");
-    let file = match std::fs::File::open(path) {
-        Ok(file) => file,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
-        Err(_) => return Some(Err(())),
-    };
-    Some((|| {
-        let mut data = Vec::new();
-        file.take(65537).read_to_end(&mut data).map_err(|_| ())?;
-        if data.len() > 65536 {
-            return Err(());
-        }
-        let versions: Vec<String> = serde_json::from_slice(&data).map_err(|_| ())?;
-        if versions.is_empty() {
-            return Err(());
-        }
-        versions
-            .iter()
-            .map(|s| semver::Version::parse(s).map_err(|_| ()))
-            .collect()
-    })())
-}
 pub(in crate::desktop) fn startup_check(cx: &mut Context<Console>) {
-    if !desktop_prefs().check {
+    if !desktop_prefs().check || super::super::update::auto_check_suppressed_by_args() {
         return;
     }
     cx.spawn(async move |owner, cx| {
-        let catalog = cx.background_spawn(async { check_manifest() }).await;
-        let _ = UPDATES.set(catalog);
-        let _ = owner.update(cx, |s, cx| {
-            if let Some(version) = latest(desktop_prefs().beta) {
-                s.note = format!(
-                    "xSerial {version} · {}",
-                    if english() {
-                        "Update available"
-                    } else {
-                        "发现新版本"
-                    }
-                );
-                cx.notify()
+        cx.background_executor()
+            .timer(super::super::update::FIRST_CHECK_DELAY)
+            .await;
+        // Re-check live preferences on the UI thread in case the user toggled
+        // Card 40 off or switched channels during the initial 60 s grace window.
+        let mut beta = None;
+        let _ = owner.update(cx, |_, _| {
+            let prefs = desktop_prefs();
+            if prefs.check {
+                beta = Some(prefs.beta);
             }
+        });
+        let Some(include_prerelease) = beta else {
+            return;
+        };
+        let Some(generation) = super::super::update::begin_auto_check(include_prerelease) else {
+            return;
+        };
+        let _ = owner.update(cx, |_, cx| {
+            super::notify_open_settings(cx);
+        });
+        let res = cx
+            .background_spawn(async move {
+                super::super::update::check_latest(VERSION, include_prerelease)
+            })
+            .await;
+        super::super::update::finish_check(generation, res);
+        let _ = owner.update(cx, |_, cx| {
+            super::notify_open_settings(cx);
+            cx.notify();
         });
     })
     .detach();
 }
-fn latest(beta: bool) -> Option<&'static semver::Version> {
-    let current = semver::Version::parse(env!("CARGO_PKG_VERSION")).ok()?;
-    UPDATES
-        .get()?
-        .as_ref()?
-        .as_ref()
-        .ok()?
-        .iter()
-        .filter(|v| (beta || v.pre.is_empty()) && v.cmp_precedence(&current).is_gt())
-        .max()
-}
+
 pub(super) fn update_hint(options: DesktopPrefs) -> &'static str {
     if !options.check {
-        return tr("启动时检查，未配置更新源时不联网。");
+        return if english() {
+            "Off · Checks GitHub Releases only when clicked below."
+        } else {
+            "已关闭 · 仅手动点击下方「检查更新」时联网。"
+        };
     }
-    match UPDATES.get() {
-        None => {
+    let snap = super::super::update::snapshot();
+    match snap.status {
+        super::super::update::UpdateStatus::Checking => {
             if english() {
-                "Check at next launch"
+                "Checking GitHub Releases…"
             } else {
-                "下次启动时检查"
+                "正在连接 GitHub Releases 检查更新…"
             }
         }
-        Some(None) => tr("未配置更新源"),
-        Some(Some(Err(_))) => {
+        super::super::update::UpdateStatus::Available(_) => {
             if english() {
-                "Invalid update manifest"
+                "Update available · Review details and download below."
             } else {
-                "无法读取更新清单"
+                "发现新版本 · 请在下方查看更新说明并前往下载。"
             }
         }
-        Some(Some(Ok(_))) if latest(options.beta).is_some() => {
+        super::super::update::UpdateStatus::Failed(_) => {
             if english() {
-                "Update available"
+                "On · Last check failed; retries in 6 h or retry manually below."
             } else {
-                "发现新版本"
+                "已开启 · 上次检查失败，6 小时后自动重试或点击下方手动重试。"
             }
         }
         _ => {
             if english() {
-                "No newer version in catalog"
+                "On · Checks GitHub Releases 60 s after launch (24 h throttle, no auto-download)."
             } else {
-                "清单中暂无新版本"
+                "已开启 · 启动 60 秒后自动检查（24 小时节流，不自动下载）。"
             }
         }
     }

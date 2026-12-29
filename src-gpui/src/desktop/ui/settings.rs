@@ -407,10 +407,22 @@ impl Console {
         cx.notify()
     }
     pub(in crate::desktop) fn open_settings(&mut self, cx: &mut Context<Self>) {
+        self.open_settings_at(None, cx);
+    }
+    pub(in crate::desktop) fn open_settings_page(&mut self, page: usize, cx: &mut Context<Self>) {
+        self.open_settings_at(Some(page), cx);
+    }
+    fn open_settings_at(&mut self, page: Option<usize>, cx: &mut Context<Self>) {
         if self
             .settings
             .is_some_and(|h| h.update(cx, |_, w, _| w.activate_window()).is_ok())
         {
+            if let Some(index) = page {
+                let live = OPEN_SETTINGS.with_borrow(Clone::clone);
+                if let Some(view) = live {
+                    let _ = view.update(cx, |s, cx| s.change_page(index, cx));
+                }
+            }
             return;
         }
         let owner = cx.weak_entity();
@@ -435,6 +447,7 @@ impl Console {
                     let _ = weak.update(cx, |s, _| s.settings = Some(h));
                 });
                 let settings = cx.new(|cx| {
+                    OPEN_SETTINGS.with_borrow_mut(|slot| *slot = Some(cx.weak_entity()));
                     #[cfg(feature = "motion-bench")]
                     BENCH_SETTINGS.with_borrow_mut(|slot| *slot = Some(cx.weak_entity()));
                     let focus = cx.focus_handle();
@@ -478,7 +491,7 @@ impl Console {
                         }
                     })
                     .detach();
-                    Settings {
+                    let mut view = Settings {
                         query,
                         result: 0,
                         matches: rail::results(""),
@@ -502,13 +515,25 @@ impl Console {
                         applied: current(),
                         focus,
                         note: "",
-                        update_checked: false,
+                    };
+                    if let Some(index) = page {
+                        view.change_page(index, cx);
                     }
+                    view
                 });
                 cx.new(|_| SettingsFrame(settings))
             },
         )
         .detach_and_log_err(cx)
+    }
+}
+thread_local! {
+    static OPEN_SETTINGS: std::cell::RefCell<Option<WeakEntity<Settings>>> = const { std::cell::RefCell::new(None) };
+}
+pub(super) fn notify_open_settings(cx: &mut App) {
+    let live = OPEN_SETTINGS.with_borrow(Clone::clone);
+    if let Some(view) = live {
+        let _ = view.update(cx, |_, cx| cx.notify());
     }
 }
 // An outer cache lets GPUI replay the page around a moving color preview.
@@ -518,6 +543,7 @@ impl Render for SettingsFrame {
         self.0.clone().cached(StyleRefinement::default().size_full())
     }
 }
+
 struct Settings {
     query: Entity<InputState>,
     result: usize,
@@ -542,9 +568,28 @@ struct Settings {
     applied: Appearance,
     focus: FocusHandle,
     note: &'static str,
-    update_checked: bool,
 }
 impl Settings {
+    fn check_for_updates(&mut self, cx: &mut Context<Self>) {
+        let include_prerelease = self.draft.desktop.beta;
+        let Some(generation) = super::super::update::begin_manual_check(include_prerelease) else {
+            return;
+        };
+        cx.notify();
+        cx.spawn(async move |weak, cx| {
+            let res = cx
+                .background_spawn(async move {
+                    super::super::update::check_latest(VERSION, include_prerelease)
+                })
+                .await;
+            super::super::update::finish_check(generation, res);
+            let _ = weak.update(cx, |s, cx| {
+                let _ = s.owner.update(cx, |_, cx| cx.notify());
+                cx.notify();
+            });
+        })
+        .detach();
+    }
     fn dirty(&self) -> bool {
         self.backup.pending() || self.draft != self.applied || SAVE_PENDING.get()
     }
@@ -590,7 +635,12 @@ impl Settings {
             Ok(Ok(true)) => "已临时应用，保存失败，可重试",
             Err(_) => "应用失败，主窗口已关闭",
         };
+        let prev_beta = self.applied.desktop.beta;
         self.applied = current();
+        if self.applied.desktop.beta != prev_beta {
+            super::super::update::on_channel_changed(self.applied.desktop.beta);
+            let _ = self.owner.update(cx, |_, cx| cx.notify());
+        }
         if self.closing && matches!(result, Ok(Ok(false))) {
             w.remove_window();
             return;

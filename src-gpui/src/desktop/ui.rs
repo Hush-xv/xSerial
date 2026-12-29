@@ -1199,6 +1199,18 @@ impl Console {
                 );
             }
         }
+        if let Some(rel) = super::update::available_release() {
+            let label = format!("新版本 {}", rel.version);
+            let tip = format!("发现新版本 {} · 点击查看更新详情", rel.version);
+            bar = bar.child(
+                widgets::plain("update-pill", p)
+                    .icon(icon(I::Download))
+                    .label(label)
+                    .text_color(p.accent)
+                    .tooltip(tip)
+                    .on_click(cx.listener(|s, _, _, cx| s.open_settings_page(9, cx))),
+            );
+        }
         self.title_row(
             sessions.child(
                 bar.child(

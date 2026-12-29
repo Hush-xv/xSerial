@@ -28,6 +28,7 @@ mod scroll;
 pub(crate) mod syntax;
 pub(crate) mod ansi;
 mod transfer;
+mod update;
 mod xmodem;
 mod trp;
 mod xlog;

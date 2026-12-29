@@ -639,30 +639,155 @@ impl Settings {
                 )
                 .into_any_element(),
             ),
-            42 => (
-                I::RefreshCw,
-                if self.update_checked {
-                    "当前已是本地最新构建 · 暂未配置在线更新源。"
-                } else {
-                    "手动检查新版本 · 暂未配置在线更新源，点击不会联网。"
-                },
-                row()
-                    .gap_2()
-                    .child(mono(VERSION).text_color(p.sub))
-                    .child(
-                        widgets::plain("pref-check-now", p)
-                            .label(if self.update_checked {
-                                tr("已检查")
-                            } else {
-                                tr("检查更新")
-                            })
-                            .on_click(cx.listener(|s, _, _, cx| {
-                                s.update_checked = true;
-                                cx.notify()
-                            })),
-                    )
-                    .into_any_element(),
-            ),
+            42 => {
+                use super::super::update::{UpdateStatus, format_last_checked, snapshot};
+                let snap = snapshot();
+                let checked_suffix = snap.last_checked_ms.map(|ms| {
+                    let age = format_last_checked(ms, english());
+                    if english() {
+                        format!("Last checked: {age}")
+                    } else {
+                        format!("上次检查：{age}")
+                    }
+                });
+                let (hint_text, btn_label, busy, link_btn) = match &snap.status {
+                    UpdateStatus::Idle => {
+                        if let Some(checked) = checked_suffix {
+                            below = Some(
+                                div()
+                                    .text_sm()
+                                    .text_color(p.sub)
+                                    .child(checked)
+                                    .into_any_element(),
+                            );
+                        }
+                        (
+                            "立即检查 GitHub Releases 新版本（不会自动下载或安装）。",
+                            tr("检查更新"),
+                            false,
+                            None,
+                        )
+                    }
+                    UpdateStatus::Checking => (
+                        "正在连接 GitHub Releases 检查新版本…",
+                        tr("检查中…"),
+                        true,
+                        None,
+                    ),
+                    UpdateStatus::UpToDate { latest, url } => {
+                        let extra = checked_suffix
+                            .map(|c| format!(" · {c}"))
+                            .unwrap_or_default();
+                        below = Some(
+                            div()
+                                .text_sm()
+                                .text_color(p.good)
+                                .child(format!("当前已是最新版本（远端最新：{latest}）{extra}"))
+                                .into_any_element(),
+                        );
+                        (
+                            "已完成 GitHub Releases 检查。",
+                            tr("重新检查"),
+                            false,
+                            Some((tr("发布页"), url.clone(), false)),
+                        )
+                    }
+                    UpdateStatus::Available(info) => {
+                        let date_suffix = if info.published_date.is_empty() {
+                            String::new()
+                        } else {
+                            format!(" · {}", info.published_date)
+                        };
+                        let extra = checked_suffix
+                            .map(|c| format!(" · {c}"))
+                            .unwrap_or_default();
+                        below = Some(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .text_sm()
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(p.accent)
+                                        .child(format!(
+                                            "发现新版本 {} · {}{}{}",
+                                            info.version, info.title, date_suffix, extra
+                                        )),
+                                )
+                                .when(!info.notes_preview.is_empty(), |d| {
+                                    d.child(
+                                        div()
+                                            .text_sm()
+                                            .text_color(p.sub)
+                                            .whitespace_normal()
+                                            .child(info.notes_preview.clone()),
+                                    )
+                                })
+                                .into_any_element(),
+                        );
+                        (
+                            "发现可下载的新版本，点击「前往下载」将在浏览器打开 GitHub 发布页。",
+                            tr("重新检查"),
+                            false,
+                            Some((tr("前往下载"), info.url.clone(), true)),
+                        )
+                    }
+                    UpdateStatus::NoRelease { url } => {
+                        let extra = checked_suffix
+                            .map(|c| format!(" · {c}"))
+                            .unwrap_or_default();
+                        below = Some(
+                            div()
+                                .text_sm()
+                                .text_color(p.sub)
+                                .child(format!(
+                                    "仓库暂未发布正式 Release，发布后即可检测到新版本。{extra}"
+                                ))
+                                .into_any_element(),
+                        );
+                        (
+                            "已连接 GitHub Releases。",
+                            tr("重新检查"),
+                            false,
+                            Some((tr("发布页"), url.clone(), false)),
+                        )
+                    }
+                    UpdateStatus::Failed(msg) => {
+                        error = Some(msg.clone().into_any_element());
+                        (
+                            "检查更新失败，可重试或直接打开 GitHub 发布页。",
+                            tr("重试"),
+                            false,
+                            Some((
+                                tr("发布页"),
+                                super::super::update::RELEASES_PAGE.to_owned(),
+                                false,
+                            )),
+                        )
+                    }
+                };
+                let mut actions = row().gap_2().child(mono(VERSION).text_color(p.sub));
+                if let Some((lbl, url, highlight)) = link_btn {
+                    let safe = super::super::update::safe_release_url(&url);
+                    let open_btn = if highlight {
+                        btn("pref-open-release", lbl).primary()
+                    } else {
+                        widgets::plain("pref-open-release", p).label(lbl)
+                    };
+                    actions = actions.child(open_btn.on_click(cx.listener(move |_, _, _, cx| {
+                        cx.open_url(&safe);
+                    })));
+                }
+                actions = actions.child(
+                    widgets::plain("pref-check-now", p)
+                        .label(btn_label)
+                        .disabled(busy)
+                        .on_click(cx.listener(|s, _, _, cx| s.check_for_updates(cx))),
+                );
+                (I::RefreshCw, hint_text, actions.into_any_element())
+            }
             19..=23 => {
                 let (hint, header, body) = self.optics_card(id, p, w, cx);
                 below = Some(body);

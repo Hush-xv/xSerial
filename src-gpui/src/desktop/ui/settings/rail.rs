@@ -108,13 +108,13 @@ pub(super) const ITEMS: [(&str, usize, &str); 43] = [
     (
         "自动检查更新",
         9,
-        "Check for updates 启动时检查，未配置更新源时不联网。",
+        "Check for updates 启动时自动检查 GitHub Releases 更新 24 小时节流",
     ),
-    ("更新通道", 9, "Update channel 选择接收的版本范围。"),
+    ("更新通道", 9, "Update channel 选择接收的版本范围 稳定版 测试版"),
     (
         "检查更新",
         9,
-        "Check for updates now 版本 检查更新 手动检查 占位",
+        "Check for updates now 版本 检查更新 手动检查 GitHub Releases",
     ),
 ];
 fn different(i: usize, a: &Appearance, b: &Appearance) -> bool {
