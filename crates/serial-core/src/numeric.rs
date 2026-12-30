@@ -527,7 +527,7 @@ impl Series {
         }
         Ok(())
     }
-    fn push(&mut self, mut point: Sample) {
+    pub(crate) fn push(&mut self, mut point: Sample) {
         let points = Arc::make_mut(&mut self.points);
         let limit = if self.limit == 0 { 65536 } else { self.limit };
         point.reasons = std::mem::take(&mut self.pending);

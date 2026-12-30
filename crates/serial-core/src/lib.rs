@@ -1,4 +1,5 @@
 //! Append-only offline document. Byte and row coordinates stay stable across pages.
+pub mod dsp;
 pub mod history;
 pub mod numeric;
 pub mod terminal;
