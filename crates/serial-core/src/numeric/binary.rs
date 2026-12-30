@@ -511,13 +511,8 @@ impl Decoder {
     }
     fn emit_decoded_frame(
         &mut self,
-        b: Batch,
+        meta: FrameMeta,
         frame: &[u8],
-        record: u64,
-        doc_end: u64,
-        wire_end: u64,
-        segment: usize,
-        gap: bool,
         channels: &mut [(Mapping, Series)],
     ) -> bool {
         if !frame.starts_with(&self.head) {
@@ -539,7 +534,7 @@ impl Decoder {
         self.stats.last_len = len;
         if self.trailer > 0 {
             let (sum_buf, sz) = (self.checksum)(&frame[self.skip..end], self.check, self.big);
-            if &sum_buf[..sz] != &frame[end..len] {
+            if sum_buf[..sz] != frame[end..len] {
                 self.stats.bad_sum += 1;
                 self.stats.valid = false;
                 return false;
@@ -547,10 +542,10 @@ impl Decoder {
         }
         self.stats.good += 1;
         self.stats.valid = true;
-        let (time, ms, device_us, reset_gap) = self.clock_state.resolve(self.clock, b, frame);
+        let (time, ms, device_us, reset_gap) = self.clock_state.resolve(self.clock, meta.b, frame);
         for (field, (map, s)) in self.fields.iter().zip(channels.iter_mut()) {
             let value = field.read(frame) * map.scale + map.offset;
-            if gap {
+            if meta.gap {
                 s.pending |= INVALID;
             }
             if reset_gap {
@@ -562,19 +557,19 @@ impl Decoder {
                 continue;
             }
             s.push(Sample {
-                document_end: doc_end,
+                document_end: meta.doc_end,
                 split_source: true,
-                record,
-                len: doc_end.saturating_sub(record) as usize,
+                record: meta.record,
+                len: meta.doc_end.saturating_sub(meta.record) as usize,
                 value,
                 device_us,
                 gap: false,
                 reasons: 0,
-                segment,
+                segment: meta.segment,
                 hit: Hit {
                     time,
                     ms,
-                    end: wire_end,
+                    end: meta.wire_end,
                     tx: false,
                     delta: None,
                     same: false,
@@ -592,6 +587,11 @@ impl Decoder {
         channels: &mut [(Mapping, Series)],
     ) {
         let delim = if self.framing == Framing::Cobs { 0x00 } else { 0xC0 };
+        let max_tail = if self.framing == Framing::Slip {
+            WIDE * 2
+        } else {
+            WIDE + 64
+        };
         let mut gap = false;
         let mut decoded = std::mem::take(&mut self.decoded);
         for (idx, &byte) in bytes.iter().enumerate() {
@@ -607,20 +607,18 @@ impl Decoder {
                     };
                     let rec = self.positions.first().copied().unwrap_or(doc_pos);
                     if ok {
-                        if !self.emit_decoded_frame(
-                            b,
+                        gap = !self.emit_decoded_frame(
+                            FrameMeta {
+                                b,
+                                record: rec,
+                                doc_end: doc_pos + 1,
+                                wire_end: wire_pos,
+                                segment,
+                                gap,
+                            },
                             &decoded,
-                            rec,
-                            doc_pos + 1,
-                            wire_pos,
-                            segment,
-                            gap,
                             channels,
-                        ) {
-                            gap = true;
-                        } else {
-                            gap = false;
-                        }
+                        );
                     } else {
                         self.stats.noise += self.tail.len() as u64;
                         gap = true;
@@ -631,7 +629,7 @@ impl Decoder {
                 self.slip_esc = false;
                 continue;
             }
-            if self.tail.len() >= WIDE + 64 {
+            if self.tail.len() >= max_tail {
                 self.stats.bad_len += 1;
                 self.tail.clear();
                 self.positions.clear();
@@ -714,7 +712,7 @@ impl Decoder {
                 if self.trailer > 0 {
                     let (sum_buf, sz) =
                         (self.checksum)(&buf[self.skip..end], self.check, self.big);
-                    if &sum_buf[..sz] != &buf[end..n] {
+                    if sum_buf[..sz] != buf[end..n] {
                         self.stats.bad_sum += 1;
                         self.stats.valid = false;
                         pos += 1;
@@ -780,6 +778,16 @@ impl Decoder {
     }
 }
 
+#[derive(Clone, Copy)]
+struct FrameMeta {
+    b: Batch,
+    record: u64,
+    doc_end: u64,
+    wire_end: u64,
+    segment: usize,
+    gap: bool,
+}
+
 fn decode_cobs(mut data: &[u8], out: &mut Vec<u8>) -> bool {
     if data.is_empty() {
         return false;
@@ -792,11 +800,12 @@ fn decode_cobs(mut data: &[u8], out: &mut Vec<u8>) -> bool {
         let Some((part, tail)) = rest.split_at_checked(take) else {
             return false;
         };
-        if out.len() + part.len() + 1 > WIDE {
+        let extra = usize::from(code != 255 && !tail.is_empty());
+        if out.len() + part.len() + extra > WIDE {
             return false;
         }
         out.extend_from_slice(part);
-        if code != 255 && !tail.is_empty() {
+        if extra == 1 {
             out.push(0);
         }
         data = tail;
@@ -1073,5 +1082,49 @@ mod tests {
         assert!((s2.points[1].value - 2.0).abs() < 1e-9);
         assert_eq!(s2.points[0].device_us, Some(0));
         assert_eq!(s2.points[1].device_us, Some(1000)); // 1 ms at 1000 Hz
+    }
+
+    #[test]
+    fn cobs_accepts_exact_wide_payload_and_slip_handles_heavy_escaping() {
+        // 1) Exact WIDE-byte COBS payload must not suffer +1 off-by-one rejection.
+        let wide_payload = vec![0x42u8; WIDE];
+        let encoded = encode_cobs(&wide_payload);
+        let wire_body = encoded.strip_suffix(&[0]).unwrap();
+        let mut out = Vec::new();
+        assert!(decode_cobs(wire_body, &mut out));
+        assert_eq!(out.len(), WIDE);
+
+        // 2) Heavily escaped SLIP frame exceeding WIDE + 64 wire bytes decodes cleanly.
+        let mut raw = vec![0xC0u8; WIDE];
+        raw[0] = 0xAA;
+        raw[1] = 0x55;
+        raw[2] = 0x39;
+        raw[3] = 0x05; // 1337 u16le
+        let (s, _) = sum(&raw[..WIDE - 1], 3, false);
+        raw[WIDE - 1] = s[0];
+        let wire = encode_slip(&raw);
+        assert!(wire.len() > WIDE + 64);
+
+        let (d, mut fields) = Decoder::parse(
+            vec![0xAA, 0x55],
+            &WIDE.to_string(),
+            "X 2 u16le 1",
+            3,
+            false,
+            0,
+            sum,
+        )
+        .unwrap();
+        fields[0].id = 3;
+        let mut ext = Extractor::binary(d.with_framing(Framing::Slip), fields);
+        ext.connect(Some(1));
+        ext.feed(
+            Batch { tx: false, frame: true, ms: 10, at: Instant::now(), start: 0 },
+            &wire,
+            0,
+        );
+        let series = &ext.channels[0].1;
+        assert_eq!(series.points.len(), 1);
+        assert!((series.points[0].value - 1337.0).abs() < 1e-9);
     }
 }

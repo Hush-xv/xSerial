@@ -4,6 +4,23 @@ use std::cell::Cell;
 
 pub(super) const GUTTER: f32 = 12.;
 
+fn push_overview_ticks(
+    ticks: &mut Vec<(f32, Hsla)>,
+    iter: impl Iterator<Item = usize>,
+    total: usize,
+    col: Hsla,
+) {
+    let mut last_bucket = usize::MAX;
+    for row in iter {
+        let frac = (row as f32 + 0.5) / total as f32;
+        let bucket = (frac * 240.0) as usize;
+        if bucket != last_bucket {
+            last_bucket = bucket;
+            ticks.push((frac.clamp(0.0, 1.0), col));
+        }
+    }
+}
+
 fn styled(bar: Scrollbar, p: Palette) -> Scrollbar {
     bar.mode(ScrollbarMode::Always)
         .viewport_from_layout()
@@ -86,41 +103,49 @@ impl Lab {
             vertical(&self.uniform, p)
         };
         let a = self.analysis();
-        let total = self.doc.lines().max(1);
+        let filtered = self.filtered();
+        let visible_total = if filtered {
+            a.index.len()
+        } else {
+            self.doc.lines()
+        }
+        .max(1);
         let has_marks = self.mode != Mode::Hex
             && (!a.bookmarks.is_empty() || !a.hits.is_empty() || !a.watch_marks.is_empty());
         let overview = has_marks.then(|| {
-            // Collect compact normalized Y fractions [0..1] for bookmarks, search hits & watch marks.
+            // Collect compact normalized Y fractions [0..1] in visible coordinates.
+            // Cap scans of huge hit lists to <= ~512 evenly spaced samples (the ruler
+            // quantizes into 240 vertical buckets anyway).
             let mut ticks: Vec<(f32, Hsla)> = Vec::new();
-            let push_capped = |ticks: &mut Vec<(f32, Hsla)>, iter: Box<dyn Iterator<Item = usize> + '_>, col: Hsla| {
-                let mut last_bucket = usize::MAX;
-                for row in iter {
-                    let frac = (row as f32 + 0.5) / total as f32;
-                    let bucket = (frac * 240.0) as usize;
-                    if bucket != last_bucket {
-                        last_bucket = bucket;
-                        ticks.push((frac.clamp(0.0, 1.0), col));
-                    }
-                }
-            };
-            push_capped(
+            let to_vis = |row: usize| if filtered { a.visible(row) } else { Some(row) };
+            let hits_step = (a.hits.len() / 512).max(1);
+            push_overview_ticks(
                 &mut ticks,
-                Box::new(a.hits.iter().filter_map(|r| self.doc.row_at(r.start))),
+                a.hits
+                    .iter()
+                    .step_by(hits_step)
+                    .filter_map(|r| self.doc.row_at(r.start).and_then(to_vis)),
+                visible_total,
                 p.tx.opacity(0.85),
             );
-            push_capped(
+            let marks_step = (a.watch_marks.len() / 512).max(1);
+            push_overview_ticks(
                 &mut ticks,
-                Box::new(a.watch_marks.iter().filter_map(|r| self.doc.row_at(r.start))),
+                a.watch_marks
+                    .iter()
+                    .step_by(marks_step)
+                    .filter_map(|r| self.doc.row_at(r.start).and_then(to_vis)),
+                visible_total,
                 p.bad.opacity(0.9),
             );
-            push_capped(
+            push_overview_ticks(
                 &mut ticks,
-                Box::new(a.bookmarks.iter().copied()),
+                a.bookmarks.iter().copied().filter_map(to_vis),
+                visible_total,
                 p.blue,
             );
             let rect_cell = Rc::new(Cell::new(None::<Bounds<Pixels>>));
             let rect_down = rect_cell.clone();
-            let total_rows = self.doc.lines();
             div()
                 .id("overview-ruler")
                 .relative()
@@ -132,18 +157,29 @@ impl Lab {
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |l, e: &MouseDownEvent, _, cx| {
-                        if let Some(r) = rect_down.get()
-                            && total_rows > 0
-                        {
-                            let h = f32::from(r.size.height).max(1.);
-                            let frac = ((f32::from(e.position.y - r.origin.y)) / h).clamp(0., 1.);
-                            let row = ((frac * total_rows as f32) as usize).min(total_rows - 1);
-                            l.freeze();
-                            l.analysis_mut().selected = Some(row);
-                            let pos = l.doc.start(row);
-                            l.seek(pos, cx);
-                            cx.notify();
+                        let Some(r) = rect_down.get() else {
+                            return;
+                        };
+                        let vis_len = if l.filtered() {
+                            l.analysis().index.len()
+                        } else {
+                            l.doc.lines()
+                        };
+                        if vis_len == 0 {
+                            return;
                         }
+                        let h = f32::from(r.size.height).max(1.);
+                        let frac = ((f32::from(e.position.y - r.origin.y)) / h).clamp(0., 1.);
+                        let vis_idx = ((frac * vis_len as f32) as usize).min(vis_len - 1);
+                        let row = l.source(vis_idx);
+                        if row >= l.doc.lines() {
+                            return;
+                        }
+                        l.freeze();
+                        l.analysis_mut().selected = Some(row);
+                        let pos = l.doc.start(row);
+                        l.seek(pos, cx);
+                        cx.notify();
                     }),
                 )
                 .child(

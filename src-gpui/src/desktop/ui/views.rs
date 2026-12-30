@@ -406,19 +406,27 @@ impl Console {
     }
     pub(in crate::desktop) fn jump_bookmark(&self, prev: bool, cx: &mut Context<Self>) {
         self.log().update(cx, |l, cx| {
-            let target = {
+            let lines = l.doc.lines();
+            let (has_any, target) = {
                 let a = l.analysis();
+                let is_vis = |&row: &usize| row < lines && l.visible(row).is_some();
                 if a.bookmarks.is_empty() {
-                    None
+                    (false, None)
                 } else {
                     let cur = a.selected.or(l.found);
-                    if prev {
-                        cur.and_then(|c| a.bookmarks.range(..c).next_back().copied())
-                            .or_else(|| a.bookmarks.iter().next_back().copied())
+                    let picked = if prev {
+                        cur.and_then(|c| a.bookmarks.range(..c).rev().copied().find(is_vis))
+                            .or_else(|| a.bookmarks.iter().rev().copied().find(is_vis))
                     } else {
-                        cur.and_then(|c| a.bookmarks.range((std::ops::Bound::Excluded(c), std::ops::Bound::Unbounded)).next().copied())
-                            .or_else(|| a.bookmarks.iter().next().copied())
-                    }
+                        cur.and_then(|c| {
+                            a.bookmarks
+                                .range((std::ops::Bound::Excluded(c), std::ops::Bound::Unbounded))
+                                .copied()
+                                .find(is_vis)
+                        })
+                        .or_else(|| a.bookmarks.iter().copied().find(is_vis))
+                    };
+                    (true, picked)
                 }
             };
             if let Some(row) = target {
@@ -428,6 +436,8 @@ impl Console {
                 let pos = l.doc.start(row);
                 l.seek(pos, cx);
                 l.status = format!("已跳转至书签 · 第 {} 行", row + 1);
+            } else if has_any {
+                l.status = "所有书签已被当前过滤隐藏".into();
             } else {
                 l.status = "暂无书签 · 点击书签图标添加".into();
             }

@@ -11,25 +11,44 @@ struct Stamp {
     tx: bool,
 }
 
-fn compute_tx_latency(rows: &VecDeque<Stamp>, i: usize, timeout_ms: u64) -> Option<TxLatency> {
+fn compute_tx_latency(
+    rows: &VecDeque<Stamp>,
+    i: usize,
+    timeout_ms: u64,
+    now_ms: Option<u64>,
+) -> Option<TxLatency> {
     let cur = rows.get(i)?;
     if !cur.tx {
         let prev = i.checked_sub(1).and_then(|j| rows.get(j))?;
-        return prev
-            .tx
-            .then(|| TxLatency::ReplyMs(cur.ms.saturating_sub(prev.ms)));
+        if !prev.tx {
+            return None;
+        }
+        let dt = cur.ms.saturating_sub(prev.ms);
+        return Some(if dt > timeout_ms {
+            TxLatency::LateReplyMs(dt)
+        } else {
+            TxLatency::ReplyMs(dt)
+        });
     }
-    let next = rows.get(i + 1)?;
-    if next.tx || next.ms.saturating_sub(cur.ms) > timeout_ms {
-        Some(TxLatency::NoReply)
+    if let Some(next) = rows.get(i + 1) {
+        // Only mark TX as NoReply when another TX follows without an RX reply.
+        // If an RX arrives after timeout_ms, that RX carries LateReplyMs instead
+        // of contradicting TX with both "无响应" and "+N ms".
+        next.tx.then_some(TxLatency::NoReply)
     } else {
-        None
+        // Last row is a live wall-clock TX that has exceeded timeout_ms without reply.
+        const EPOCH_FLOOR_MS: u64 = 1_000_000_000_000;
+        now_ms
+            .filter(|_| cur.ms >= EPOCH_FLOOR_MS)
+            .is_some_and(|now| now.saturating_sub(cur.ms) > timeout_ms)
+            .then_some(TxLatency::NoReply)
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TxLatency {
     ReplyMs(u64),
+    LateReplyMs(u64),
     NoReply,
 }
 
@@ -153,7 +172,12 @@ impl Simulation {
     }
     /// O(1) TX -> first RX transaction latency / timeout inspection for row `i`.
     pub(crate) fn row_tx_latency(&self, i: usize, timeout_ms: u64) -> Option<TxLatency> {
-        compute_tx_latency(&self.rows, i, timeout_ms)
+        let now_ms = self.connected.then(|| {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_millis() as u64)
+        });
+        compute_tx_latency(&self.rows, i, timeout_ms, now_ms)
     }
     pub(crate) fn hex_row_meta(&self, doc: &Document, start: usize, end: usize) -> (u64, &'static str) {
         let first = doc.row_at(start).unwrap_or(0);
@@ -1263,14 +1287,22 @@ mod pause_tests {
             (2000, true),
             (2100, true),
             (2900, false),
+            (1_700_000_000_000, true),
         ] {
             rows.push_back(Stamp { ms, tx });
         }
-        assert_eq!(compute_tx_latency(&rows, 0, 500), None);
-        assert_eq!(compute_tx_latency(&rows, 1, 500), Some(TxLatency::ReplyMs(14)));
-        assert_eq!(compute_tx_latency(&rows, 2, 500), None);
-        assert_eq!(compute_tx_latency(&rows, 3, 500), Some(TxLatency::NoReply));
-        assert_eq!(compute_tx_latency(&rows, 4, 500), Some(TxLatency::NoReply));
-        assert_eq!(compute_tx_latency(&rows, 5, 500), Some(TxLatency::ReplyMs(800)));
+        assert_eq!(compute_tx_latency(&rows, 0, 500, None), None);
+        assert_eq!(compute_tx_latency(&rows, 1, 500, None), Some(TxLatency::ReplyMs(14)));
+        assert_eq!(compute_tx_latency(&rows, 2, 500, None), None);
+        assert_eq!(compute_tx_latency(&rows, 3, 500, None), Some(TxLatency::NoReply));
+        // TX followed by a late RX (800 ms > 500 ms): TX is NOT marked NoReply; RX shows LateReplyMs.
+        assert_eq!(compute_tx_latency(&rows, 4, 500, None), None);
+        assert_eq!(compute_tx_latency(&rows, 5, 500, None), Some(TxLatency::LateReplyMs(800)));
+        // Trailing unanswered live TX marks NoReply once now_ms exceeds timeout_ms.
+        assert_eq!(compute_tx_latency(&rows, 6, 500, Some(1_700_000_000_200)), None);
+        assert_eq!(
+            compute_tx_latency(&rows, 6, 500, Some(1_700_000_000_800)),
+            Some(TxLatency::NoReply)
+        );
     }
 }

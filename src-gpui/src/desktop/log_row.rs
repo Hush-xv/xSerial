@@ -16,6 +16,18 @@ use std::{cell::RefCell, rc::Rc, sync::Arc};
 const BOOKMARK_RESERVE: f32 = 72.;
 const LATENCY_RESERVE: f32 = 74.;
 
+fn format_latency(ms: u64) -> String {
+    if ms < 1000 {
+        format!("+{ms} ms")
+    } else if ms < 10_000 {
+        format!("+{:.2}s", ms as f64 / 1000.0)
+    } else if ms < 100_000 {
+        format!("+{:.1}s", ms as f64 / 1000.0)
+    } else {
+        format!("+{}s", ms / 1000)
+    }
+}
+
 pub(super) struct RowSpec {
     pub(super) view: WeakEntity<Lab>,
     pub(super) view_id: EntityId,
@@ -492,12 +504,13 @@ impl Element for LogRow {
 
         let latency = s.tx_latency.map(|lat| {
             let (label, tone) = match lat {
-                simulation::TxLatency::ReplyMs(ms) => (format!("+{ms} ms"), p.rx),
-                simulation::TxLatency::NoReply => ("无响应".to_owned(), p.tx),
+                simulation::TxLatency::ReplyMs(ms) => (format_latency(ms), p.rx),
+                simulation::TxLatency::LateReplyMs(ms) => (format_latency(ms), p.tx),
+                simulation::TxLatency::NoReply => ("无响应".to_owned(), p.bad),
             };
             let tint = p.tint(tone);
             let badge_w = 64.;
-            let badge_h = (s.row_h - 4.).max(16.).min(20.);
+            let badge_h = (s.row_h - 4.).clamp(16., 20.);
             let right_pad = 12. + if s.bookmark { BOOKMARK_RESERVE } else { 0. };
             let bx = bounds.right() - px(right_pad + badge_w);
             let by = bounds.origin.y + px((s.row_h - badge_h).max(0.) * 0.5);

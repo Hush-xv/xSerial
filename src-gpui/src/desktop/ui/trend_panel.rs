@@ -1099,17 +1099,41 @@ impl Console {
         let a = &l.sim().watch;
         let t = &a.trend;
         let sync_sample = l.analysis().selected.and_then(|row| {
-            let doc = l.sim().incoming.as_ref().unwrap_or(&l.doc);
-            let total = a.committed.iter().sum();
+            let sim = l.sim();
             let active_id = t.active();
-            active_id
-                .and_then(|id| a.series(id))
-                .and_then(|s| sample_for_row(doc, total, row, s))
-                .or_else(|| {
-                    t.channels.iter().filter(|c| t.show(c)).find_map(|c| {
-                        sample_for_row(doc, total, row, a.series(c.map.id)?)
+            if sim.incoming.is_some() {
+                // While paused, `row` indexes frozen `l.doc` / `sim.rows` rather than
+                // `incoming`. Match via frozen row timestamp + direction to avoid
+                // cross-document index drift after ring eviction.
+                let (ms, tx) = sim.row_stamp_checked(row)?;
+                let find_by_ms = |s: &Series| {
+                    let idx = s.points.partition_point(|pt| pt.hit.ms < ms);
+                    (idx..s.points.len())
+                        .take(8)
+                        .map(|k| s.points[k])
+                        .take_while(|pt| pt.hit.ms == ms)
+                        .find(|pt| pt.hit.tx == tx)
+                };
+                active_id
+                    .and_then(|id| a.series(id))
+                    .and_then(find_by_ms)
+                    .or_else(|| {
+                        t.channels
+                            .iter()
+                            .filter(|c| t.show(c))
+                            .find_map(|c| find_by_ms(a.series(c.map.id)?))
                     })
-                })
+            } else {
+                let total = a.committed.iter().sum();
+                active_id
+                    .and_then(|id| a.series(id))
+                    .and_then(|s| sample_for_row(&l.doc, total, row, s))
+                    .or_else(|| {
+                        t.channels.iter().filter(|c| t.show(c)).find_map(|c| {
+                            sample_for_row(&l.doc, total, row, a.series(c.map.id)?)
+                        })
+                    })
+            }
         });
         let sync_time = sync_sample.map(|s| s.hit.time);
         let focus = t.focus;
@@ -1316,16 +1340,22 @@ impl Console {
                     p,
                 )
                 .on_click(cx.listener(|s, _, w, cx| {
-                    let inputs = [
-                        practical::field("4.5", w, cx),
-                        practical::field("0.1", w, cx),
-                        practical::field("32", w, cx),
-                    ];
+                    let need_inputs = {
+                        let t = &s.tab().log.read(cx).sim().watch.trend;
+                        !t.trigger_open && t.trigger_inputs.is_none()
+                    };
+                    let inputs = need_inputs.then(|| {
+                        [
+                            practical::field("4.5", w, cx),
+                            practical::field("0.1", w, cx),
+                            practical::field("32", w, cx),
+                        ]
+                    });
                     s.log().update(cx, |l, cx| {
                         let t = &mut l.sim_mut().watch.trend;
                         t.trigger_open ^= true;
-                        if t.trigger_open && t.trigger_inputs.is_none() {
-                            t.trigger_inputs = Some(inputs);
+                        if let Some(inp) = inputs {
+                            t.trigger_inputs = Some(inp);
                         }
                         if t.trigger_channel.is_none() {
                             t.trigger_channel = t.active();
@@ -1422,7 +1452,23 @@ impl Console {
                     .child(div().text_size(px(12.)).text_color(p.sub).child("后采"))
                     .child(div().w(px(48.)).child(widgets::input(&inputs[2]).small()));
             }
+            let hit_frozen = a.num_trigger_hit.is_some_and(|h| h.frozen);
             if armed {
+                if hit_frozen {
+                    trig_bar = trig_bar.child(
+                        btn("ntrig-rearm", "重新武装")
+                            .text_color(p.accent)
+                            .tooltip("解除本次冻结并等待下一次异常命中")
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                s.watch_change(cx, |a| {
+                                    a.trend.reset();
+                                    let cfg = a.num_trigger;
+                                    a.set_numeric_trigger(cfg);
+                                    a.message = "数值触发已重新武装 · 等待下一次命中".into();
+                                });
+                            })),
+                    );
+                }
                 trig_bar = trig_bar.child(
                     btn("ntrig-stop", "停止触发")
                         .text_color(p.bad)
@@ -2113,7 +2159,12 @@ impl Console {
     }
     pub(in crate::desktop) fn trend_resume(&self, cx: &mut Context<Self>) {
         self.log().update(cx, |l, cx| {
-            l.sim_mut().watch.trend.reset();
+            let w = &mut l.sim_mut().watch;
+            w.trend.reset();
+            if w.num_trigger_hit.is_some_and(|h| h.frozen) {
+                let cfg = w.num_trigger;
+                w.set_numeric_trigger(cfg);
+            }
             l.resume(cx);
             cx.notify()
         });
