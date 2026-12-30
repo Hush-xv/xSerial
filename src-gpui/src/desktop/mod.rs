@@ -2134,8 +2134,55 @@ impl Console {
             return;
         }
         if !self.offline.visible && !self.zen {
-            let t = &self.tab().log.read(cx).sim().watch.trend;
             let plain = e.keystroke.modifiers == Modifiers::default();
+            if plain && matches!(key, "escape" | "enter") && !self.decoded_text(cx) {
+                let (open, has_inline, in_trig, in_derived) = {
+                    let t = &self.tab().log.read(cx).sim().watch.trend;
+                    let has_inline = t.edit_scale.is_some()
+                        || t.edit_limit.is_some()
+                        || t.trigger_open
+                        || t.derived_open;
+                    let in_trig = t.trigger_open
+                        && t.trigger_inputs.as_ref().is_some_and(|inp| {
+                            inp.iter().any(|f| {
+                                let s = f.read(cx);
+                                !s.is_composing() && s.focus_handle(cx).is_focused(w)
+                            })
+                        });
+                    let in_derived = t.derived_open
+                        && t.derived_inputs.as_ref().is_some_and(|inp| {
+                            inp.iter().any(|f| {
+                                let s = f.read(cx);
+                                !s.is_composing() && s.focus_handle(cx).is_focused(w)
+                            })
+                        });
+                    (t.open, has_inline, in_trig, in_derived)
+                };
+                if open && key == "escape" && has_inline {
+                    self.log().update(cx, |l, cx| {
+                        l.sim_mut().watch.trend.dismiss_inline_bars();
+                        cx.notify();
+                    });
+                    self.rate_focus.focus(w, cx);
+                    cx.stop_propagation();
+                    w.prevent_default();
+                    cx.notify();
+                    return;
+                }
+                if open && key == "enter" && in_trig {
+                    self.submit_numeric_trigger(cx);
+                    cx.stop_propagation();
+                    w.prevent_default();
+                    return;
+                }
+                if open && key == "enter" && in_derived {
+                    self.submit_derived_channel(cx);
+                    cx.stop_propagation();
+                    w.prevent_default();
+                    return;
+                }
+            }
+            let t = &self.tab().log.read(cx).sim().watch.trend;
             let fast = matches!(key, "left" | "right")
                 && e.keystroke.modifiers == (Modifiers { shift: true, ..Default::default() });
             let action = matches!(key, "left" | "right" | "enter" | "escape" | "end" | "home")
@@ -2146,27 +2193,37 @@ impl Console {
                 match key {
                     "enter" => self.trend_jump(cx),
                     "end" => self.trend_resume(cx),
-                    _ => self.log().update(cx, |l, cx| {
-                        let a = &mut l.sim_mut().watch;
-                        match key {
-                            "escape" if a.trend.focus => a.trend.focus = false,
-                            "escape" => a.trend.reset(),
-                            "home" => a.trend.view = None,
-                            "tab" => {
-                                if let Some(pair) = a.trend.pair {
-                                    a.trend.select_marker(1 - pair.active);
+                    _ => {
+                        let refresh_fft = self.log().update(cx, |l, cx| {
+                            let a = &mut l.sim_mut().watch;
+                            let mut stepped_ab = false;
+                            match key {
+                                "escape" if a.trend.dismiss_inline_bars() => {}
+                                "escape" if a.trend.focus => a.trend.focus = false,
+                                "escape" => a.trend.reset(),
+                                "home" => a.trend.view = None,
+                                "tab" => {
+                                    if let Some(pair) = a.trend.pair {
+                                        a.trend.select_marker(1 - pair.active);
+                                    }
+                                }
+                                "a" | "b" => a.trend.select_marker(usize::from(key == "b")),
+                                _ => {
+                                    if !a.trend.locked {
+                                        a.hold();
+                                    }
+                                    a.step_sample(key == "right", if fast { 10 } else { 1 });
+                                    stepped_ab = a.trend.fft_open
+                                        && a.trend.pair.and_then(trend::Pair::span).is_some();
                                 }
                             }
-                            "a" | "b" => a.trend.select_marker(usize::from(key == "b")),
-                            _ => {
-                                if !a.trend.locked {
-                                    a.hold();
-                                }
-                                a.step_sample(key == "right", if fast { 10 } else { 1 });
-                            }
+                            cx.notify();
+                            stepped_ab
+                        });
+                        if refresh_fft {
+                            self.compute_fft_async(cx);
                         }
-                        cx.notify()
-                    }),
+                    }
                 }
                 cx.stop_propagation();
                 w.prevent_default();

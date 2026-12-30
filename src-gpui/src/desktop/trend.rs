@@ -255,11 +255,13 @@ pub struct Trend {
     pub trigger_kind: usize,
     pub trigger_channel: Option<u64>,
     pub trigger_inputs: Option<[Entity<InputState>; 3]>,
+    pub trigger_note: String,
     pub derived_open: bool,
     pub derived_op: usize,
     pub derived_a: Option<u64>,
     pub derived_b: Option<u64>,
     pub derived_inputs: Option<[Entity<InputState>; 2]>,
+    pub derived_note: String,
     pub fft_open: bool,
     pub fft_window: serial_core::dsp::WindowKind,
     pub fft_db: bool,
@@ -267,6 +269,8 @@ pub struct Trend {
     pub fft_key: Option<(u64, Instant, Instant, serial_core::dsp::WindowKind, usize)>,
     pub fft_busy: bool,
     pub fft_result: Option<Arc<serial_core::dsp::Spectrum>>,
+    pub fft_hover: Option<usize>,
+    pub copy_flash: Option<(&'static str, Instant)>,
 }
 impl Default for Trend {
     fn default() -> Self {
@@ -299,11 +303,13 @@ impl Default for Trend {
             trigger_kind: 0,
             trigger_channel: None,
             trigger_inputs: None,
+            trigger_note: String::new(),
             derived_open: false,
             derived_op: 2, // default A × B
             derived_a: None,
             derived_b: None,
             derived_inputs: None,
+            derived_note: String::new(),
             fft_open: false,
             fft_window: serial_core::dsp::WindowKind::Hann,
             fft_db: false,
@@ -311,6 +317,8 @@ impl Default for Trend {
             fft_key: None,
             fft_busy: false,
             fft_result: None,
+            fft_hover: None,
+            copy_flash: None,
         }
     }
 }
@@ -333,7 +341,46 @@ pub fn capacity_label(index: usize, custom: usize) -> String {
     }
 }
 
+/// Maps normalized horizontal position `[0.0, 1.0]` over the non-DC FFT spectrum
+/// (`amplitudes[1..]`) to the original spectrum bin index (`1..=non_dc_len`).
+pub fn fft_bin_at_x(x_norm: f32, non_dc_len: usize) -> Option<usize> {
+    if non_dc_len == 0 || !x_norm.is_finite() {
+        return None;
+    }
+    let idx = (x_norm.clamp(0.0, 0.999_999) * non_dc_len as f32).floor() as usize;
+    Some(1 + idx.min(non_dc_len - 1))
+}
+
 impl Trend {
+    /// Dismisses any open inline editor/config bar in priority order.
+    /// Returns `true` if a bar was dismissed (so `Esc` won't immediately exit focus).
+    pub fn dismiss_inline_bars(&mut self) -> bool {
+        if self.edit_scale.is_some() {
+            self.edit_scale = None;
+            return true;
+        }
+        if self.edit_limit.is_some() {
+            self.edit_limit = None;
+            return true;
+        }
+        if self.trigger_open {
+            self.trigger_open = false;
+            self.trigger_note.clear();
+            return true;
+        }
+        if self.derived_open {
+            self.derived_open = false;
+            self.derived_note.clear();
+            return true;
+        }
+        false
+    }
+
+    pub fn copied_recently(&self, tag: &'static str) -> bool {
+        self.copy_flash
+            .is_some_and(|(t, at)| t == tag && at.elapsed() < Duration::from_millis(1600))
+    }
+
     pub fn remove(&mut self, id: u64) {
         self.channels.retain(|c| c.map.id != id);
         if self.lanes.solo==Some(id){self.lanes.solo=None}
@@ -393,6 +440,7 @@ impl Trend {
         self.fft_key = None;
         self.fft_busy = false;
         self.fft_result = None;
+        self.fft_hover = None;
     }
     pub fn active(&self) -> Option<u64> {
         self.selected
@@ -1001,5 +1049,16 @@ mod p0_2_browse_tests {
         assert_eq!(session.trend.trigger_channel, None);
         assert_eq!(session.trend.derived_a, None);
         assert_eq!(session.trend.derived_b, Some(2));
+
+        // FFT hover bin mapping & Escape inline-bar layered dismissal.
+        assert_eq!(super::fft_bin_at_x(0.0, 128), Some(1));
+        assert_eq!(super::fft_bin_at_x(1.0, 128), Some(128));
+        assert_eq!(super::fft_bin_at_x(0.5, 128), Some(65));
+        assert_eq!(super::fft_bin_at_x(0.5, 0), None);
+        session.trend.trigger_open = true;
+        session.trend.trigger_note = "err".into();
+        assert!(session.trend.dismiss_inline_bars());
+        assert!(!session.trend.trigger_open && session.trend.trigger_note.is_empty());
+        assert!(!session.trend.dismiss_inline_bars());
     }
 }

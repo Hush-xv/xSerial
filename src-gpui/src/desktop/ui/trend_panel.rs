@@ -596,6 +596,7 @@ impl Console {
         for c in &t.channels {
             let id = c.map.id;
             let col = color(p, &c.map.group);
+            let is_derived = a.derived.iter().any(|d| d.id == id);
             let mut item = div().flex().flex_col().gap_1().child(
                 row()
                     .gap_1()
@@ -614,6 +615,19 @@ impl Console {
                                 })
                             })),
                     )
+                    .when(is_derived, |r| {
+                        r.child(
+                            div()
+                                .px_1()
+                                .rounded_sm()
+                                .bg(p.bg)
+                                .border_1()
+                                .border_color(p.edge)
+                                .text_size(px(11.))
+                                .text_color(p.sub)
+                                .child("fx"),
+                        )
+                    })
                     .child(mono(c.map.group.clone()).truncate().text_color(p.sub))
                     .child(spacer())
                     .child(if c.tx { "TX" } else { "RX" })
@@ -660,6 +674,7 @@ impl Console {
                                             v,
                                             range,
                                             Some(limits),
+                                            None,
                                             None,
                                             None,
                                             None,
@@ -858,6 +873,7 @@ pub(super) fn plot(
     overlay: Option<(&Trend, u64, Option<(f64,f64)>,bool)>,
     interval: Option<WindowRange>,
     sync_time: Option<Instant>,
+    trigger_overlay: Option<(Option<f64>, Option<Instant>)>,
     p: Palette,
     color: Hsla,
     small: bool,
@@ -896,6 +912,14 @@ pub(super) fn plot(
     let show_breaks = !small || interval.is_some();
     let pts_pre = points.clone();
     let break_points = show_breaks.then(|| points.clone());
+    let trig_line_y = (!small)
+        .then(|| {
+            trigger_overlay
+                .and_then(|(th, _)| th)
+                .filter(|th| th.is_finite() && *th >= lo && *th <= hi)
+                .map(|th| 1. - normalized(th, lo, hi))
+        })
+        .flatten();
     d = d.child(
         canvas(
             move |b, w, cx| {
@@ -1006,6 +1030,20 @@ pub(super) fn plot(
                         w.paint_path(path, p.tx)
                     }
                 }
+                if let Some(y_frac) = trig_line_y {
+                    let y = b.origin.y + b.size.height * y_frac;
+                    let total_w = f32::from(b.size.width).max(1.);
+                    let step = 10.0f32;
+                    let mut x = 0.0f32;
+                    while x < total_w {
+                        let seg = (total_w - x).min(6.0);
+                        w.paint_quad(fill(
+                            Bounds::new(point(b.origin.x + px(x), y), size(px(seg), px(1.2))),
+                            p.tx.opacity(0.85),
+                        ));
+                        x += step;
+                    }
+                }
             },
         )
         .absolute()
@@ -1111,6 +1149,62 @@ pub(super) fn plot(
                 .w(px(1.5))
                 .bg(p.blue.opacity(0.68)),
         );
+    }
+    if !small
+        && let Some((threshold, hit_time)) = trigger_overlay
+    {
+        if let Some(th) = threshold.filter(|v| v.is_finite()) {
+            let mut pill = div()
+                .absolute()
+                .right_1()
+                .px_1p5()
+                .rounded_sm()
+                .bg(p.bg.opacity(0.92))
+                .border_1()
+                .border_color(p.tx)
+                .text_color(p.tx)
+                .text_size(px(11.));
+            pill = if th > hi {
+                pill.top_1().child(mono(format!("阈值 ↑ {}", num(th))))
+            } else if th < lo {
+                pill.bottom_1().child(mono(format!("阈值 ↓ {}", num(th))))
+            } else {
+                let y_rel = 1. - norm(th);
+                if y_rel > 0.62 {
+                    pill.bottom_1()
+                } else {
+                    pill.top(relative(y_rel.max(0.04)))
+                }
+                .child(mono(format!("阈值 {}", num(th))))
+            };
+            d = d.child(pill);
+        }
+        if let Some(ht) = hit_time.filter(|&ht| ht >= r.0 && ht <= r.1) {
+            let x = ratio(ht, r);
+            d = d
+                .child(
+                    div()
+                        .absolute()
+                        .left(relative(x))
+                        .h_full()
+                        .w(px(2.))
+                        .bg(p.tx),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left(relative(x))
+                        .ml(px(if x > 0.86 { -40. } else { 4. }))
+                        .px_1p5()
+                        .rounded_sm()
+                        .bg(p.tx)
+                        .text_color(p.bg)
+                        .text_size(px(11.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child("触发"),
+                );
+        }
     }
     if !small
         && let Some(span) = interval
@@ -1297,32 +1391,38 @@ impl Console {
             )
             .when_some(sync_time, |b, st| {
                 b.child(
-                    btn("nsync-center", "定位选中行")
-                        .tooltip("将波形视口居中至当前日志选中行（不自动打断当前缩放）")
-                        .on_click(cx.listener(move |s, _, w, cx| {
-                            s.rate_focus.focus(w, cx);
-                            s.watch_change(cx, |a| {
-                                let span = a
-                                    .trend
-                                    .view
-                                    .map(|(x, y)| y.saturating_duration_since(x))
-                                    .unwrap_or_else(|| Duration::from_secs(SPANS[a.trend.span]));
-                                let half = span / 2;
-                                let start = st.checked_sub(half).unwrap_or(st);
-                                a.hold();
-                                a.browse(start, span);
-                            });
-                        })),
+                    btn(
+                        "nsync-center",
+                        if width > 860. { "定位选中行" } else { "定位行" },
+                    )
+                    .tooltip("将波形视口居中至当前日志选中行（不自动打断当前缩放）")
+                    .on_click(cx.listener(move |s, _, w, cx| {
+                        s.rate_focus.focus(w, cx);
+                        s.watch_change(cx, |a| {
+                            let span = a
+                                .trend
+                                .view
+                                .map(|(x, y)| y.saturating_duration_since(x))
+                                .unwrap_or_else(|| Duration::from_secs(SPANS[a.trend.span]));
+                            let half = span / 2;
+                            let start = st.checked_sub(half).unwrap_or(st);
+                            a.hold();
+                            a.browse(start, span);
+                        });
+                    })),
                 )
             })
             .child(spacer());
         if t.locked {
             bar = bar.child(
-                btn("nfollow", "恢复跟随")
-                    .text_color(p.accent)
-                    .on_click(cx.listener(|s, _, _, cx| s.trend_resume(cx))),
+                btn(
+                    "nfollow",
+                    if width > 700. { "恢复跟随" } else { "跟随" },
+                )
+                .text_color(p.accent)
+                .on_click(cx.listener(|s, _, _, cx| s.trend_resume(cx))),
             )
-        } else if width > 720. {
+        } else if width > 820. {
             bar = bar.child(div().text_color(p.good).child("实时跟随"))
         }
         bar = bar
@@ -1402,13 +1502,21 @@ impl Console {
                     p,
                 )
                 .on_click(cx.listener(|s, _, w, cx| {
-                    let need_inputs = {
-                        let t = &s.tab().log.read(cx).sim().watch.trend;
-                        !t.trigger_open && t.trigger_inputs.is_none()
+                    let seed = {
+                        let a = &s.tab().log.read(cx).sim().watch;
+                        let t = &a.trend;
+                        (!t.trigger_open && t.trigger_inputs.is_none()).then(|| {
+                            t.trigger_channel
+                                .or_else(|| t.active())
+                                .and_then(|id| a.series(id))
+                                .and_then(|sr| sr.points.back())
+                                .map(|pt| num(pt.value))
+                                .unwrap_or_else(|| "4.5".into())
+                        })
                     };
-                    let inputs = need_inputs.then(|| {
+                    let inputs = seed.map(|default_val| {
                         [
-                            practical::field("4.5", w, cx),
+                            practical::field(&default_val, w, cx),
                             practical::field("0.1", w, cx),
                             practical::field("32", w, cx),
                         ]
@@ -1416,8 +1524,10 @@ impl Console {
                     s.log().update(cx, |l, cx| {
                         let t = &mut l.sim_mut().watch.trend;
                         t.trigger_open ^= true;
+                        t.trigger_note.clear();
                         if t.trigger_open {
                             t.derived_open = false;
+                            t.derived_note.clear();
                         }
                         if let Some(inp) = inputs {
                             t.trigger_inputs = Some(inp);
@@ -1448,8 +1558,10 @@ impl Console {
                     s.log().update(cx, |l, cx| {
                         let t = &mut l.sim_mut().watch.trend;
                         t.derived_open ^= true;
+                        t.derived_note.clear();
                         if t.derived_open {
                             t.trigger_open = false;
+                            t.trigger_note.clear();
                         }
                         if let Some(inp) = inputs {
                             t.derived_inputs = Some(inp);
@@ -1470,7 +1582,15 @@ impl Console {
                 })),
             )
             .child(
-                btn("nfocus", if focus { "返回日志  Esc" } else { "专注" }).on_click(cx.listener(
+                btn(
+                    "nfocus",
+                    if focus {
+                        if width > 760. { "返回日志  Esc" } else { "返回" }
+                    } else {
+                        "专注"
+                    },
+                )
+                .on_click(cx.listener(
                     |s, _, w, cx| {
                         s.pane =
                             (f32::from(w.viewport_size().width) >= 1200.).then_some(Pane::Stats);
@@ -1584,41 +1704,16 @@ impl Console {
                 trig_bar = trig_bar.child(
                     btn("ntrig-arm", "启用触发")
                         .text_color(p.accent)
-                        .on_click(cx.listener(|s, _, _, cx| {
-                            let parsed = {
-                                let l = s.tab().log.read(cx);
-                                let tr = &l.sim().watch.trend;
-                                let cid = tr
-                                    .trigger_channel
-                                    .filter(|id| tr.channels.iter().any(|c| c.map.id == *id))
-                                    .or_else(|| tr.active());
-                                tr.trigger_inputs.as_ref().zip(cid).and_then(|(inp, cid)| {
-                                    let val = inp[0].read(cx).value().trim().parse::<f64>().ok().filter(|v| v.is_finite())?;
-                                    let hyst = inp[1].read(cx).value().trim().parse::<f64>().ok().filter(|v| v.is_finite() && *v >= 0.0).unwrap_or(0.0);
-                                    let post = inp[2].read(cx).value().trim().parse::<usize>().ok().unwrap_or(32).min(4096);
-                                    let kind = match tr.trigger_kind {
-                                        1 => serial_core::numeric::TriggerKind::Below { threshold: val, hysteresis: hyst },
-                                        2 => serial_core::numeric::TriggerKind::Slope { delta: val.abs() },
-                                        _ => serial_core::numeric::TriggerKind::Above { threshold: val, hysteresis: hyst },
-                                    };
-                                    Some(serial_core::numeric::TriggerConfig {
-                                        channel_id: cid,
-                                        kind,
-                                        hold_ms: 0,
-                                        post_samples: post,
-                                    })
-                                })
-                            };
-                            s.watch_change(cx, |a| {
-                                if let Some(cfg) = parsed {
-                                    a.trend.reset();
-                                    a.set_numeric_trigger(Some(cfg));
-                                    a.message = "数值触发已武装 · 等待异常条件命中".into();
-                                } else {
-                                    a.message = "请填写有效阈值（数值）".into();
-                                }
-                            });
-                        })),
+                        .tooltip("开始监测异常条件 · 输入框内按 Enter 快捷启用")
+                        .on_click(cx.listener(|s, _, _, cx| s.submit_numeric_trigger(cx))),
+                );
+            }
+            if !t.trigger_note.is_empty() {
+                trig_bar = trig_bar.child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(p.bad)
+                        .child(t.trigger_note.clone()),
                 );
             }
             if let Some(hit) = a.num_trigger_hit
@@ -1734,52 +1829,17 @@ impl Console {
             d_bar = d_bar.child(
                 btn("nderived-add", "添加")
                     .text_color(p.accent)
-                    .on_click(cx.listener(|s, _, _, cx| {
-                        let req = {
-                            let l = s.tab().log.read(cx);
-                            let tr = &l.sim().watch.trend;
-                            let op_i = tr.derived_op;
-                            let param = tr
-                                .derived_inputs
-                                .as_ref()
-                                .and_then(|inp| inp[0].read(cx).value().trim().parse::<f64>().ok())
-                                .unwrap_or(if op_i == 9 { 8.0 } else { 0.2 });
-                            let unit = tr
-                                .derived_inputs
-                                .as_ref()
-                                .map(|inp| inp[1].read(cx).value().to_string())
-                                .unwrap_or_default();
-                            let op = serial_core::dsp::DerivedOp::from_index(op_i, param);
-                            let a_id = tr
-                                .derived_a
-                                .filter(|id| tr.channels.iter().any(|c| c.map.id == *id))
-                                .or_else(|| tr.channels.first().map(|c| c.map.id));
-                            let b_id = op
-                                .is_binary()
-                                .then(|| {
-                                    tr.derived_b
-                                        .filter(|id| tr.channels.iter().any(|c| c.map.id == *id))
-                                        .or_else(|| {
-                                            tr.channels
-                                                .get(1)
-                                                .or_else(|| tr.channels.first())
-                                                .map(|c| c.map.id)
-                                        })
-                                })
-                                .flatten();
-                            a_id.map(|a_id| (op, a_id, b_id, unit))
-                        };
-                        s.watch_change(cx, |a| {
-                            if let Some((op, a_id, b_id, unit)) = req {
-                                if let Err(e) = a.add_derived(op, a_id, b_id, unit) {
-                                    a.message = e;
-                                } else {
-                                    a.trend.derived_open = false;
-                                }
-                            }
-                        });
-                    })),
+                    .tooltip("添加无损衍生通道 · 输入框内按 Enter 快捷提交")
+                    .on_click(cx.listener(|s, _, _, cx| s.submit_derived_channel(cx))),
             );
+            if !t.derived_note.is_empty() {
+                d_bar = d_bar.child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(p.bad)
+                        .child(t.derived_note.clone()),
+                );
+            }
             body = body.child(d_bar);
         }
         if focus {
@@ -1885,11 +1945,25 @@ impl Console {
                 Some(c) => aligned(&v.points, c),
                 None => v.points.back().copied().ok_or("无样本"),
             };
+            let is_derived = a.derived.iter().any(|d| d.id == id);
             let mut label = row()
                 .gap_2()
                 .flex_shrink_0()
                 .h(px(28.))
                 .child(self.tag(Text,id,c.map.name.clone(),col,p,&items,group.len()>1,cx))
+                .when(is_derived, |r| {
+                    r.child(
+                        div()
+                            .px_1()
+                            .rounded_sm()
+                            .bg(p.panel)
+                            .border_1()
+                            .border_color(p.edge)
+                            .text_size(px(11.))
+                            .text_color(p.sub)
+                            .child("fx"),
+                    )
+                })
                 .child(c.map.unit.clone());
             if let Ok(pt) = selected {
                 label = label.child(
@@ -1976,6 +2050,18 @@ impl Console {
                     ))
                     .text_color(p.sub),
                 )
+                .when(is_derived, |r| {
+                    r.child(
+                        Button::new(("ndrop-inline", id as usize))
+                            .small()
+                            .ghost()
+                            .icon(icon(I::X))
+                            .tooltip("移除衍生通道")
+                            .on_click(cx.listener(move |s, _, _, cx| {
+                                s.watch_change(cx, |a| a.remove(id));
+                            })),
+                    )
+                })
                 }
             }
             if !group[..j].iter().any(|x|x.map.unit.trim()==c.map.unit.trim()){
@@ -1985,8 +2071,31 @@ impl Console {
             let scale=scales.get(c.map.unit.trim()).copied();
             if id==chosen {chosen_limits=scale}
             let tone=if t.lanes.hover.is_some_and(|k|k!=id && group.iter().any(|x|x.map.id==k)){col.opacity(0.32)}else{col};
+            let trigger_overlay = if let Some(cfg) = a.num_trigger.filter(|cfg| cfg.channel_id == id) {
+                let th = match cfg.kind {
+                    serial_core::numeric::TriggerKind::Above { threshold, .. }
+                    | serial_core::numeric::TriggerKind::Below { threshold, .. } => Some(threshold),
+                    serial_core::numeric::TriggerKind::Slope { .. } => None,
+                };
+                let hit_t = a
+                    .num_trigger_hit
+                    .filter(|h| h.frozen && h.channel_id == id)
+                    .map(|h| h.sample.hit.time);
+                Some((th, hit_t))
+            } else if t.trigger_open
+                && t.trigger_kind < 2
+                && t.trigger_channel.or_else(|| t.active()) == Some(id)
+            {
+                t.trigger_inputs
+                    .as_ref()
+                    .and_then(|inp| inp[0].read(cx).value().trim().parse::<f64>().ok())
+                    .filter(|v| v.is_finite())
+                    .map(|th| (Some(th), None))
+            } else {
+                None
+            };
             if limits.is_some(){
-                stack=stack.child(plot(charts::hash_id("trend-lane",id),v,r,limits,Some((t,id,scale,j>0)),if id==chosen {t.range}else{None},sync_time,p,tone,false).absolute().inset_0());
+                stack=stack.child(plot(charts::hash_id("trend-lane",id),v,r,limits,Some((t,id,scale,j>0)),if id==chosen {t.range}else{None},sync_time,trigger_overlay,p,tone,false).absolute().inset_0());
             }
             }
             let id=chosen;
@@ -2178,6 +2287,7 @@ impl Console {
                             Some((t, t.active().unwrap(),None,false)),
                             Some(r),
                             sync_time,
+                            None,
                             p,
                             p.accent,
                             true,
@@ -2305,20 +2415,26 @@ impl Console {
                 } else {
                     mono("UTC")
                 })
-                .child(if let Some(pair) = t.pair {
-                    if pair.points[0].is_none() {
+                .child(if a.num_trigger_hit.is_some_and(|h| h.frozen) {
+                    div()
+                        .text_color(p.tx)
+                        .child("触发已冻结 · 点击「恢复跟随」或按 End 自动重新武装")
+                } else if let Some(pair) = t.pair {
+                    div().child(if pair.points[0].is_none() {
                         "点击曲线放置 A"
                     } else if pair.points[1].is_none() {
                         "同一轨道点击放置 B"
                     } else {
                         "A / B 切换 · ← → 微调 · Shift ×10"
-                    }
+                    })
                 } else if t.range_mode {
-                    "拖动选择区间 · 点击极值定位"
+                    div().child("拖动选择区间 · 点击极值定位")
                 } else if t.locked {
-                    "已锁定 · ← → 逐点移动 · Enter 定位"
+                    div().child("已锁定 · ← → 逐点移动 · Enter 定位")
+                } else if a.num_trigger.is_some() {
+                    div().text_color(p.accent).child("数值触发已武装 · 等待异常命中")
                 } else {
-                    "单击锁定游标，双击定位原文"
+                    div().child("单击锁定游标，双击定位原文")
                 })
                 .child(spacer())
                 .child(summary),
@@ -2435,7 +2551,147 @@ impl Console {
         cx.notify()
     }
 
-    fn compute_fft_async(&self, cx: &mut Context<Self>) {
+    pub(in crate::desktop) fn submit_numeric_trigger(&mut self, cx: &mut Context<Self>) {
+        let parsed = {
+            let l = self.tab().log.read(cx);
+            let tr = &l.sim().watch.trend;
+            let cid = tr
+                .trigger_channel
+                .filter(|id| tr.channels.iter().any(|c| c.map.id == *id))
+                .or_else(|| tr.active());
+            tr.trigger_inputs.as_ref().zip(cid).and_then(|(inp, cid)| {
+                let val = inp[0]
+                    .read(cx)
+                    .value()
+                    .trim()
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|v| v.is_finite())?;
+                let hyst = inp[1]
+                    .read(cx)
+                    .value()
+                    .trim()
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|v| v.is_finite() && *v >= 0.0)
+                    .unwrap_or(0.0);
+                let post = inp[2]
+                    .read(cx)
+                    .value()
+                    .trim()
+                    .parse::<usize>()
+                    .ok()
+                    .unwrap_or(32)
+                    .min(4096);
+                let kind = match tr.trigger_kind {
+                    1 => serial_core::numeric::TriggerKind::Below {
+                        threshold: val,
+                        hysteresis: hyst,
+                    },
+                    2 => serial_core::numeric::TriggerKind::Slope { delta: val.abs() },
+                    _ => serial_core::numeric::TriggerKind::Above {
+                        threshold: val,
+                        hysteresis: hyst,
+                    },
+                };
+                Some(serial_core::numeric::TriggerConfig {
+                    channel_id: cid,
+                    kind,
+                    hold_ms: 0,
+                    post_samples: post,
+                })
+            })
+        };
+        self.watch_change(cx, |a| {
+            if let Some(cfg) = parsed {
+                a.trend.reset();
+                a.trend.trigger_note.clear();
+                a.set_numeric_trigger(Some(cfg));
+                a.message = "数值触发已武装 · 等待异常条件命中".into();
+            } else {
+                a.trend.trigger_note = "请填写有效阈值（有限数值）".into();
+                a.message = a.trend.trigger_note.clone();
+            }
+        });
+    }
+
+    pub(in crate::desktop) fn submit_derived_channel(&mut self, cx: &mut Context<Self>) {
+        let req = {
+            let l = self.tab().log.read(cx);
+            let tr = &l.sim().watch.trend;
+            let op_i = tr.derived_op;
+            let param = tr
+                .derived_inputs
+                .as_ref()
+                .and_then(|inp| inp[0].read(cx).value().trim().parse::<f64>().ok())
+                .unwrap_or(if op_i == 9 { 8.0 } else { 0.2 });
+            let unit = tr
+                .derived_inputs
+                .as_ref()
+                .map(|inp| inp[1].read(cx).value().to_string())
+                .unwrap_or_default();
+            let op = serial_core::dsp::DerivedOp::from_index(op_i, param);
+            let a_id = tr
+                .derived_a
+                .filter(|id| tr.channels.iter().any(|c| c.map.id == *id))
+                .or_else(|| tr.channels.first().map(|c| c.map.id));
+            let b_id = op
+                .is_binary()
+                .then(|| {
+                    tr.derived_b
+                        .filter(|id| tr.channels.iter().any(|c| c.map.id == *id))
+                        .or_else(|| {
+                            tr.channels
+                                .get(1)
+                                .or_else(|| tr.channels.first())
+                                .map(|c| c.map.id)
+                        })
+                })
+                .flatten();
+            a_id.map(|a_id| (op, a_id, b_id, unit))
+        };
+        self.watch_change(cx, |a| {
+            if let Some((op, a_id, b_id, unit)) = req {
+                if let Err(e) = a.add_derived(op, a_id, b_id, unit) {
+                    a.trend.derived_note = e.clone();
+                    a.message = e;
+                } else {
+                    a.trend.derived_note.clear();
+                    a.trend.derived_open = false;
+                }
+            } else {
+                a.trend.derived_note = "请先添加至少 1 个源通道".into();
+            }
+        });
+    }
+
+    fn flash_copy(&self, tag: &'static str, cx: &mut Context<Self>) {
+        let log = self.log();
+        let now = Instant::now();
+        log.update(cx, |l, cx| {
+            l.sim_mut().watch.trend.copy_flash = Some((tag, now));
+            cx.notify();
+        });
+        cx.notify();
+        cx.spawn(async move |weak, cx| {
+            cx.background_executor()
+                .timer(Duration::from_millis(1650))
+                .await;
+            let _ = weak.update(cx, |_, cx| {
+                log.update(cx, |l, cx| {
+                    let t = &mut l.sim_mut().watch.trend;
+                    if t.copy_flash == Some((tag, now)) {
+                        t.copy_flash = None;
+                        cx.notify();
+                    }
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(in crate::desktop) fn compute_fft_async(&self, cx: &mut Context<Self>) {
         let log = self.log();
         let req = log.update(cx, |l, cx| {
             let a = &mut l.sim_mut().watch;
@@ -2453,6 +2709,7 @@ impl Console {
             let rev = a.trend.fft_rev;
             a.trend.fft_key = Some(key);
             a.trend.fft_busy = true;
+            a.trend.fft_hover = None;
             cx.notify();
             Some((rev, series, scope, window))
         });
@@ -2645,11 +2902,17 @@ impl Console {
                     );
                 }
                 let copy = csv.clone();
+                let ab_copied = t.copied_recently("ab");
                 d = d.child(
                     row()
-                        .child(btn("copy-ab", "复制测量").on_click(move |_, _, cx| {
-                            cx.write_to_clipboard(ClipboardItem::new_string(copy.clone()))
-                        }))
+                        .child(
+                            btn("copy-ab", if ab_copied { "已复制" } else { "复制测量" })
+                                .when(ab_copied, |b| b.text_color(p.good))
+                                .on_click(cx.listener(move |s, _, _, cx| {
+                                    cx.write_to_clipboard(ClipboardItem::new_string(copy.clone()));
+                                    s.flash_copy("ab", cx);
+                                })),
+                        )
                         .child(btn("save-ab", "测量 CSV").on_click(
                             cx.listener(move |s, _, _, cx| s.save_measurement(csv.clone(), cx)),
                         )),
@@ -2863,9 +3126,20 @@ impl Console {
                                         .on_click(cx.listener(|s, _, _, cx| s.trend_jump(cx))),
                                 )
                                 .child(spacer())
-                                .child(btn("copy-n", "复制片段").on_click(move |_, _, cx| {
-                                    cx.write_to_clipboard(ClipboardItem::new_string(raw.clone()))
-                                })),
+                                .child({
+                                    let snip_copied = t.copied_recently("snippet");
+                                    btn(
+                                        "copy-n",
+                                        if snip_copied { "已复制" } else { "复制片段" },
+                                    )
+                                    .when(snip_copied, |b| b.text_color(p.good))
+                                    .on_click(cx.listener(move |s, _, _, cx| {
+                                        cx.write_to_clipboard(ClipboardItem::new_string(
+                                            raw.clone(),
+                                        ));
+                                        s.flash_copy("snippet", cx);
+                                    }))
+                                }),
                         )
                 }
                 Err(msg) => {
@@ -2977,10 +3251,12 @@ impl Console {
                             let unit = active_ch
                                 .map(|c| c.map.unit.clone())
                                 .unwrap_or_default();
+                            let fft_copied = t.copied_recently("fft");
                             r.child(
-                                btn("nfft-copy", "复制")
+                                btn("nfft-copy", if fft_copied { "已复制" } else { "复制" })
+                                    .when(fft_copied, |b| b.text_color(p.good))
                                     .tooltip("复制 FFT 参数与 Top-3 频峰摘要")
-                                    .on_click(move |_, _, cx| {
+                                    .on_click(cx.listener(move |s, _, _, cx| {
                                         let mut out = format!(
                                             "{ch_name} · FFT N={} · {} · fs={:.2} Hz ({})\n",
                                             sp_copy.n,
@@ -3005,7 +3281,8 @@ impl Console {
                                             ));
                                         }
                                         cx.write_to_clipboard(ClipboardItem::new_string(out));
-                                    }),
+                                        s.flash_copy("fft", cx);
+                                    })),
                             )
                         })
                         .child(
@@ -3039,10 +3316,17 @@ impl Console {
                     let sp_draw = sp.clone();
                     let use_db = t.fft_db;
                     let nyquist = sp.basis.fs_hz() * 0.5;
+                    let non_dc_len = sp.amplitudes.len().saturating_sub(1);
+                    let hovered_bin = t
+                        .fft_hover
+                        .filter(|&bin| bin >= 1 && bin < sp.amplitudes.len());
+                    let fft_bounds = Rc::new(std::cell::Cell::new((0f32, 1f32)));
+                    let fft_bounds_set = fft_bounds.clone();
                     d = d
                         .child(basis_line)
                         .child(
                             div()
+                                .id("nfft-canvas")
                                 .w_full()
                                 .h(px(92.))
                                 .rounded(px(6.))
@@ -3050,9 +3334,37 @@ impl Console {
                                 .border_1()
                                 .border_color(p.edge)
                                 .overflow_hidden()
+                                .cursor_crosshair()
+                                .on_mouse_move(cx.listener(move |s, e: &MouseMoveEvent, _, cx| {
+                                    let (ox, w) = fft_bounds.get();
+                                    let next = fft_bin_at_x(
+                                        (f32::from(e.position.x) - ox) / w.max(1.),
+                                        non_dc_len,
+                                    );
+                                    if s.tab().log.read(cx).sim().watch.trend.fft_hover != next {
+                                        s.watch_change(cx, |a| a.trend.fft_hover = next);
+                                    }
+                                }))
+                                .on_hover(cx.listener(|s, hovered: &bool, _, cx| {
+                                    if !*hovered
+                                        && s.tab()
+                                            .log
+                                            .read(cx)
+                                            .sim()
+                                            .watch
+                                            .trend
+                                            .fft_hover
+                                            .is_some()
+                                    {
+                                        s.watch_change(cx, |a| a.trend.fft_hover = None);
+                                    }
+                                }))
                                 .child(
                                     canvas(
-                                        |_, _, _| (),
+                                        move |b, _, _| {
+                                            fft_bounds_set
+                                                .set((b.origin.x.into(), b.size.width.into()));
+                                        },
                                         move |bounds, _, w, _| {
                                             let bw = f32::from(bounds.size.width).max(1.);
                                             let bh = f32::from(bounds.size.height).max(1.);
@@ -3103,6 +3415,8 @@ impl Console {
                                                     None
                                                 }
                                             });
+                                            let hov_idx =
+                                                hovered_bin.and_then(|b| b.checked_sub(1));
                                             for col in 0..cols {
                                                 let i0 = col * data.len() / cols;
                                                 let i1 = ((col + 1) * data.len() / cols)
@@ -3112,10 +3426,13 @@ impl Console {
                                                     .iter()
                                                     .copied()
                                                     .fold(f64::NEG_INFINITY, f64::max);
-                                                let norm = ((peak - lo) / span_y).clamp(0.0, 1.0) as f32;
+                                                let norm =
+                                                    ((peak - lo) / span_y).clamp(0.0, 1.0) as f32;
                                                 let bar_h = (norm * (bh - 6.)).max(1.);
                                                 let bx = bounds.origin.x + px(col as f32 * col_w);
                                                 let by = bounds.bottom() - px(bar_h);
+                                                let is_hov =
+                                                    hov_idx.is_some_and(|hb| hb >= i0 && hb < i1);
                                                 let is_top =
                                                     top_bin.is_some_and(|tb| tb >= i0 && tb < i1);
                                                 w.paint_quad(fill(
@@ -3123,11 +3440,25 @@ impl Console {
                                                         point(bx, by),
                                                         size(px(col_w.max(1.2)), px(bar_h)),
                                                     ),
-                                                    if is_top {
+                                                    if is_hov {
+                                                        p.ink
+                                                    } else if is_top {
                                                         p.tx
                                                     } else {
                                                         p.accent.opacity(0.82)
                                                     },
+                                                ));
+                                            }
+                                            if let Some(hb) = hov_idx {
+                                                let hx = bounds.origin.x
+                                                    + px(((hb as f32 + 0.5) / data.len() as f32)
+                                                        * bw);
+                                                w.paint_quad(fill(
+                                                    Bounds::new(
+                                                        point(hx, bounds.origin.y),
+                                                        size(px(1.), bounds.size.height),
+                                                    ),
+                                                    p.ink.opacity(0.65),
                                                 ));
                                             }
                                         },
@@ -3135,14 +3466,27 @@ impl Console {
                                     .size_full(),
                                 ),
                         )
-                        .child(
+                        .child(if let Some(bin) = hovered_bin {
+                            let f_hz = bin as f64 * sp.df_hz;
+                            let amp = sp.amplitudes[bin];
+                            let db_v = sp.db[bin];
+                            row()
+                                .text_size(px(11.))
+                                .text_color(p.ink)
+                                .child("指针")
+                                .child(spacer())
+                                .child(mono(format!(
+                                    "{f_hz:.2} Hz · {} {unit} ({db_v:.1} dB)",
+                                    num(amp)
+                                )))
+                        } else {
                             row()
                                 .text_size(px(11.))
                                 .text_color(p.sub)
-                                .child("0 Hz")
+                                .child("0 Hz · 悬停查看频点")
                                 .child(spacer())
-                                .child(format!("{nyquist:.1} Hz")),
-                        );
+                                .child(format!("{nyquist:.1} Hz"))
+                        });
                     for (idx, pk) in sp.peaks.iter().enumerate() {
                         d = d.child(
                             row()

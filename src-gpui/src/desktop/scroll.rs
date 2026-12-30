@@ -21,6 +21,31 @@ fn push_overview_ticks(
     }
 }
 
+/// Snaps a clicked visible index to the nearest marked visible row within a
+/// generous magnetic tolerance (`>= 2` rows or `2%` of visible rows).
+/// Returns `(snapped_vis_idx, snapped_to_mark)`.
+fn snap_overview_vis_idx(
+    vis_idx: usize,
+    vis_len: usize,
+    marks: impl Iterator<Item = usize>,
+) -> (usize, bool) {
+    if vis_len == 0 {
+        return (0, false);
+    }
+    let tol = (vis_len / 50).max(2);
+    let mut best: Option<(usize, usize)> = None;
+    for m in marks {
+        if m >= vis_len {
+            continue;
+        }
+        let d = m.abs_diff(vis_idx);
+        if d <= tol && best.is_none_or(|(bd, _)| d < bd) {
+            best = Some((d, m));
+        }
+    }
+    best.map_or((vis_idx.min(vis_len - 1), false), |(_, m)| (m, true))
+}
+
 fn styled(bar: Scrollbar, p: Palette) -> Scrollbar {
     bar.mode(ScrollbarMode::Always)
         .viewport_from_layout()
@@ -149,18 +174,26 @@ impl Lab {
             div()
                 .id("overview-ruler")
                 .relative()
-                .w(px(6.))
+                .w(px(10.))
                 .h_full()
                 .flex_shrink_0()
                 .bg(p.bg)
                 .cursor_pointer()
+                .tooltip(|w, cx| {
+                    ui::widgets::tooltip(
+                        "概览标记轨 · 蓝:书签 / 橙:查找 / 红:观察命中 · 单击磁吸定位",
+                        w,
+                        cx,
+                    )
+                })
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |l, e: &MouseDownEvent, _, cx| {
                         let Some(r) = rect_down.get() else {
                             return;
                         };
-                        let vis_len = if l.filtered() {
+                        let filtered = l.filtered();
+                        let vis_len = if filtered {
                             l.analysis().index.len()
                         } else {
                             l.doc.lines()
@@ -170,7 +203,43 @@ impl Lab {
                         }
                         let h = f32::from(r.size.height).max(1.);
                         let frac = ((f32::from(e.position.y - r.origin.y)) / h).clamp(0., 1.);
-                        let vis_idx = ((frac * vis_len as f32) as usize).min(vis_len - 1);
+                        let raw_vis = ((frac * vis_len as f32) as usize).min(vis_len - 1);
+                        let (vis_idx, snapped_kind) = {
+                            let a = l.analysis();
+                            let to_vis = |row: usize| if filtered { a.visible(row) } else { Some(row) };
+                            let (bm_vis, bm_hit) = snap_overview_vis_idx(
+                                raw_vis,
+                                vis_len,
+                                a.bookmarks.iter().copied().filter_map(to_vis),
+                            );
+                            if bm_hit {
+                                (bm_vis, Some("书签"))
+                            } else {
+                                let marks_step = (a.watch_marks.len() / 512).max(1);
+                                let (wm_vis, wm_hit) = snap_overview_vis_idx(
+                                    raw_vis,
+                                    vis_len,
+                                    a.watch_marks
+                                        .iter()
+                                        .step_by(marks_step)
+                                        .filter_map(|rg| l.doc.row_at(rg.start).and_then(to_vis)),
+                                );
+                                if wm_hit {
+                                    (wm_vis, Some("观察命中"))
+                                } else {
+                                    let hits_step = (a.hits.len() / 512).max(1);
+                                    let (h_vis, h_hit) = snap_overview_vis_idx(
+                                        raw_vis,
+                                        vis_len,
+                                        a.hits
+                                            .iter()
+                                            .step_by(hits_step)
+                                            .filter_map(|rg| l.doc.row_at(rg.start).and_then(to_vis)),
+                                    );
+                                    (h_vis, h_hit.then_some("查找命中"))
+                                }
+                            }
+                        };
                         let row = l.source(vis_idx);
                         if row >= l.doc.lines() {
                             return;
@@ -179,6 +248,9 @@ impl Lab {
                         l.analysis_mut().selected = Some(row);
                         let pos = l.doc.start(row);
                         l.seek(pos, cx);
+                        if let Some(kind) = snapped_kind {
+                            l.status = format!("概览定位 · {kind} 第 {} 行", row + 1);
+                        }
                         cx.notify();
                     }),
                 )
@@ -192,7 +264,7 @@ impl Lab {
                             for &(frac, col) in &ticks {
                                 let y = bounds.origin.y + px((frac * h).min((h - 2.5).max(0.)));
                                 w.paint_quad(fill(
-                                    Bounds::new(point(bounds.origin.x + px(1.), y), size(px(4.), px(2.5))),
+                                    Bounds::new(point(bounds.origin.x + px(3.), y), size(px(4.), px(2.5))),
                                     col,
                                 ));
                             }
@@ -221,5 +293,24 @@ impl Lab {
                 let width = (self.analysis().width - left).max(1.);
                 d.child(self.analysis().pan.bar(left, width, limit, p))
             })
+    }
+}
+
+#[cfg(test)]
+mod overview_tests {
+    use super::snap_overview_vis_idx;
+
+    #[test]
+    fn overview_ruler_snaps_to_nearest_marked_row() {
+        let marks = [10usize, 50, 240];
+        // Click at row 48 out of 500 -> tolerance is 10 rows -> snaps to 50.
+        assert_eq!(snap_overview_vis_idx(48, 500, marks.into_iter()), (50, true));
+        // Click far away (row 150) -> stays at 150, not snapped.
+        assert_eq!(
+            snap_overview_vis_idx(150, 500, marks.into_iter()),
+            (150, false)
+        );
+        // Empty document is safe.
+        assert_eq!(snap_overview_vis_idx(0, 0, std::iter::empty()), (0, false));
     }
 }

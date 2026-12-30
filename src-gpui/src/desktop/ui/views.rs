@@ -348,10 +348,22 @@ impl Console {
                 )
             })
             .when(space > 560., |d| {
+                const TIMEOUTS: [u64; 5] = [200, 500, 1000, 2000, 5000];
+                let timeout_ms = a.tx_timeout_ms;
+                let timeout_label = if timeout_ms >= 1000 && timeout_ms.is_multiple_of(1000) {
+                    format!("{}s", timeout_ms / 1000)
+                } else {
+                    format!("{timeout_ms}ms")
+                };
+                let cur_idx = TIMEOUTS
+                    .iter()
+                    .position(|&v| v == timeout_ms)
+                    .unwrap_or(1);
                 d.child(
                     mark(
-                        btn("tx-latency", "耗时")
-                            .tooltip("显示 TX → RX 事务响应耗时与无响应标记（默认 500 ms 超时）"),
+                        btn("tx-latency", "耗时").tooltip(format!(
+                            "显示 TX → RX 事务响应耗时与无响应标记（当前超时 {timeout_label}）"
+                        )),
                         a.tx_latency,
                         p,
                     )
@@ -364,6 +376,35 @@ impl Console {
                         cx.notify();
                     })),
                 )
+                .when(a.tx_latency, |r| {
+                    r.child(choices(
+                        self.log(),
+                        btn("tx-timeout", timeout_label)
+                            .tooltip("切换事务无响应超时阈值（适配快速 MCU 与慢速 AT/Modbus）"),
+                        ["200 ms", "500 ms", "1 s", "2 s", "5 s"]
+                            .map(String::from)
+                            .to_vec(),
+                        cur_idx,
+                        cx,
+                        |s, i, _, cx| {
+                            if let Some(&ms) = TIMEOUTS.get(i) {
+                                s.log().update(cx, |l, cx| {
+                                    l.analysis_mut().tx_timeout_ms = ms;
+                                    l.status = format!(
+                                        "事务耗时超时阈值已设为 {}",
+                                        if ms >= 1000 {
+                                            format!("{} s", ms / 1000)
+                                        } else {
+                                            format!("{ms} ms")
+                                        }
+                                    );
+                                    cx.notify();
+                                });
+                                cx.notify();
+                            }
+                        },
+                    ))
+                })
             })
             .when(space > 655., |d| d.child(sep(p)).child(mono(label).mx_2()))
             .when(space > 260., |d| {

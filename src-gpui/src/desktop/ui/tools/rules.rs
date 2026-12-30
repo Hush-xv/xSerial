@@ -43,24 +43,41 @@ impl ToolsForm {
                 .detach();
         }
         let lab = lab::Form::new(w, cx);
-        let mut make = |v: &str| practical::field(v, w, cx);
+        let (vars, params, header, length, start, clock_spec) = {
+            let mut make = |v: &str| practical::field(v, w, cx);
+            (
+                make(""),
+                ["50", "1", "1000", "0"].map(&mut make),
+                make("AA 55"),
+                make("2 u8 +5"),
+                make("0"),
+                make(""),
+            )
+        };
+        let fields = cx.new(|cx| {
+            TextareaState::new(w, cx).default_value(
+                "VBUS 3 u16le 0.001 V\nIBUS 5 i16le 0.001 A\nTEMP 7 i16le 0.1 °C".to_string(),
+            )
+        });
+        for inp in [&header, &length, &start, &clock_spec] {
+            cx.subscribe(inp, |_, _, _: &InputEvent, cx| cx.notify())
+                .detach();
+        }
+        cx.subscribe(&fields, |_, _, _: &InputEvent, cx| cx.notify())
+            .detach();
         Self {
             lab,
             reply: false,
             scripts,
-            vars: make(""),
-            params: ["50", "1", "1000", "0"].map(&mut make),
+            vars,
+            params,
             preview: None,
             help: false,
-            header: make("AA 55"),
-            length: make("2 u8 +5"),
-            start: make("0"),
-            clock_spec: make(""),
-            fields: cx.new(|cx| {
-                TextareaState::new(w, cx).default_value(
-                    "VBUS 3 u16le 0.001 V\nIBUS 5 i16le 0.001 A\nTEMP 7 i16le 0.1 °C".to_string(),
-                )
-            }),
+            header,
+            length,
+            start,
+            clock_spec,
+            fields,
             check: 1,
             big: false,
             framing: 0,
@@ -68,6 +85,23 @@ impl ToolsForm {
             binary_note: String::new(),
             remove: false,
         }
+    }
+    fn apply_protocol(&mut self, proto: Protocol, w: &mut Window, cx: &mut Context<Console>) {
+        self.header
+            .update(cx, |v, cx| v.set_value(proto.header, w, cx));
+        self.length
+            .update(cx, |v, cx| v.set_value(proto.length, w, cx));
+        self.fields
+            .update(cx, |v, cx| v.set_value(proto.fields, w, cx));
+        self.start
+            .update(cx, |v, cx| v.set_value(proto.start, w, cx));
+        self.clock_spec
+            .update(cx, |v, cx| v.set_value(proto.clock_spec, w, cx));
+        self.check = proto.check;
+        self.big = proto.big;
+        self.framing = proto.framing;
+        self.clock_mode = proto.clock_mode;
+        self.binary_note.clear();
     }
     fn snapshot(&self, t: &Tab, cx: &App) -> Snapshot {
         Snapshot {
@@ -400,6 +434,8 @@ impl Console {
                 .child("RX · 二进制"),
         );
         if a.binary_ids.is_empty() {
+            let live_check = f.binary(cx);
+            let live_ok = live_check.is_ok();
             panel = panel
                 .when(!f.binary_note.is_empty(), |v| {
                     v.child(
@@ -413,7 +449,61 @@ impl Console {
                     widgets::action("binary-go")
                         .small()
                         .label("开始解析并添加曲线")
+                        .disabled(!live_ok)
                         .on_click(cx.listener(|s, _, _, cx| s.start_binary(cx))),
+                )
+                .child(match &live_check {
+                    Ok((_, maps)) => div()
+                        .text_size(px(12.))
+                        .text_color(p.good)
+                        .child(format!("配置有效 · 将创建 {} 个曲线通道", maps.len())),
+                    Err(err) => div()
+                        .text_size(px(12.))
+                        .text_color(p.bad)
+                        .whitespace_normal()
+                        .child(err.clone()),
+                })
+                .child(
+                    row()
+                        .gap_1()
+                        .flex_wrap()
+                        .child(div().text_size(px(12.)).text_color(p.sub).child("模板"))
+                        .child(
+                            btn("proto-tpl-std", "标准帧")
+                                .tooltip("AA 55 帧头 + 长度字节 + CRC16/MODBUS")
+                                .on_click(cx.listener(|s, _, w, cx| {
+                                    s.tabs[s.active]
+                                        .tools_form
+                                        .as_mut()
+                                        .unwrap()
+                                        .apply_protocol(Protocol::example(0), w, cx);
+                                    cx.notify();
+                                })),
+                        )
+                        .child(
+                            btn("proto-tpl-cobs", "COBS·1kHz")
+                                .tooltip("COBS 脱帧 + CRC16/CCITT + 1 kHz 固定时钟 + 零偏校准")
+                                .on_click(cx.listener(|s, _, w, cx| {
+                                    s.tabs[s.active]
+                                        .tools_form
+                                        .as_mut()
+                                        .unwrap()
+                                        .apply_protocol(Protocol::example(4), w, cx);
+                                    cx.notify();
+                                })),
+                        )
+                        .child(
+                            btn("proto-tpl-slip", "SLIP·计数器")
+                                .tooltip("SLIP 脱帧 + 帧内 32 位硬件微秒计数器 + CRC8")
+                                .on_click(cx.listener(|s, _, w, cx| {
+                                    s.tabs[s.active]
+                                        .tools_form
+                                        .as_mut()
+                                        .unwrap()
+                                        .apply_protocol(Protocol::example(5), w, cx);
+                                    cx.notify();
+                                })),
+                        ),
                 )
                 .child(group("帧结构", p))
                 .child(

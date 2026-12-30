@@ -193,7 +193,7 @@ impl Render for SuppressedTip {
     }
 }
 
-pub(super) fn tooltip(text: impl Into<SharedString>, window: &mut Window, cx: &mut App) -> AnyView {
+pub(in crate::desktop) fn tooltip(text: impl Into<SharedString>, window: &mut Window, cx: &mut App) -> AnyView {
     if menus::active(window, cx) || select::active(window, cx) {
         return cx.new(|_| SuppressedTip).into();
     }

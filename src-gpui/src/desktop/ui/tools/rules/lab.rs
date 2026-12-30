@@ -766,6 +766,7 @@ impl Console {
                         None,
                         None,
                         None,
+                        None,
                         p,
                         trend_panel::color(p, &m.name),
                         false,

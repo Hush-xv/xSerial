@@ -27,27 +27,53 @@ pub struct Protocol {
 }
 impl Protocol {
     pub fn example(i: usize) -> Self {
-        let (head, len, fields, check) = match i {
-            1 => ("01 03", "2 u8 +5", "寄存器0 3 u16be", 1),
-            2 => ("01 04", "2 u8 +5", "输入0 3 u16be", 1),
-            3 => ("AA", "6", "状态 1 u8\n数值 2 i16le 0.1\n标志 4 u8.0.1", 3),
-            _ => (
-                "AA 55",
-                "2 u8 +5",
-                "VBUS 3 u16le 0.001 V\nIBUS 5 i16le 0.001 A\nTEMP 7 i16le 0.1 °C",
-                1,
-            ),
-        };
-        Self {
-            header: head.into(),
-            length: len.into(),
-            fields: fields.into(),
-            check,
-            big: false,
-            start: "0".into(),
-            framing: 0,
-            clock_mode: 0,
-            clock_spec: String::new(),
+        match i {
+            4 => Self {
+                header: "AA 55".into(),
+                length: "2 u8 +5".into(),
+                fields: "VBUS 3 u16le 0.001 0 V\nIBUS 5 i16le 0.001 -0.02 A".into(),
+                check: 5, // CRC16/CCITT
+                big: false,
+                start: "0".into(),
+                framing: 1, // COBS
+                clock_mode: 1, // FixedRate
+                clock_spec: "1000".into(),
+            },
+            5 => Self {
+                header: "AA".into(),
+                length: "12".into(),
+                fields: "VBUS 5 u16le 0.001 V\nIBUS 7 i16le 0.001 A\nTEMP 9 i16le 0.1 °C".into(),
+                check: 6, // CRC8/MAXIM
+                big: false,
+                start: "0".into(),
+                framing: 2, // SLIP
+                clock_mode: 2, // Counter
+                clock_spec: "1 u32le 1".into(),
+            },
+            _ => {
+                let (head, len, fields, check) = match i {
+                    1 => ("01 03", "2 u8 +5", "寄存器0 3 u16be", 1),
+                    2 => ("01 04", "2 u8 +5", "输入0 3 u16be", 1),
+                    3 => ("AA", "6", "状态 1 u8\n数值 2 i16le 0.1\n标志 4 u8.0.1", 3),
+                    _ => (
+                        "AA 55",
+                        "2 u8 +5",
+                        "VBUS 3 u16le 0.001 V\nIBUS 5 i16le 0.001 A\nTEMP 7 i16le 0.1 °C",
+                        1,
+                    ),
+                };
+                Self {
+                    header: head.into(),
+                    length: len.into(),
+                    fields: fields.into(),
+                    check,
+                    big: false,
+                    start: "0".into(),
+                    framing: 0,
+                    clock_mode: 0,
+                    clock_spec: String::new(),
+                }
+            }
         }
     }
     pub fn parse(&self) -> Result<(Decoder, Vec<Mapping>), String> {

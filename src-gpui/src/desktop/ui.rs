@@ -13,7 +13,7 @@ pub(super) mod icon_motion;
 mod motion;
 mod regions;
 mod rail_rates;
-mod widgets;
+pub(super) mod widgets;
 mod select;
 mod dialogs;
 pub(in crate::desktop) mod tips;
@@ -1840,6 +1840,7 @@ impl Console {
         let ansi_blocked = Self::ansi_unavailable(log);
         let active_pane = self.pane;
         let is_split = session.read(cx).analysis().split;
+        let latency_on = session.read(cx).analysis().tx_latency;
         let monitor_page = session.read(cx).sim().monitor.page;
         let cache_open = session.read(cx).sim().watch.cache_open;
         let mon_sc = monitor_shortcut();
@@ -1850,7 +1851,7 @@ impl Console {
                 let session = session.clone();
                 #[derive(Clone, Copy, PartialEq)]
                 enum SessionTool {
-                    Tools, Monitor, Watch, Storage, Filter, Highlight, Split, Ansi,
+                    Tools, Monitor, Watch, Storage, Filter, Highlight, Latency, Split, Ansi,
                 }
                 use SessionTool::*;
                 let mut last_group = 0;
@@ -1861,18 +1862,24 @@ impl Console {
                     (Storage, "数据与存储", None),
                     (Filter, "过滤条件", Some("Ctrl+Shift+F")),
                     (Highlight, "高亮规则", None),
+                    (Latency, "TX→RX 事务耗时", None),
                     (Split, "多视图联动", None),
                     (Ansi, ansi_blocked.unwrap_or("ANSI 颜色"), None),
                 ] {
                     if (action == Ansi && !ansi_overflow)
-                        || decoded && matches!(action, Filter | Highlight | Split)
-                        || (!no_header && ((action == Filter && space >= 255.) || (action == Highlight && space > 490.))) {
+                        || decoded && matches!(action, Filter | Highlight | Latency | Split)
+                        || (no_header && action == Latency)
+                        || (!no_header
+                            && ((action == Filter && space >= 255.)
+                                || (action == Highlight && space > 490.)
+                                || (action == Latency && space > 560.)))
+                    {
                         continue;
                     }
                     let group = match action {
                         Tools => 0,
                         Monitor | Watch | Storage => 1,
-                        Filter | Highlight | Split | Ansi => 2,
+                        Filter | Highlight | Latency | Split | Ansi => 2,
                     };
                     if group != last_group {
                         menu = menu.separator();
@@ -1883,6 +1890,7 @@ impl Console {
                         Monitor => active_pane == Some(Pane::Stats) && monitor_page == 1,
                         Watch => active_pane == Some(Pane::Stats) && monitor_page == 2 && !cache_open,
                         Storage => active_pane == Some(Pane::Stats) && monitor_page == 2 && cache_open,
+                        Latency => latency_on,
                         Split => is_split,
                         Ansi => ansi_on,
                         _ => false,
@@ -1900,11 +1908,18 @@ impl Console {
                             if s.offline.visible || s.log() != session {
                                 return;
                             }
-                            if action != Ansi {
+                            if !matches!(action, Ansi | Latency) {
                                 s.zen = false;
                             }
                             match action {
                                 Ansi => s.toggle_ansi(cx),
+                                Latency => {
+                                    session.update(cx, |l, cx| {
+                                        let a = l.analysis_mut();
+                                        a.tx_latency = !a.tx_latency;
+                                        cx.notify();
+                                    });
+                                }
                                 Filter | Highlight => {
                                     s.pane = Some(Pane::Filter);
                                     s.highlights = action == Highlight;
@@ -2118,6 +2133,7 @@ impl Console {
                     ("Home / End", "日志聚焦时回到顶部 / 恢复跟随"),
                     ("右键表头", "管理列 · 拖动列名排序"),
                     ("F3 / Shift+F3", "下一处 / 上一处"),
+                    ("F2 / Shift+F2", "下一条 / 上一条书签"),
                     ("Ctrl+Shift+F", settings::tr("过滤")),
                     ("Ctrl+Shift+D", "设备管理"),
                     ("Ctrl+Shift+L", "管理列"),
@@ -2132,6 +2148,10 @@ impl Console {
                     ("Ctrl+Shift+←/→", "日志聚焦时调整分栏"),
                     ("Shift+滚轮", "单行日志横向阅读"),
                     ("↑ / ↓ / Enter", "记录表选择与定位"),
+                    ("A / B / Tab", "波形聚焦时切换双游标"),
+                    ("← / → / Shift+←/→", "波形聚焦时逐点 / 10 步微调游标"),
+                    ("Home / End", "波形聚焦时重置视口 / 恢复跟随"),
+                    ("Enter", "波形定位原文 / 触发与衍生条快速提交"),
                     ("F11", "进入 / 退出专注"),
                     ("Esc", "清选区 / 恢复隐式暂停 / 逐层退出"),
                     ("Ctrl+,", "设置中心"),

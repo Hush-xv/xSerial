@@ -80,6 +80,13 @@ fn inspector_checks_lengths_values_integrity() {
         assert!(r.valid);
         assert_eq!(r.values[0].1, 4660.);
     }
+    // Verify all built-in protocol presets (including COBS+1kHz and SLIP+hardware counter) parse cleanly.
+    for n in 0..=5 {
+        let (_, maps) = Protocol::example(n)
+            .parse()
+            .unwrap_or_else(|e| panic!("example {n} failed to parse: {e}"));
+        assert!(!maps.is_empty());
+    }
 }
 #[test]
 fn modbus_rejects_wrong_station_length_and_crc() {
