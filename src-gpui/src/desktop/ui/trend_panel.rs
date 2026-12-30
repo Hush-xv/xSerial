@@ -122,11 +122,12 @@ impl Console {
                     .child(
                         row()
                             .text_color(p.sub)
-                            .child(div().w(px(92.)).child("捕获组"))
+                            .child(div().w(px(76.)).child("捕获组"))
                             .child("通道名称")
                             .child(spacer())
-                            .child(div().w(px(60.)).child("单位"))
-                            .child(div().w(px(63.)).child("倍率")),
+                            .child(div().w(px(46.)).child("单位"))
+                            .child(div().w(px(50.)).child("倍率"))
+                            .child(div().w(px(50.)).child("零偏")),
                     );
                 for (i, f) in d.fields.iter().enumerate() {
                     let col = color(p, &f.group);
@@ -134,7 +135,7 @@ impl Console {
                         row()
                             .gap_1()
                             .child(
-                                div().w(px(88.)).overflow_hidden().child(
+                                div().w(px(72.)).overflow_hidden().child(
                                     mark(btn(("ngroup", i), f.group.clone()), f.enabled, p)
                                         .text_color(col)
                                         .tooltip("切换此捕获组")
@@ -152,8 +153,9 @@ impl Console {
                                 ),
                             )
                             .child(div().min_w_0().flex_1().child(widgets::input(&f.name).small()))
-                            .child(div().w(px(56.)).child(widgets::input(&f.unit).small()))
-                            .child(div().w(px(60.)).child(widgets::input(&f.scale).small())),
+                            .child(div().w(px(44.)).child(widgets::input(&f.unit).small()))
+                            .child(div().w(px(48.)).child(widgets::input(&f.scale).small()))
+                            .child(div().w(px(48.)).child(widgets::input(&f.offset).small())),
                     )
                 }
                 panel =
@@ -199,7 +201,7 @@ impl Console {
                                     .1
                                     .name(&f.group)
                                     .and_then(|m| m.as_str().parse::<f64>().ok())
-                                    .map(|v| v * map.scale)
+                                    .map(|v| v * map.scale + map.offset)
                                     .filter(|v| v.is_finite());
                                 values = values.child(div().text_color(color(p, &f.group)).child(
                                     format!(
@@ -1163,6 +1165,23 @@ impl Console {
                     })
                 },
             ))
+            .when(
+                t.channels
+                    .iter()
+                    .any(|c| a.series(c.map.id).and_then(|s| s.points.back()).is_some_and(|pt| pt.device_us.is_some())),
+                |b| {
+                    b.child(
+                        div()
+                            .px_1p5()
+                            .py_0p5()
+                            .rounded(px(4.))
+                            .bg(p.panel)
+                            .text_size(px(11.))
+                            .text_color(p.blue)
+                            .child("设备时钟"),
+                    )
+                },
+            )
             .child(spacer());
         if t.locked {
             bar = bar.child(
@@ -1234,6 +1253,42 @@ impl Console {
                 )),
             )
             .child(
+                mark(
+                    btn(
+                        "ntrig",
+                        if a.num_trigger_hit.is_some_and(|h| h.frozen) {
+                            "触发命中"
+                        } else if a.num_trigger.is_some() {
+                            "触发中"
+                        } else {
+                            "触发"
+                        },
+                    )
+                    .tooltip("数值级预触发/后触发异常录波（阈值回差 / 斜率）"),
+                    t.trigger_open || a.num_trigger.is_some(),
+                    p,
+                )
+                .on_click(cx.listener(|s, _, w, cx| {
+                    let inputs = [
+                        practical::field("4.5", w, cx),
+                        practical::field("0.1", w, cx),
+                        practical::field("32", w, cx),
+                    ];
+                    s.log().update(cx, |l, cx| {
+                        let t = &mut l.sim_mut().watch.trend;
+                        t.trigger_open ^= true;
+                        if t.trigger_open && t.trigger_inputs.is_none() {
+                            t.trigger_inputs = Some(inputs);
+                        }
+                        if t.trigger_channel.is_none() {
+                            t.trigger_channel = t.active();
+                        }
+                        cx.notify();
+                    });
+                    cx.notify();
+                })),
+            )
+            .child(
                 btn("nfocus", if focus { "返回日志  Esc" } else { "专注" }).on_click(cx.listener(
                     |s, _, w, cx| {
                         s.pane =
@@ -1272,6 +1327,118 @@ impl Console {
             );
         }
         body = body.child(bar);
+        if t.trigger_open && !t.channels.is_empty() {
+            let sel_id = t.trigger_channel.unwrap_or_else(|| t.channels[0].map.id);
+            let ch_idx = t
+                .channels
+                .iter()
+                .position(|c| c.map.id == sel_id)
+                .unwrap_or(0);
+            let ch_label = t.channels[ch_idx].map.name.clone();
+            let ch_names: Vec<String> = t.channels.iter().map(|c| c.map.name.clone()).collect();
+            let kinds = ["高于阈值", "低于阈值", "单步斜率"];
+            let armed = a.num_trigger.is_some();
+            let mut trig_bar = band(p, 32.)
+                .gap_1()
+                .child(choices(
+                    self.log(),
+                    btn("ntrig-ch", ch_label),
+                    ch_names,
+                    ch_idx,
+                    cx,
+                    |s, i, _, cx| {
+                        s.watch_change(cx, |a| {
+                            if let Some(c) = a.trend.channels.get(i) {
+                                a.trend.trigger_channel = Some(c.map.id);
+                            }
+                        })
+                    },
+                ))
+                .child(choices(
+                    self.log(),
+                    btn("ntrig-kind", kinds[t.trigger_kind.min(2)]),
+                    kinds.map(String::from).to_vec(),
+                    t.trigger_kind.min(2),
+                    cx,
+                    |s, i, _, cx| {
+                        s.watch_change(cx, |a| a.trend.trigger_kind = i);
+                    },
+                ));
+            if let Some(inputs) = &t.trigger_inputs {
+                trig_bar = trig_bar
+                    .child(div().text_size(px(12.)).text_color(p.sub).child(if t.trigger_kind == 2 { "|Δy|" } else { "阈值" }))
+                    .child(div().w(px(58.)).child(widgets::input(&inputs[0]).small()))
+                    .when(t.trigger_kind < 2, |r| {
+                        r.child(div().text_size(px(12.)).text_color(p.sub).child("回差"))
+                            .child(div().w(px(48.)).child(widgets::input(&inputs[1]).small()))
+                    })
+                    .child(div().text_size(px(12.)).text_color(p.sub).child("后采"))
+                    .child(div().w(px(48.)).child(widgets::input(&inputs[2]).small()));
+            }
+            if armed {
+                trig_bar = trig_bar.child(
+                    btn("ntrig-stop", "停止触发")
+                        .text_color(p.bad)
+                        .on_click(cx.listener(|s, _, _, cx| {
+                            s.watch_change(cx, |a| a.set_numeric_trigger(None));
+                        })),
+                );
+            } else {
+                trig_bar = trig_bar.child(
+                    btn("ntrig-arm", "启用触发")
+                        .text_color(p.accent)
+                        .on_click(cx.listener(|s, _, _, cx| {
+                            let parsed = {
+                                let l = s.tab().log.read(cx);
+                                let tr = &l.sim().watch.trend;
+                                let cid = tr.trigger_channel.or_else(|| tr.active());
+                                tr.trigger_inputs.as_ref().zip(cid).and_then(|(inp, cid)| {
+                                    let val = inp[0].read(cx).value().trim().parse::<f64>().ok().filter(|v| v.is_finite())?;
+                                    let hyst = inp[1].read(cx).value().trim().parse::<f64>().ok().filter(|v| v.is_finite() && *v >= 0.0).unwrap_or(0.0);
+                                    let post = inp[2].read(cx).value().trim().parse::<usize>().ok().unwrap_or(32).min(4096);
+                                    let kind = match tr.trigger_kind {
+                                        1 => serial_core::numeric::TriggerKind::Below { threshold: val, hysteresis: hyst },
+                                        2 => serial_core::numeric::TriggerKind::Slope { delta: val.abs() },
+                                        _ => serial_core::numeric::TriggerKind::Above { threshold: val, hysteresis: hyst },
+                                    };
+                                    Some(serial_core::numeric::TriggerConfig {
+                                        channel_id: cid,
+                                        kind,
+                                        hold_ms: 0,
+                                        post_samples: post,
+                                    })
+                                })
+                            };
+                            s.watch_change(cx, |a| {
+                                if let Some(cfg) = parsed {
+                                    a.trend.reset();
+                                    a.set_numeric_trigger(Some(cfg));
+                                    a.message = "数值触发已武装 · 等待异常条件命中".into();
+                                } else {
+                                    a.message = "请填写有效阈值（数值）".into();
+                                }
+                            });
+                        })),
+                );
+            }
+            if let Some(hit) = a.num_trigger_hit
+                && hit.frozen
+            {
+                trig_bar = trig_bar
+                    .child(spacer())
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(p.tx)
+                            .child(format!("命中 {:.4}", hit.value)),
+                    )
+                    .child(
+                        btn("ntrig-jump", "定位原文")
+                            .on_click(cx.listener(|s, _, _, cx| s.trend_jump(cx))),
+                    );
+            }
+            body = body.child(trig_bar);
+        }
         if focus {
             body = body.child(
                 band(p, 30.)

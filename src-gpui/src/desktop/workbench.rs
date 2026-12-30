@@ -2,7 +2,10 @@
 use super::*;
 use serde::{Deserialize, Serialize};
 use serial_core::{
-    numeric::{Extractor, Mapping, Series, binary::Decoder},
+    numeric::{
+        Extractor, Mapping, Series,
+        binary::{ClockMode, Decoder, Framing},
+    },
     watch::Batch,
 };
 use std::{io::Read, path::Path, sync::mpsc};
@@ -15,6 +18,12 @@ pub struct Protocol {
     pub check: usize,
     pub big: bool,
     pub start: String,
+    #[serde(default)]
+    pub framing: usize,
+    #[serde(default)]
+    pub clock_mode: usize,
+    #[serde(default)]
+    pub clock_spec: String,
 }
 impl Protocol {
     pub fn example(i: usize) -> Self {
@@ -36,6 +45,9 @@ impl Protocol {
             check,
             big: false,
             start: "0".into(),
+            framing: 0,
+            clock_mode: 0,
+            clock_spec: String::new(),
         }
     }
     pub fn parse(&self) -> Result<(Decoder, Vec<Mapping>), String> {
@@ -47,15 +59,19 @@ impl Protocol {
                 .parse()
                 .map_err(|_| "校验起点应为字节偏移")?
         };
-        Decoder::parse(
+        let framing = Framing::from_index(self.framing)?;
+        let clock = ClockMode::parse(self.clock_mode, &self.clock_spec)?;
+        let (decoder, maps) = Decoder::parse(
             payload(&self.header, true, 3)?,
             &self.length,
             &self.fields,
             self.check,
             self.big,
             skip,
-            checksum::checksum,
-        )
+            checksum::checksum_buf,
+        )?;
+        let decoder = decoder.with_framing(framing).with_clock(clock)?;
+        Ok((decoder, maps))
     }
 }
 pub type ChartChannel = (String, bool, Option<(f64, f64)>);
@@ -639,6 +655,32 @@ impl Trigger {
             Err(mpsc::TryRecvError::Empty) => None,
             _ => Some(Err("触发线程已停止".into())),
         }
+    }
+}
+
+#[cfg(test)]
+mod compat_tests {
+    use super::FileData;
+
+    #[test]
+    fn legacy_protocol_json_without_framing_or_clock_deserializes() {
+        let legacy_json = r#"{
+            "version": 1,
+            "protocol": {
+                "header": "AA 55",
+                "length": "2 u8 +5",
+                "fields": "VBUS 3 u16le 0.001 V",
+                "check": 1,
+                "big": false,
+                "start": "0"
+            },
+            "workspace": null
+        }"#;
+        let legacy: FileData = serde_json::from_str(legacy_json).unwrap();
+        legacy.validate().unwrap();
+        assert_eq!(legacy.protocol.framing, 0);
+        assert_eq!(legacy.protocol.clock_mode, 0);
+        assert!(legacy.protocol.clock_spec.is_empty());
     }
 }
 

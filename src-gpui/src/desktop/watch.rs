@@ -8,6 +8,8 @@ pub(super) struct Session {
     pub trigger: Option<workbench::Trigger>,
     pub trigger_note: String,
     pub saving_trigger: bool,
+    pub num_trigger: Option<serial_core::numeric::TriggerConfig>,
+    pub num_trigger_hit: Option<serial_core::numeric::TriggerHit>,
     pub boundaries: VecDeque<u64>,
     pub visible_start: u64,
     pub cache:Option<session_cache::Cache>,
@@ -154,9 +156,37 @@ impl Session {
             && let Some(v) = w.poll(due)
         {
             self.report = v;
+            if let Some(hit) = w.trigger_hit
+                && hit.frozen
+                && self.num_trigger_hit.is_none_or(|prev| !prev.frozen)
+            {
+                let frozen_series = w.numeric.clone();
+                let ch_name = self
+                    .trend
+                    .channels
+                    .iter()
+                    .find(|c| c.map.id == hit.channel_id)
+                    .map(|c| c.map.name.as_str())
+                    .unwrap_or("通道");
+                self.trend.frozen = Some(frozen_series);
+                self.trend.locked = true;
+                self.trend.cursor = Some(hit.sample);
+                self.trend.selected = Some(hit.channel_id);
+                self.num_trigger_hit = Some(hit);
+                self.message = format!(
+                    "数值触发命中 · {} = {:.4}（后采 {} 点已自动冻结）",
+                    ch_name, hit.value, hit.captured_post
+                );
+            }
             return true;
         }
         false
+    }
+    pub fn set_numeric_trigger(&mut self, cfg: Option<serial_core::numeric::TriggerConfig>) {
+        self.num_trigger = cfg;
+        self.num_trigger_hit = None;
+        self.send(Action::SetTrigger(cfg));
+        self.poll_at = None;
     }
     pub fn runs(&self, id: u64) -> Option<&VecDeque<Run>> {
         self.report.iter().find(|e| e.0 == id).map(|e| &e.1)
@@ -200,6 +230,10 @@ impl Session {
     }
     pub fn remove(&mut self, id: u64) {
         self.binary_ids.retain(|v| *v != id);
+        if self.num_trigger.is_some_and(|c| c.channel_id == id) {
+            self.num_trigger = None;
+            self.num_trigger_hit = None;
+        }
         self.trend.remove(id);
         self.rules.retain(|r| r.id != id);
         self.send(Action::Remove(id));

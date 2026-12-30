@@ -218,7 +218,7 @@ fn virtual_pair_binary_traffic_with_and_without_rules() {
                 1,
                 false,
                 0,
-                checksum::checksum,
+                checksum::checksum_buf,
             )
             .unwrap();
             w.send(Action::Observe(Box::new(Extractor::binary(decoder, maps))));

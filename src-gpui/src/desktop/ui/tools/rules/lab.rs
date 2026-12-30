@@ -392,10 +392,13 @@ impl Console {
         let p = file.protocol;
         f.check = p.check;
         f.big = p.big;
+        f.framing = p.framing.min(serial_core::numeric::binary::Framing::NAMES.len() - 1);
+        f.clock_mode = p.clock_mode.min(serial_core::numeric::binary::ClockMode::NAMES.len() - 1);
         for (e, s) in [
             (&f.header, p.header),
             (&f.length, p.length),
             (&f.start, p.start),
+            (&f.clock_spec, p.clock_spec),
         ] {
             e.update(cx, |v, cx| v.set_value(s, w, cx));
         }

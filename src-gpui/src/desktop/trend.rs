@@ -8,6 +8,7 @@ pub struct Field {
     pub name: Entity<InputState>,
     pub unit: Entity<InputState>,
     pub scale: Entity<InputState>,
+    pub offset: Entity<InputState>,
 }
 impl Field {
     fn new(group: &str, w: &mut Window, cx: &mut Context<Console>) -> Self {
@@ -23,6 +24,7 @@ impl Field {
             name: practical::field(label, w, cx),
             unit: practical::field(unit, w, cx),
             scale: practical::field("1", w, cx),
+            offset: practical::field("0", w, cx),
         }
     }
     pub fn mapping(&self, cx: &App) -> Result<Mapping, String> {
@@ -40,12 +42,23 @@ impl Field {
             .ok()
             .filter(|v| v.is_finite())
             .ok_or("倍率须为有限数值")?;
+        let raw_off = self.offset.read(cx).value().trim().to_string();
+        let offset = if raw_off.is_empty() {
+            0.0
+        } else {
+            raw_off
+                .parse::<f64>()
+                .ok()
+                .filter(|v| v.is_finite())
+                .ok_or("零偏须为有限数值")?
+        };
         Ok(Mapping {
             id: 0,
             group: self.group.clone(),
             name,
             unit,
             scale,
+            offset,
         })
     }
 }
@@ -238,6 +251,10 @@ pub struct Trend {
     pub frozen: Option<Vec<(u64, Series)>>,
     pub delete: Option<u64>,
     pub height: f32,
+    pub trigger_open: bool,
+    pub trigger_kind: usize,
+    pub trigger_channel: Option<u64>,
+    pub trigger_inputs: Option<[Entity<InputState>; 3]>,
 }
 impl Default for Trend {
     fn default() -> Self {
@@ -266,6 +283,10 @@ impl Default for Trend {
             frozen: None,
             delete: None,
             height: 0.,
+            trigger_open: false,
+            trigger_kind: 0,
+            trigger_channel: None,
+            trigger_inputs: None,
         }
     }
 }
@@ -352,6 +373,7 @@ impl Console {
                     name: name.into(),
                     group: g.into(),
                     scale: 1.,
+                    offset: 0.,
                     unit: u.into(),
                 })
                 .collect();
@@ -739,6 +761,7 @@ mod p0_2_browse_tests {
             name: "V".into(),
             unit: "V".into(),
             scale: 1.0,
+            offset: 0.0,
         };
         let mut ext = Extractor::new(compile("V=", true).unwrap(), false, 0, vec![map.clone()]);
         ext.feed(

@@ -2782,7 +2782,7 @@ impl Console {
                 d.child(
                     btn(
                         "check-active",
-                        ["", "CRC16", "CRC32", "SUM8", "XOR8"][tab.opts.check],
+                        checksum::SHORT[tab.opts.check],
                     )
                     .text_color(p.blue)
                     .tooltip("自动追加校验 · 点击修改")

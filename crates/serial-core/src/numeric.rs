@@ -37,6 +37,7 @@ pub struct Mapping {
     pub name: String,
     pub unit: String,
     pub scale: f64,
+    pub offset: f64,
 }
 #[derive(Clone, Copy)]
 pub struct Sample {
@@ -46,10 +47,163 @@ pub struct Sample {
     pub record: u64,
     pub value: f64,
     pub hit: Hit,
+    /// Optional monotonic device-side timestamp in microseconds when a hardware
+    /// clock field or fixed sample rate is configured; `None` means host clock.
+    pub device_us: Option<u64>,
     pub len: usize,
     pub gap: bool,
     pub segment: usize,
     pub reasons: u8,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TriggerKind {
+    /// Fire when value rises to >= threshold; requires falling below
+    /// `threshold - hysteresis` to re-arm once cleared.
+    Above { threshold: f64, hysteresis: f64 },
+    /// Fire when value falls to <= threshold; requires rising above
+    /// `threshold + hysteresis` to re-arm once cleared.
+    Below { threshold: f64, hysteresis: f64 },
+    /// Fire when `|value[k] - value[k-1]| >= delta`.
+    Slope { delta: f64 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TriggerConfig {
+    pub channel_id: u64,
+    pub kind: TriggerKind,
+    /// Minimum continuous duration (ms) the condition must stay true before firing.
+    pub hold_ms: u64,
+    /// Number of additional samples to keep capturing after the trigger point
+    /// before freezing the viewport.
+    pub post_samples: usize,
+}
+
+#[derive(Clone, Copy)]
+pub struct TriggerHit {
+    pub channel_id: u64,
+    pub value: f64,
+    pub sample: Sample,
+    pub captured_post: usize,
+    pub frozen: bool,
+}
+
+/// O(1), zero-allocation pre/post-trigger state machine running on the watch worker.
+pub struct NumericTrigger {
+    pub config: TriggerConfig,
+    rearmed: bool,
+    prev: Option<f64>,
+    hold_since: Option<Instant>,
+    hit: Option<TriggerHit>,
+}
+
+impl NumericTrigger {
+    pub fn new(config: TriggerConfig) -> Self {
+        Self {
+            config,
+            rearmed: true,
+            prev: None,
+            hold_since: None,
+            hit: None,
+        }
+    }
+
+    pub fn hit(&self) -> Option<TriggerHit> {
+        self.hit
+    }
+
+    pub fn frozen(&self) -> bool {
+        self.hit.is_some_and(|h| h.frozen)
+    }
+
+    pub fn on_boundary(&mut self) {
+        self.prev = None;
+        self.hold_since = None;
+    }
+
+    /// Inspect a newly appended sample on `channel_id`. Returns `Some(hit)` on
+    /// the exact sample where the trigger transitions to `frozen == true`.
+    pub fn inspect(&mut self, channel_id: u64, sample: Sample) -> Option<TriggerHit> {
+        if channel_id != self.config.channel_id {
+            return None;
+        }
+        if let Some(hit) = &mut self.hit {
+            if hit.frozen {
+                return None;
+            }
+            hit.captured_post += 1;
+            if hit.captured_post >= self.config.post_samples {
+                hit.frozen = true;
+                return Some(*hit);
+            }
+            return None;
+        }
+
+        if sample.gap {
+            self.prev = None;
+            self.hold_since = None;
+        }
+
+        let v = sample.value;
+        if !v.is_finite() {
+            return None;
+        }
+        let cond = match self.config.kind {
+            TriggerKind::Above {
+                threshold,
+                hysteresis,
+            } => {
+                let h = hysteresis.abs();
+                if !self.rearmed && v <= threshold - h {
+                    self.rearmed = true;
+                }
+                self.rearmed && v >= threshold
+            }
+            TriggerKind::Below {
+                threshold,
+                hysteresis,
+            } => {
+                let h = hysteresis.abs();
+                if !self.rearmed && v >= threshold + h {
+                    self.rearmed = true;
+                }
+                self.rearmed && v <= threshold
+            }
+            TriggerKind::Slope { delta } => {
+                self.prev.is_some_and(|p| (v - p).abs() >= delta.abs())
+            }
+        };
+        self.prev = Some(v);
+
+        if !cond {
+            self.hold_since = None;
+            return None;
+        }
+
+        let hold = std::time::Duration::from_millis(self.config.hold_ms);
+        let ready = if self.config.hold_ms == 0 {
+            true
+        } else {
+            let start = *self.hold_since.get_or_insert(sample.hit.time);
+            sample.hit.time.saturating_duration_since(start) >= hold
+        };
+        if !ready {
+            return None;
+        }
+
+        self.rearmed = false;
+        self.hold_since = None;
+        let frozen = self.config.post_samples == 0;
+        let hit = TriggerHit {
+            channel_id,
+            value: v,
+            sample,
+            captured_post: 0,
+            frozen,
+        };
+        self.hit = Some(hit);
+        frozen.then_some(hit)
+    }
 }
 const BLOCK: usize = 1024;
 static BYTES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -268,7 +422,7 @@ impl History {
                 } else {
                     col(&self[until - 1])
                 };
-                if until - run > 4 * (right - left + 1) {
+                if until - run > 4 * (right.saturating_sub(left) + 1) {
                     self.draw_columns(run, until, col, &mut emit);
                 } else {
                     self.range(run..until).for_each(&mut emit);
@@ -474,7 +628,7 @@ impl Extractor {
                 .and_then(|c| c.name(&m.group))
                 .and_then(|v| {
                     let raw = v.as_str();
-                    let number = raw.parse::<f64>().ok()? * m.scale;
+                    let number = raw.parse::<f64>().ok()? * m.scale + m.offset;
                     if !number.is_finite() {
                         return None;
                     }
@@ -494,6 +648,7 @@ impl Extractor {
                         document_end: record + end as u64,
                         split_source: false,
                         value: number,
+                        device_us: None,
                         len: raw.len(),
                         gap: false,
                         segment: self.segment,
@@ -604,6 +759,7 @@ mod boundary_tests {
                 name: "V".into(),
                 unit: "V".into(),
                 scale: 1.0,
+                offset: 0.0,
             }],
         );
         let batch = Batch {
@@ -624,7 +780,7 @@ mod boundary_tests {
     #[test]
     fn explicit_frames_complete_text_without_newline() {
         let mut m = Extractor::new(compile("V=", true).unwrap(), false, 0, vec![
-            Mapping {id:1, group:"value".into(), name:"V".into(), unit:"V".into(), scale:1.0}
+            Mapping {id:1, group:"value".into(), name:"V".into(), unit:"V".into(), scale:1.0, offset:0.0}
         ]);
         let b = Batch { at: std::time::Instant::now(), ms:1, start:0, tx:false, frame:true };
         m.feed_part(b, b"V=3.", 0, false);
@@ -647,6 +803,7 @@ mod boundary_tests {
                 name: "V".into(),
                 unit: "V".into(),
                 scale: 1.0,
+                offset: 0.0,
             }],
         );
         let t0 = std::time::Instant::now();
@@ -673,5 +830,70 @@ mod boundary_tests {
         if let Some(earlier) = t0.checked_sub(std::time::Duration::from_secs(1)) {
             s.points.draw(t0, earlier, 100, |_| {});
         }
+    }
+
+    #[test]
+    fn text_linear_offset_and_numeric_trigger_hysteresis_slope_post_capture() {
+        let mut m = Extractor::new(
+            compile("T=", true).unwrap(),
+            false,
+            0,
+            vec![Mapping {
+                id: 7,
+                group: "value".into(),
+                name: "Temp".into(),
+                unit: "°C".into(),
+                scale: 0.1,
+                offset: -40.0,
+            }],
+        );
+        let t0 = Instant::now();
+        let make_batch = |ms: u64, start: u64| Batch {
+            at: t0 + std::time::Duration::from_millis(ms),
+            ms,
+            start,
+            tx: false,
+            frame: true,
+        };
+        m.feed(make_batch(0, 0), b"T=650\nT=700\nT=850\nT=860\nT=870\n", 0);
+        let s = &m.channels[0].1;
+        assert_eq!(s.points.len(), 5);
+        assert!((s.points[0].value - 25.0).abs() < 1e-9);
+        assert!((s.points[2].value - 45.0).abs() < 1e-9);
+
+        // Threshold Above 40.0 with 2-sample post-capture freezes on sample 4 (index 4).
+        let mut trig = NumericTrigger::new(TriggerConfig {
+            channel_id: 7,
+            kind: TriggerKind::Above {
+                threshold: 40.0,
+                hysteresis: 2.0,
+            },
+            hold_ms: 0,
+            post_samples: 2,
+        });
+        let mut hit = None;
+        for i in 0..s.points.len() {
+            if let Some(h) = trig.inspect(7, s.points[i]) {
+                hit = Some((i, h));
+            }
+        }
+        let (idx, h) = hit.expect("trigger must freeze after 2 post samples");
+        assert_eq!(idx, 4);
+        assert!(h.frozen);
+        assert_eq!(h.captured_post, 2);
+        assert!((h.value - 45.0).abs() < 1e-9);
+
+        // Slope trigger fires when |Δy| >= 10.0.
+        let mut slope = NumericTrigger::new(TriggerConfig {
+            channel_id: 7,
+            kind: TriggerKind::Slope { delta: 10.0 },
+            hold_ms: 0,
+            post_samples: 0,
+        });
+        assert!(slope.inspect(7, s.points[0]).is_none()); // 25.0
+        assert!(slope.inspect(7, s.points[1]).is_none()); // 30.0 (Δ=5)
+        let fired = slope.inspect(7, s.points[2]).expect("Δ=15 should fire");
+        assert!(fired.frozen);
+        assert!((fired.value - 45.0).abs() < 1e-9);
     }
 }

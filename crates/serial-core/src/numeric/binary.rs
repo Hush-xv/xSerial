@@ -1,6 +1,173 @@
 //! Incremental RX decoding. Offsets refer to wire bytes, never to projected text.
-use super::{Batch, Hit, INVALID, Mapping, Sample, Series};
+use super::{Batch, Hit, INVALID, Mapping, RX_ERROR, Sample, Series};
 use crate::WIDE;
+use std::time::{Duration, Instant};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Framing {
+    #[default]
+    Raw,
+    Cobs,
+    Slip,
+}
+
+impl Framing {
+    pub const NAMES: [&'static str; 3] = ["原始流", "COBS", "SLIP"];
+    pub fn from_index(index: usize) -> Result<Self, String> {
+        match index {
+            0 => Ok(Self::Raw),
+            1 => Ok(Self::Cobs),
+            2 => Ok(Self::Slip),
+            _ => Err("脱帧方式无效".into()),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum ClockMode {
+    #[default]
+    Host,
+    /// Fixed device sampling frequency in Hz (monotonic sample index / hz).
+    FixedRate { hz: f64 },
+    /// Monotonic 16-bit or 32-bit unsigned device counter embedded in each binary frame.
+    Counter {
+        offset: usize,
+        size: usize,
+        big: bool,
+        tick_us: f64,
+    },
+}
+
+impl ClockMode {
+    pub const NAMES: [&'static str; 3] = ["主机时间", "固定采样率", "帧内计数器"];
+
+    pub fn parse(mode: usize, spec: &str) -> Result<Self, String> {
+        match mode {
+            0 => Ok(Self::Host),
+            1 => {
+                let hz = spec
+                    .trim()
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|v| v.is_finite() && *v > 0.0 && *v <= 1_000_000.0)
+                    .ok_or("固定采样率应为 0 < Hz ≤ 1000000")?;
+                Ok(Self::FixedRate { hz })
+            }
+            2 => {
+                let tokens: Vec<_> = spec.split_whitespace().collect();
+                if !(2..=3).contains(&tokens.len()) {
+                    return Err("计数器格式：偏移 类型 [微秒/计数]，如 9 u32le 1".into());
+                }
+                let f = Number::parse(tokens[0], tokens[1])?;
+                if f.kind != b'u' || !matches!(f.size, 2 | 4) || f.shift != 0 || f.bits != f.size as u32 * 8 {
+                    return Err("计数器须为完整 u16le/u16be/u32le/u32be".into());
+                }
+                let tick_us = tokens
+                    .get(2)
+                    .unwrap_or(&"1")
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|v| v.is_finite() && *v > 0.0 && *v <= 1_000_000.0)
+                    .ok_or("每计数微秒须为正有限数")?;
+                Ok(Self::Counter {
+                    offset: f.offset,
+                    size: f.size,
+                    big: f.big,
+                    tick_us,
+                })
+            }
+            _ => Err("时间轴模式无效".into()),
+        }
+    }
+}
+
+#[derive(Default)]
+struct ClockTracker {
+    anchor: Option<(Instant, u64)>,
+    sample_index: u64,
+    last_raw: Option<u32>,
+    accum_ticks: u64,
+}
+
+impl ClockTracker {
+    fn reset(&mut self) {
+        self.anchor = None;
+        self.sample_index = 0;
+        self.last_raw = None;
+        self.accum_ticks = 0;
+    }
+
+    /// Resolve sample timestamp `(time, ms, device_us, reset_gap)`.
+    fn resolve(&mut self, mode: ClockMode, b: Batch, frame: &[u8]) -> (Instant, u64, Option<u64>, bool) {
+        match mode {
+            ClockMode::Host => (b.at, b.ms, None, false),
+            ClockMode::FixedRate { hz } => {
+                let (anchor_at, anchor_ms) = *self.anchor.get_or_insert((b.at, b.ms));
+                let elapsed_us = ((self.sample_index as f64) * 1_000_000.0 / hz).round().max(0.0) as u64;
+                self.sample_index = self.sample_index.saturating_add(1);
+                let time = anchor_at
+                    .checked_add(Duration::from_micros(elapsed_us))
+                    .unwrap_or(b.at);
+                let ms = anchor_ms.saturating_add(elapsed_us / 1000);
+                (time, ms, Some(elapsed_us), false)
+            }
+            ClockMode::Counter {
+                offset,
+                size,
+                big,
+                tick_us,
+            } => {
+                if offset + size > frame.len() {
+                    return (b.at, b.ms, None, false);
+                }
+                let raw = match (size, big) {
+                    (2, false) => u16::from_le_bytes([frame[offset], frame[offset + 1]]) as u32,
+                    (2, true) => u16::from_be_bytes([frame[offset], frame[offset + 1]]) as u32,
+                    (4, false) => u32::from_le_bytes([
+                        frame[offset],
+                        frame[offset + 1],
+                        frame[offset + 2],
+                        frame[offset + 3],
+                    ]),
+                    (4, true) => u32::from_be_bytes([
+                        frame[offset],
+                        frame[offset + 1],
+                        frame[offset + 2],
+                        frame[offset + 3],
+                    ]),
+                    _ => return (b.at, b.ms, None, false),
+                };
+                let mut reset_gap = false;
+                if let Some(prev) = self.last_raw {
+                    let (delta, half) = if size == 2 {
+                        (raw.wrapping_sub(prev) & 0xFFFF, 0x8000u32)
+                    } else {
+                        (raw.wrapping_sub(prev), 0x8000_0000u32)
+                    };
+                    if delta == 0 || delta >= half {
+                        // Backward jump or MCU reset: start a fresh monotonic segment.
+                        self.anchor = Some((b.at, b.ms));
+                        self.accum_ticks = 0;
+                        reset_gap = true;
+                    } else {
+                        self.accum_ticks = self.accum_ticks.saturating_add(delta as u64);
+                    }
+                } else {
+                    self.anchor = Some((b.at, b.ms));
+                    self.accum_ticks = 0;
+                }
+                self.last_raw = Some(raw);
+                let (anchor_at, anchor_ms) = self.anchor.unwrap_or((b.at, b.ms));
+                let elapsed_us = ((self.accum_ticks as f64) * tick_us).round().max(0.0) as u64;
+                let time = anchor_at
+                    .checked_add(Duration::from_micros(elapsed_us))
+                    .unwrap_or(b.at);
+                let ms = anchor_ms.saturating_add(elapsed_us / 1000);
+                (time, ms, Some(elapsed_us), reset_gap)
+            }
+        }
+    }
+}
 
 #[derive(Clone, Copy)]
 struct Number {
@@ -80,7 +247,7 @@ enum Length {
     Fixed(usize),
     Variable(Number, i32),
 }
-pub type Checksum = fn(&[u8], usize, bool) -> Vec<u8>;
+pub type Checksum = fn(&[u8], usize, bool) -> ([u8; 4], usize);
 /// A single wire frame, independent of the live stream's carry buffer.
 pub struct Inspection {
     pub len: usize,
@@ -98,9 +265,14 @@ pub struct Decoder {
     skip: usize,
     trailer: usize,
     checksum: Checksum,
+    framing: Framing,
+    clock: ClockMode,
+    clock_state: ClockTracker,
     fields: Vec<Number>,
     tail: Vec<u8>,
     positions: Vec<u64>,
+    decoded: Vec<u8>,
+    slip_esc: bool,
     pub stats: Stats,
 }
 #[derive(Clone, Default)]
@@ -129,9 +301,9 @@ impl Decoder {
         }
         let trailer = match check {
             0 => 0,
-            1 => 2,
+            1 | 5 => 2,
             2 => 4,
-            3 | 4 => 1,
+            3 | 4 | 6 => 1,
             _ => return Err("校验方式无效".into()),
         };
         if skip >= WIDE || check == 0 && skip != 0 {
@@ -162,8 +334,11 @@ impl Decoder {
                 continue;
             }
             let tokens = text.split_whitespace().collect::<Vec<_>>();
-            if !(3..=5).contains(&tokens.len()) {
-                return Err(format!("第 {} 行需 名称 偏移 类型 [倍率] [单位]", line + 1));
+            if !(3..=6).contains(&tokens.len()) {
+                return Err(format!(
+                    "第 {} 行需 名称 偏移 类型 [倍率] [零偏] [单位]",
+                    line + 1
+                ));
             }
             let name = tokens[0];
             if maps.len() >= 16 || name.chars().count() > 24 || maps.iter().any(|m| m.name == name)
@@ -178,7 +353,27 @@ impl Decoder {
                 .ok()
                 .filter(|v| v.is_finite() && *v != 0.)
                 .ok_or("倍率应为非零有限数")?;
-            let unit = *tokens.get(4).unwrap_or(&"");
+            let (offset, unit) = match tokens.len() {
+                3 | 4 => (0.0, ""),
+                5 => {
+                    if let Ok(v) = tokens[4].parse::<f64>()
+                        && v.is_finite()
+                    {
+                        (v, "")
+                    } else {
+                        (0.0, tokens[4])
+                    }
+                }
+                6 => {
+                    let off = tokens[4]
+                        .parse::<f64>()
+                        .ok()
+                        .filter(|v| v.is_finite())
+                        .ok_or("零偏应为有限数值")?;
+                    (off, tokens[5])
+                }
+                _ => unreachable!(),
+            };
             if unit.chars().count() > 12 {
                 return Err("单位最多 12 字".into());
             }
@@ -188,6 +383,7 @@ impl Decoder {
                 name: name.into(),
                 unit: unit.into(),
                 scale,
+                offset,
                 group: format!("{} {}", tokens[1], tokens[2]),
             });
             spec.push(field)
@@ -206,13 +402,41 @@ impl Decoder {
                 skip,
                 trailer,
                 checksum,
+                framing: Framing::Raw,
+                clock: ClockMode::Host,
+                clock_state: ClockTracker::default(),
                 fields: spec,
                 tail: vec![],
                 positions: vec![],
+                decoded: vec![],
+                slip_esc: false,
                 stats: Stats::default(),
             },
             maps,
         ))
+    }
+    pub fn with_framing(mut self, framing: Framing) -> Self {
+        self.framing = framing;
+        self
+    }
+    pub fn with_clock(mut self, clock: ClockMode) -> Result<Self, String> {
+        if let ClockMode::Counter { offset, size, .. } = clock {
+            let end = offset + size;
+            if end + self.trailer > WIDE
+                || matches!(self.length, Length::Fixed(v) if end + self.trailer > v)
+            {
+                return Err("计数器字段超出帧长范围".into());
+            }
+            self.min = self.min.max(end + self.trailer);
+        }
+        self.clock = clock;
+        Ok(self)
+    }
+    pub fn clock_mode(&self) -> ClockMode {
+        self.clock
+    }
+    pub fn framing(&self) -> Framing {
+        self.framing
     }
     fn frame_len(&self, buf: &[u8]) -> Option<i64> {
         match self.length {
@@ -223,20 +447,42 @@ impl Decoder {
         }
     }
     pub fn inspect(&self, bytes: &[u8]) -> Result<Inspection, String> {
-        if !bytes.starts_with(&self.head) {
+        let mut owned = Vec::new();
+        let frame_src = match self.framing {
+            Framing::Raw => bytes,
+            Framing::Cobs => {
+                let slice = bytes.strip_suffix(&[0]).unwrap_or(bytes);
+                if !decode_cobs(slice, &mut owned) {
+                    return Err("COBS 脱帧失败".into());
+                }
+                owned.as_slice()
+            }
+            Framing::Slip => {
+                let slice = bytes
+                    .strip_prefix(&[0xC0])
+                    .unwrap_or(bytes);
+                let slice = slice.strip_suffix(&[0xC0]).unwrap_or(slice);
+                if !decode_slip(slice, &mut owned) {
+                    return Err("SLIP 脱帧失败".into());
+                }
+                owned.as_slice()
+            }
+        };
+        if !frame_src.starts_with(&self.head) {
             return Err("帧头不匹配".into());
         }
-        let n = self.frame_len(bytes).ok_or("长度字段不完整")?;
+        let n = self.frame_len(frame_src).ok_or("长度字段不完整")?;
         if !(self.min as i64..=WIDE as i64).contains(&n) {
             return Err(format!("无效帧长 {n}"));
         }
         let len = n as usize;
-        let frame = bytes
+        let frame = frame_src
             .get(..len)
             .ok_or_else(|| format!("帧不完整 · 需要 {len} B"))?;
         let trailer = len - self.trailer;
         let expected = if self.trailer > 0 {
-            (self.checksum)(&frame[self.skip..trailer], self.check, self.big)
+            let (buf, sz) = (self.checksum)(&frame[self.skip..trailer], self.check, self.big);
+            buf[..sz].to_vec()
         } else {
             vec![]
         };
@@ -255,10 +501,161 @@ impl Decoder {
     pub(super) fn clear(&mut self) {
         self.tail.clear();
         self.positions.clear();
+        self.decoded.clear();
+        self.slip_esc = false;
+        self.clock_state.reset();
         self.stats.buffered = 0;
     }
     pub(super) fn remove(&mut self, i: usize) {
         self.fields.remove(i);
+    }
+    fn emit_decoded_frame(
+        &mut self,
+        b: Batch,
+        frame: &[u8],
+        record: u64,
+        doc_end: u64,
+        wire_end: u64,
+        segment: usize,
+        gap: bool,
+        channels: &mut [(Mapping, Series)],
+    ) -> bool {
+        if !frame.starts_with(&self.head) {
+            self.stats.noise += frame.len() as u64;
+            return false;
+        }
+        let Some(n) = self.frame_len(frame) else {
+            self.stats.bad_len += 1;
+            return false;
+        };
+        if !(self.min as i64..=WIDE as i64).contains(&n) || frame.len() != n as usize {
+            self.stats.bad_len += 1;
+            return false;
+        }
+        let len = n as usize;
+        let end = len - self.trailer;
+        self.stats.last.clear();
+        self.stats.last.extend_from_slice(&frame[..len.min(64)]);
+        self.stats.last_len = len;
+        if self.trailer > 0 {
+            let (sum_buf, sz) = (self.checksum)(&frame[self.skip..end], self.check, self.big);
+            if &sum_buf[..sz] != &frame[end..len] {
+                self.stats.bad_sum += 1;
+                self.stats.valid = false;
+                return false;
+            }
+        }
+        self.stats.good += 1;
+        self.stats.valid = true;
+        let (time, ms, device_us, reset_gap) = self.clock_state.resolve(self.clock, b, frame);
+        for (field, (map, s)) in self.fields.iter().zip(channels.iter_mut()) {
+            let value = field.read(frame) * map.scale + map.offset;
+            if gap {
+                s.pending |= INVALID;
+            }
+            if reset_gap {
+                s.pending |= RX_ERROR;
+            }
+            if !value.is_finite() {
+                s.invalid += 1;
+                s.pending |= INVALID;
+                continue;
+            }
+            s.push(Sample {
+                document_end: doc_end,
+                split_source: true,
+                record,
+                len: doc_end.saturating_sub(record) as usize,
+                value,
+                device_us,
+                gap: false,
+                reasons: 0,
+                segment,
+                hit: Hit {
+                    time,
+                    ms,
+                    end: wire_end,
+                    tx: false,
+                    delta: None,
+                    same: false,
+                },
+            });
+        }
+        true
+    }
+    fn feed_delimited(
+        &mut self,
+        b: Batch,
+        bytes: &[u8],
+        origin: u64,
+        segment: usize,
+        channels: &mut [(Mapping, Series)],
+    ) {
+        let delim = if self.framing == Framing::Cobs { 0x00 } else { 0xC0 };
+        let mut gap = false;
+        let mut decoded = std::mem::take(&mut self.decoded);
+        for (idx, &byte) in bytes.iter().enumerate() {
+            let doc_pos = origin + idx as u64;
+            let wire_pos = b.start + idx as u64 + 1;
+            if byte == delim {
+                if !self.tail.is_empty() {
+                    decoded.clear();
+                    let ok = if self.framing == Framing::Cobs {
+                        decode_cobs(&self.tail, &mut decoded)
+                    } else {
+                        !self.slip_esc && decode_slip(&self.tail, &mut decoded)
+                    };
+                    let rec = self.positions.first().copied().unwrap_or(doc_pos);
+                    if ok {
+                        if !self.emit_decoded_frame(
+                            b,
+                            &decoded,
+                            rec,
+                            doc_pos + 1,
+                            wire_pos,
+                            segment,
+                            gap,
+                            channels,
+                        ) {
+                            gap = true;
+                        } else {
+                            gap = false;
+                        }
+                    } else {
+                        self.stats.noise += self.tail.len() as u64;
+                        gap = true;
+                    }
+                    self.tail.clear();
+                    self.positions.clear();
+                }
+                self.slip_esc = false;
+                continue;
+            }
+            if self.tail.len() >= WIDE + 64 {
+                self.stats.bad_len += 1;
+                self.tail.clear();
+                self.positions.clear();
+                self.slip_esc = false;
+                gap = true;
+                continue;
+            }
+            if self.framing == Framing::Slip {
+                if self.slip_esc {
+                    self.slip_esc = false;
+                } else if byte == 0xDB {
+                    self.slip_esc = true;
+                }
+            }
+            self.tail.push(byte);
+            self.positions.push(doc_pos);
+        }
+        self.decoded = decoded;
+        if gap {
+            for (_, s) in channels.iter_mut() {
+                s.pending |= INVALID;
+            }
+        }
+        self.stats.buffered = self.tail.len();
     }
     pub(super) fn feed(
         &mut self,
@@ -268,6 +665,11 @@ impl Decoder {
         segment: usize,
         channels: &mut [(Mapping, Series)],
     ) {
+        if self.framing != Framing::Raw {
+            self.feed_delimited(b, bytes, origin, segment, channels);
+            return;
+        }
+        let first_head = self.head[0];
         for (i, chunk) in bytes.chunks(WIDE).enumerate() {
             let base = origin + (i * WIDE) as u64;
             self.tail.extend_from_slice(chunk);
@@ -280,8 +682,15 @@ impl Decoder {
                     if buf.len() < self.head.len() && self.head.starts_with(buf) {
                         break;
                     }
-                    pos += 1;
-                    self.stats.noise += 1;
+                    // Jump directly to the next occurrence of head[0] to avoid O(N*L) rescanning.
+                    if let Some(next_rel) = buf[1..].iter().position(|&b| b == first_head) {
+                        let skip = next_rel + 1;
+                        pos += skip;
+                        self.stats.noise += skip as u64;
+                    } else {
+                        self.stats.noise += buf.len() as u64;
+                        pos = self.tail.len();
+                    }
                     gap = true;
                     continue;
                 }
@@ -302,23 +711,30 @@ impl Decoder {
                 self.stats.last.clear();
                 self.stats.last.extend_from_slice(&buf[..n.min(64)]);
                 self.stats.last_len = n;
-                if self.trailer > 0
-                    && (self.checksum)(&buf[self.skip..end], self.check, self.big) != buf[end..n]
-                {
-                    self.stats.bad_sum += 1;
-                    self.stats.valid = false;
-                    pos += 1;
-                    gap = true;
-                    continue;
+                if self.trailer > 0 {
+                    let (sum_buf, sz) =
+                        (self.checksum)(&buf[self.skip..end], self.check, self.big);
+                    if &sum_buf[..sz] != &buf[end..n] {
+                        self.stats.bad_sum += 1;
+                        self.stats.valid = false;
+                        pos += 1;
+                        gap = true;
+                        continue;
+                    }
                 }
                 self.stats.good += 1;
                 self.stats.valid = true;
+                let (time, ms, device_us, reset_gap) =
+                    self.clock_state.resolve(self.clock, b, &buf[..n]);
                 for (field, (map, s)) in self.fields.iter().zip(channels.iter_mut()) {
-                    let value = field.read(buf) * map.scale;
+                    let value = field.read(buf) * map.scale + map.offset;
                     let last = pos + field.end() - 1;
                     let document_end = self.positions[last] + 1;
                     if gap {
                         s.pending |= INVALID
+                    }
+                    if reset_gap {
+                        s.pending |= RX_ERROR
                     }
                     // Interleaved TX invalidates the contiguous highlight, not the RX value.
                     let split_source = document_end - self.positions[pos + field.offset] != field.size as u64;
@@ -335,12 +751,13 @@ impl Decoder {
                         record: self.positions[pos],
                         len: field.size,
                         value,
+                        device_us,
                         gap: false,
                         reasons: 0,
                         segment,
                         hit: Hit {
-                            time: b.at,
-                            ms: b.ms,
+                            time,
+                            ms,
                             end,
                             tx: false,
                             delta: None,
@@ -363,19 +780,73 @@ impl Decoder {
     }
 }
 
+fn decode_cobs(mut data: &[u8], out: &mut Vec<u8>) -> bool {
+    if data.is_empty() {
+        return false;
+    }
+    while let Some((&code, rest)) = data.split_first() {
+        if code == 0 {
+            return false;
+        }
+        let take = code as usize - 1;
+        let Some((part, tail)) = rest.split_at_checked(take) else {
+            return false;
+        };
+        if out.len() + part.len() + 1 > WIDE {
+            return false;
+        }
+        out.extend_from_slice(part);
+        if code != 255 && !tail.is_empty() {
+            out.push(0);
+        }
+        data = tail;
+    }
+    true
+}
+
+fn decode_slip(data: &[u8], out: &mut Vec<u8>) -> bool {
+    if data.is_empty() {
+        return false;
+    }
+    let mut i = 0;
+    while i < data.len() {
+        let b = data[i];
+        i += 1;
+        let val = if b == 0xDB {
+            let Some(&next) = data.get(i) else {
+                return false;
+            };
+            i += 1;
+            match next {
+                0xDC => 0xC0,
+                0xDD => 0xDB,
+                _ => return false,
+            }
+        } else {
+            b
+        };
+        if out.len() >= WIDE {
+            return false;
+        }
+        out.push(val);
+    }
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::numeric::Extractor;
     use std::time::Instant;
-    fn sum(b: &[u8], _: usize, _: bool) -> Vec<u8> {
-        vec![b.iter().fold(0u8, |a, b| a.wrapping_add(*b))]
+    fn sum(b: &[u8], _: usize, _: bool) -> ([u8; 4], usize) {
+        ([b.iter().fold(0u8, |a, b| a.wrapping_add(*b)), 0, 0, 0], 1)
     }
     fn frame() -> Vec<u8> {
         let mut f = vec![
             0xaa, 0x55, 9, 0x88, 0x13, 0xff, 0xfe, 0x3f, 0x80, 0, 0, 0x1c,
         ];
-        f.extend(sum(&f, 3, false));
+        let (s, n) = sum(&f, 3, false);
+        f.extend_from_slice(&s[..n]);
         f
     }
     fn decoder() -> Extractor {
@@ -467,5 +938,140 @@ mod tests {
         ] {
             assert!(Decoder::parse(vec![1], len, fields, 3, false, 0, sum).is_err())
         }
+    }
+
+    fn encode_cobs(src: &[u8]) -> Vec<u8> {
+        let mut out = Vec::with_capacity(src.len() + 2);
+        let mut code_pos = 0usize;
+        out.push(0);
+        let mut code = 1u8;
+        for &b in src {
+            if b == 0 {
+                out[code_pos] = code;
+                code_pos = out.len();
+                out.push(0);
+                code = 1;
+            } else {
+                out.push(b);
+                code += 1;
+                if code == 255 {
+                    out[code_pos] = code;
+                    code_pos = out.len();
+                    out.push(0);
+                    code = 1;
+                }
+            }
+        }
+        out[code_pos] = code;
+        out.push(0);
+        out
+    }
+
+    fn encode_slip(src: &[u8]) -> Vec<u8> {
+        let mut out = vec![0xC0];
+        for &b in src {
+            match b {
+                0xC0 => out.extend_from_slice(&[0xDB, 0xDC]),
+                0xDB => out.extend_from_slice(&[0xDB, 0xDD]),
+                _ => out.push(b),
+            }
+        }
+        out.push(0xC0);
+        out
+    }
+
+    #[test]
+    fn cobs_and_slip_framing_with_offset_calibration_and_device_clock() {
+        // Frame: [0xAA, 0x55, u16le temp_raw, u16le counter, sum8] = 7 bytes
+        let make_pkt = |raw_temp: u16, cnt: u16| {
+            let mut p = vec![0xAA, 0x55];
+            p.extend_from_slice(&raw_temp.to_le_bytes());
+            p.extend_from_slice(&cnt.to_le_bytes());
+            let (s, _) = sum(&p, 3, false);
+            p.push(s[0]);
+            p
+        };
+
+        // 1) COBS + linear offset (0.1 * raw - 40.0) + 16-bit counter wraparound & reset
+        let (d, mut fields) = Decoder::parse(
+            vec![0xAA, 0x55],
+            "7",
+            "T 2 u16le 0.1 -40 °C",
+            3,
+            false,
+            0,
+            sum,
+        )
+        .unwrap();
+        let d = d
+            .with_framing(Framing::Cobs)
+            .with_clock(ClockMode::parse(2, "4 u16le 10").unwrap())
+            .unwrap();
+        fields[0].id = 1;
+        let mut m = Extractor::binary(d, fields);
+        m.connect(Some(1));
+
+        // 3 packets: counter 65530 -> 5 (wraps +11 ticks = 110 us), then reset to 65000 (gap!)
+        let p0 = encode_cobs(&make_pkt(650, 65530));
+        let p1 = encode_cobs(&make_pkt(700, 5));
+        let p2 = encode_cobs(&make_pkt(750, 50000));
+        let wire = [&p0[..], &p1[..], &p2[..]].concat();
+        // Split across arbitrary boundary to verify incremental COBS accumulation
+        let t0 = Instant::now();
+        m.feed(
+            Batch { tx: false, frame: true, ms: 100, at: t0, start: 0 },
+            &wire[..5],
+            0,
+        );
+        m.feed(
+            Batch { tx: false, frame: true, ms: 100, at: t0, start: 5 },
+            &wire[5..],
+            5,
+        );
+        let s = &m.channels[0].1;
+        assert_eq!(s.points.len(), 3);
+        assert!((s.points[0].value - 25.0).abs() < 1e-9);
+        assert!((s.points[1].value - 30.0).abs() < 1e-9);
+        assert!((s.points[2].value - 35.0).abs() < 1e-9);
+        assert_eq!(s.points[0].device_us, Some(0));
+        assert_eq!(s.points[1].device_us, Some(110)); // 11 ticks * 10 us
+        assert!(!s.points[1].gap);
+        assert_eq!(s.points[2].device_us, Some(0)); // reset re-anchored
+        assert!(s.points[2].gap);
+
+        // 2) SLIP with escaped 0xC0 / 0xDB bytes + FixedRate 1000 Hz
+        let (d2, mut f2) = Decoder::parse(
+            vec![0xC0, 0xDB],
+            "7",
+            "V 2 u16le 0.001 V",
+            3,
+            false,
+            0,
+            sum,
+        )
+        .unwrap();
+        let d2 = d2
+            .with_framing(Framing::Slip)
+            .with_clock(ClockMode::parse(1, "1000").unwrap())
+            .unwrap();
+        f2[0].id = 2;
+        let mut m2 = Extractor::binary(d2, f2);
+        m2.connect(Some(1));
+        let mut q0 = vec![0xC0, 0xDB, 0xE8, 0x03, 0x00, 0x00];
+        q0.push(sum(&q0, 3, false).0[0]);
+        let mut q1 = vec![0xC0, 0xDB, 0xD0, 0x07, 0x01, 0x00];
+        q1.push(sum(&q1, 3, false).0[0]);
+        let slip_wire = [encode_slip(&q0), encode_slip(&q1)].concat();
+        m2.feed(
+            Batch { tx: false, frame: true, ms: 50, at: t0, start: 0 },
+            &slip_wire,
+            0,
+        );
+        let s2 = &m2.channels[0].1;
+        assert_eq!(s2.points.len(), 2);
+        assert!((s2.points[0].value - 1.0).abs() < 1e-9);
+        assert!((s2.points[1].value - 2.0).abs() < 1e-9);
+        assert_eq!(s2.points[0].device_us, Some(0));
+        assert_eq!(s2.points[1].device_us, Some(1000)); // 1 ms at 1000 Hz
     }
 }

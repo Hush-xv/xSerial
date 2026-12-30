@@ -28,6 +28,9 @@ pub(in crate::desktop) struct ToolsForm {
     check: usize,
     big: bool,
     start: Entity<InputState>,
+    framing: usize,
+    clock_mode: usize,
+    clock_spec: Entity<InputState>,
     binary_note: String,
     remove: bool,
 }
@@ -52,6 +55,7 @@ impl ToolsForm {
             header: make("AA 55"),
             length: make("2 u8 +5"),
             start: make("0"),
+            clock_spec: make(""),
             fields: cx.new(|cx| {
                 TextareaState::new(w, cx).default_value(
                     "VBUS 3 u16le 0.001 V\nIBUS 5 i16le 0.001 A\nTEMP 7 i16le 0.1 °C".to_string(),
@@ -59,6 +63,8 @@ impl ToolsForm {
             }),
             check: 1,
             big: false,
+            framing: 0,
+            clock_mode: 0,
             binary_note: String::new(),
             remove: false,
         }
@@ -88,6 +94,9 @@ impl ToolsForm {
             check: self.check,
             big: self.big,
             start: self.start.read(cx).value().to_string(),
+            framing: self.framing,
+            clock_mode: self.clock_mode,
+            clock_spec: self.clock_spec.read(cx).value().to_string(),
         }
     }
     fn binary(&self, cx: &App) -> Result<(Decoder, Vec<Mapping>), String> {
@@ -407,6 +416,28 @@ impl Console {
                         .on_click(cx.listener(|s, _, _, cx| s.start_binary(cx))),
                 )
                 .child(group("帧结构", p))
+                .child(
+                    row()
+                        .gap_1()
+                        .child("脱帧方式")
+                        .child(spacer())
+                        .child(choices(
+                            self.log(),
+                            btn(
+                                "binary-framing",
+                                serial_core::numeric::binary::Framing::NAMES[f.framing],
+                            ),
+                            serial_core::numeric::binary::Framing::NAMES
+                                .map(String::from)
+                                .to_vec(),
+                            f.framing,
+                            cx,
+                            |s, i, _, cx| {
+                                s.tabs[s.active].tools_form.as_mut().unwrap().framing = i;
+                                cx.notify()
+                            },
+                        )),
+                )
                 .child(input("帧头 HEX", &f.header))
                 .child(input("长度", &f.length))
                 .child(hint(
@@ -435,7 +466,7 @@ impl Console {
                         row()
                             .gap_1()
                             .child(input("校验起点", &f.start).flex_1())
-                            .when(f.check <= 2, |r| {
+                            .when(checksum::has_endian(f.check), |r| {
                                 r.child(
                                     btn("binary-endian", if f.big { "大端" } else { "小端" })
                                         .on_click(cx.listener(|s, _, _, cx| {
@@ -447,9 +478,49 @@ impl Console {
                             }),
                     )
                 })
+                .child(
+                    row()
+                        .gap_1()
+                        .child("时间轴")
+                        .child(spacer())
+                        .child(choices(
+                            self.log(),
+                            btn(
+                                "binary-clock",
+                                serial_core::numeric::binary::ClockMode::NAMES[f.clock_mode],
+                            ),
+                            serial_core::numeric::binary::ClockMode::NAMES
+                                .map(String::from)
+                                .to_vec(),
+                            f.clock_mode,
+                            cx,
+                            |s, i, _, cx| {
+                                s.tabs[s.active].tools_form.as_mut().unwrap().clock_mode = i;
+                                cx.notify()
+                            },
+                        )),
+                )
+                .when(f.clock_mode > 0, |v| {
+                    v.child(input(
+                        if f.clock_mode == 1 {
+                            "采样率 Hz"
+                        } else {
+                            "计数器规格"
+                        },
+                        &f.clock_spec,
+                    ))
+                    .child(hint(
+                        if f.clock_mode == 1 {
+                            "例如 1000 表示 1 kHz 固定周期展开，消除 USB 批次时间戳抖动。"
+                        } else {
+                            "格式：偏移 类型 [微秒/计数]，如 9 u32le 1；自动展开 16/32 位回绕，复位自动切段。"
+                        },
+                        p,
+                    ))
+                })
                 .child(group("曲线字段", p))
                 .child(hint(
-                    "每行填 名称 偏移 类型 倍率 单位。偏移从帧头 0 开始，倍率与单位可省略。",
+                    "每行填 名称 偏移 类型 [倍率] [零偏] [单位]。偏移从帧头 0 开始，零偏默认 0。",
                     p,
                 ))
                 .child(

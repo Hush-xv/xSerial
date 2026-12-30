@@ -71,6 +71,8 @@ struct Number {
     name: String,
     unit: String,
     scale: f64,
+    #[serde(default)]
+    offset: f64,
     group: String,
     visible: bool,
 }
@@ -103,6 +105,7 @@ impl Observations {
                     name: c.map.name.clone(),
                     unit: c.map.unit.clone(),
                     scale: c.map.scale,
+                    offset: c.map.offset,
                     group: c.map.group.clone(),
                     visible: c.visible,
                 })
@@ -406,6 +409,7 @@ impl Backup {
                             name: n.name.clone(),
                             unit: n.unit.clone(),
                             scale: n.scale,
+                            offset: n.offset,
                         }],
                     );
                     if watch.worker.is_none() {

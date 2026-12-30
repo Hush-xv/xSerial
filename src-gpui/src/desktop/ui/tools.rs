@@ -112,7 +112,7 @@ impl Console {
                     .child("仅草稿和草稿定时发送。校验插在结束符前。"),
             )
             .when(locked, |d| d.child("请等待写入完成或停止任务再修改"));
-        if matches!(o.check, 1 | 2) {
+        if checksum::has_endian(o.check) {
             let mut order = row().gap_2().child("字节序");
             for (i, label) in ["小端", "大端"].iter().enumerate() {
                 order = order.child(
@@ -123,7 +123,7 @@ impl Console {
                                 |_| label.to_string(),
                                 |data| {
                                     let end = data.len() - ENDINGS[t.ending].1.len();
-                                    let n = if o.check == 1 { 2 } else { 4 };
+                                    let n = checksum::width(o.check);
                                     let mut bytes = data[end - n..end].to_vec();
                                     if o.big_endian != (i == 1) {
                                         bytes.reverse();
@@ -153,7 +153,7 @@ impl Console {
             body = match t.payload(cx) {
                 Ok(data) => {
                     let end = data.len() - ENDINGS[t.ending].1.len();
-                    let n = [0, 2, 4, 1, 1][o.check];
+                    let n = checksum::width(o.check);
                     let sum = &data[end - n..end];
                     let mut canonical = sum.to_vec();
                     if !o.big_endian {
