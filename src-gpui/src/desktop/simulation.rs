@@ -125,6 +125,9 @@ impl Simulation {
             .get(i)
             .map_or((0, false), |r| (r.ms, r.tx))
     }
+    pub(super) fn row_stamp_checked(&self, i: usize) -> Option<(u64, bool)> {
+        self.rows.get(i).map(|r| (r.ms, r.tx))
+    }
     pub(crate) fn hex_row_meta(&self, doc: &Document, start: usize, end: usize) -> (u64, &'static str) {
         let first = doc.row_at(start).unwrap_or(0);
         let last = doc.row_at(end.saturating_sub(1)).unwrap_or(first);
@@ -157,6 +160,89 @@ impl Simulation {
             Some(format!("{} · {} · {} B{}\n{}{}",clock_text(stamp.ms), if stamp.tx {"TX"}else{"RX"},range.len(),gap,text,if range.len()>512{"…"}else{""}))
         })
     }
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn build_log_row(
+        &self,
+        view: &Entity<Lab>,
+        doc: &Document,
+        i: usize,
+        mode: Mode,
+        start: usize,
+        end: usize,
+        range_selected: bool,
+        text: SharedString,
+        marks: crate::log_numbers::Marks,
+        map: Arc<codec::Map>,
+        cx: &App,
+    ) -> AnyElement {
+        let p = Palette::get(cx);
+        let widths = self.text_widths();
+        let row_h = self.row_height();
+        let size = px(log_size());
+        let family = log_font().family;
+        let cursor_row = self
+            .watch
+            .trend
+            .cursor
+            .filter(|_| self.live() && self.watch.trend.open)
+            .and_then(|v| trend::source(doc, self.watch.committed.iter().sum(), v))
+            .map(|(r, _)| r);
+        let first = start == doc.start(i);
+        let stamp = self.rows.get(i).map(|r| (r.ms, r.tx));
+        let delta = (i > 0 && first && widths[2] > 0.)
+            .then(|| {
+                let cur = self.rows.get(i)?;
+                let prev = self.rows.get(i - 1)?;
+                Some(cur.ms.saturating_sub(prev.ms))
+            })
+            .flatten();
+        let warning = self.analysis.colors
+            && doc
+                .slice(start..(start + 6).min(doc.row_range(i).end))
+                .starts_with(b"[WARN]");
+        let selected = cursor_row == Some(i)
+            || self.analysis.selected == Some(i)
+            || self
+                .analysis
+                .hit()
+                .is_some_and(|r| doc.row_at(r.start) == Some(i));
+        let bookmark = self.analysis.bookmarks.contains(&i) && self.analysis.width > 850.;
+        super::log_row::RowSpec {
+            view: view.downgrade(),
+            view_id: view.entity_id(),
+            row_index: i,
+            start,
+            end,
+            first,
+            mode,
+            widths,
+            order: self.analysis.grids[0].order(),
+            row_h,
+            meta_size: size.min(px(15.)),
+            dir_size: px(log_size().min(14.)),
+            family,
+            pan_shift: if mode == Mode::B {
+                self.analysis.pan.get()
+            } else {
+                0.
+            },
+            pan_width: self.analysis.width,
+            warning,
+            selected,
+            range_selected,
+            bookmark,
+            colors: self.analysis.colors,
+            stamp,
+            delta,
+            byte_len: doc.start(i + 1) - doc.start(i),
+            palette: p,
+            text,
+            marks,
+            map,
+        }
+        .into_element()
+    }
+
     pub(crate) fn decorate(
         &self,
         row: Div,

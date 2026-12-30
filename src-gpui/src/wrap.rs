@@ -143,7 +143,7 @@ impl Lab {
         }
         cx.notify();
     }
-    pub(super) fn flow_item(&self, v: &Entity<Lab>, item: usize, cx: &App) -> Div {
+    pub(super) fn flow_item(&self, v: &Entity<Lab>, item: usize, cx: &App) -> AnyElement {
         let row = self.wrap.logical(item).0;
         if self.filtered() || self.doc.row_range(row).len() <= serial_core::WIDE {
             return make_row(self, v, row, cx);
@@ -156,7 +156,7 @@ impl Lab {
             }
             group = group.child(make_fragment(self, v, row, bytes, cx));
         }
-        group
+        group.into_any_element()
     }
 }
 #[cfg(test)]

@@ -45,6 +45,7 @@ use analysis::{Criteria, View};
 use commands::{Command, Edit, GROUPS};
 type Entry = (String, bool, usize);
 pub(crate) mod simulation;
+pub(crate) mod log_row;
 mod ui;
 use super::*;
 use gpui_kit::component::{TitleBar, input::InputEvent};
@@ -1069,6 +1070,7 @@ impl Console {
                     .await;
                 let mut sample = false;
                 let mut rate_frame = false;
+                let mut counters_chrome = false;
                 let mut sync_tray = false;
                 let mut sync_trig = false;
                 let Ok((continue_exit, refocus, drain_traces)) = weak
@@ -1263,7 +1265,7 @@ impl Console {
                             }
                             if foreground && refresh_status {
                                 if std::mem::take(&mut tab.refresh.chrome_pending) {
-                                    this.regions.counters(tab.serial.kind != ports::Kind::Physical, cx);
+                                    counters_chrome = true;
                                 }
                                 this.regions.progress(tab.timer.is_some(),
                                     tab.log.read(cx).analysis().progress.is_some(), cx);
@@ -1345,7 +1347,7 @@ impl Console {
                     break;
                 };
                 let pending_traces = instance::take_pending_traces();
-                if continue_exit || refocus || rate_frame || sample || !pending_traces.is_empty() || drain_traces || sync_tray || sync_trig {
+                if continue_exit || refocus || rate_frame || sample || counters_chrome || !pending_traces.is_empty() || drain_traces || sync_tray || sync_trig {
                     let _ = main_window.update(cx, |_, w, cx| {
                         let _ = weak.update(cx, |s, cx| {
                             #[cfg(windows)]
@@ -1371,7 +1373,16 @@ impl Console {
                             }
                             if rate_frame { s.start_rate_frames(w, cx); }
                             if sample && !s.offline.visible && !s.tabs.is_empty() {
-                                s.regions.sample(s.pane, s.tab().trice.enabled, s.log().entity_id(), w, cx);
+                                let pane = s.pane;
+                                let active = s.active;
+                                let log_id = s.tabs[active].log.entity_id();
+                                let tab = &s.tabs[active];
+                                s.regions.sample(pane, tab, log_id, w, cx);
+                            }
+                            if counters_chrome && !s.offline.visible && !s.tabs.is_empty() {
+                                let tab = &s.tabs[s.active];
+                                let virtual_port = tab.serial.kind != ports::Kind::Physical;
+                                s.regions.counters_isolated(tab, virtual_port, w, cx);
                             }
                             if refocus && !s.exiting { s.focus_workspace(w, cx); }
                             if continue_exit && s.exiting && s.finish_exit(w, cx) {
@@ -1469,7 +1480,10 @@ impl Console {
                 && this.visible
                 && !this.offline.visible
             {
-                cx.notify()
+                let pane = this.pane;
+                let active = this.active;
+                let tab = &this.tabs[active];
+                this.regions.log_changed(pane, tab, cx);
             }
         })
         .detach();
@@ -2153,6 +2167,9 @@ impl Console {
                     l.stop_drag();
                     l.resume(cx);
                 });
+                cx.stop_propagation();
+                w.prevent_default();
+                return;
             }
             (true, "o") => self.pick_trace(w, cx),
             (true, "b")

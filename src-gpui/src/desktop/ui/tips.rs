@@ -38,6 +38,63 @@ pub(super) fn layer(w: &mut Window, cx: &mut App) -> Entity<TipLayer> {
         TipLayer::new(tips, cx)
     })
 }
+pub(in crate::desktop) fn keep_alive(w: &Window, key: u64, token: std::rc::Weak<()>) {
+    if let Some(state) = HOSTS.with_borrow(|h| h.get(&w.window_handle().window_id())?.upgrade()) {
+        let mut s = state.borrow_mut();
+        if s.hovered == Some(key) {
+            s.live = token;
+        }
+    }
+}
+
+pub(in crate::desktop) fn hover_row(
+    w: &mut Window,
+    cx: &mut App,
+    key: u64,
+    pos: Point<Pixels>,
+    live: &Rc<()>,
+    build: impl Fn(&App) -> Option<String> + 'static,
+) {
+    if blocked(w, cx) {
+        return;
+    }
+    let Some(state) = HOSTS.with_borrow(|h| h.get(&w.window_handle().window_id())?.upgrade())
+    else {
+        return;
+    };
+    let mut s = state.borrow_mut();
+    if s.hovered == Some(key) && s.live.ptr_eq(&Rc::downgrade(live)) {
+        return;
+    }
+    s.hovered = Some(key);
+    s.point = Some(pos);
+    s.live = Rc::downgrade(live);
+    let weak = Rc::downgrade(&state);
+    s.pending = Some(w.spawn(cx, async move |cx| {
+        cx.background_executor().timer(SHOW_DELAY).await;
+        let Some(state) = weak.upgrade() else { return };
+        let _ = cx.update(|w, cx| {
+            if blocked(w, cx) || w.last_input_was_keyboard() {
+                return;
+            }
+            let mut s = state.borrow_mut();
+            if s.hovered != Some(key) || s.live.strong_count() == 0 {
+                return;
+            }
+            let Some(text) = build(cx) else { return };
+            let view = widgets::tooltip(text, w, cx);
+            s.shown = Some(Shown {
+                id: key,
+                view,
+                at: w.mouse_position(),
+            });
+            if let Some(layer) = s.layer {
+                cx.notify(layer)
+            }
+        });
+    }));
+}
+
 pub(in crate::desktop) fn target(
     row: Div,
     key: u64,

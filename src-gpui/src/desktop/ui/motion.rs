@@ -118,25 +118,6 @@ pub(super) fn shield() -> Div {
     div().absolute().top_0().left_0().size_full().occlude()
 }
 
-// Cache a settled session during a drawer transition only. On a tab change the
-// new log must participate in normal flex layout, even if no more bytes arrive.
-pub(super) fn moving_workspace(
-    log: &Entity<Lab>,
-    drawers: [f32; 2],
-    immediate: bool,
-    w: &mut Window,
-    cx: &mut App,
-) -> bool {
-    let session = w.use_keyed_state("log-motion", cx, |_, _| Cell::new(None));
-    let id = log.entity_id();
-    let changed = session.read(cx).replace(Some(id)) != Some(id);
-    if changed || immediate || !drawers.iter().any(|&t| t > 0. && t < 1.) || !enabled(cx) {
-        return false;
-    }
-    let view = log.read(cx);
-    view.sim().live() && !view.selection.dragging
-}
-
 /// Only the mask moves. The workspace reserves the final width exactly once.
 pub(super) fn drawer(
     content: impl IntoElement,

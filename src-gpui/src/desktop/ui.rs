@@ -221,12 +221,12 @@ pub(super) struct Palette {
     pub(super) primary: Hsla,
 }
 
-struct Tint {
-    base: Hsla,
-    hover: Hsla,
-    selected: Hsla,
-    edge: Hsla,
-    ink: Hsla,
+pub(super) struct Tint {
+    pub(super) base: Hsla,
+    pub(super) hover: Hsla,
+    pub(super) selected: Hsla,
+    pub(super) edge: Hsla,
+    pub(super) ink: Hsla,
 }
 
 impl Palette {
@@ -373,7 +373,7 @@ impl Palette {
         }
         p
     }
-    fn tint(self, tone: Hsla) -> Tint {
+    pub(super) fn tint(self, tone: Hsla) -> Tint {
         let (base, hover, selected, edge) = if self.dark {
             (0.16, 0.22, 0.28, 0.40)
         } else {
@@ -3664,7 +3664,7 @@ impl Console {
 }
 #[derive(Clone,Copy)]
 struct PageLayout {
-    main:f32,rail:f32,moving:bool,split:bool,hex:bool,only:bool,both:bool,
+    main:f32,rail:f32,split:bool,hex:bool,only:bool,both:bool,
     left:f32,inspect:bool,inspector_width:f32,available:f32,
 }
 impl Console {
@@ -3681,7 +3681,7 @@ impl Console {
         bands*scale+if extra>0. {extra+14.+50.*scale.max(1.)} else {(DRAFT_HEIGHT+14.)*scale.max(1.)}
     }
     fn live_page(&mut self,page:PageLayout,p:Palette,w:&mut Window,cx:&mut Context<Self>)->Div {
-        let PageLayout{main,rail,moving,split,hex,only,both,left,inspect,inspector_width,available}=page;
+        let PageLayout{main,rail,split,hex,only,both,left,inspect,inspector_width,available}=page;
         let log=self.log();
         let area = if self.tab().term.active {
             self.terminal_page(p, cx)
@@ -3718,13 +3718,19 @@ impl Console {
                 .child(self.search_bar(p, left, cx))
                 .when(!self.search, |d| d.child(motion::shield())))
         }
+        let header_height = 36. * settings::with_current(|a| a.scale());
         let mut viewport = div()
             .flex()
             .flex_col()
             .flex_1()
             .min_w_0()
             .h_full()
-            .child(self.header(p, available, cx));
+            .child(self.region(
+                Part::LogHeader,
+                band_style(header_height),
+                cx,
+                move |s, _, cx| s.header(p, available, cx).into_any_element(),
+            ));
         let empty = if hex {
             log.read(cx).doc.byte_len() == 0
         } else {
@@ -3900,7 +3906,6 @@ impl Console {
                                     .tooltip("立即显示积压日志并恢复实时滚动 · End")
                                     .on_click(cx.listener(|s, _, _, cx| {
                                         s.log().update(cx, |l, cx| l.resume(cx));
-                                        cx.notify()
                                     })),
                             ),
                     );
@@ -3914,13 +3919,13 @@ impl Console {
                         .flex_col()
                         .flex_1()
                         .min_h_0()
-                        // Reuse only during fixed-geometry motion. GPUI invalidates on
-                        // bounds, text style, hover or explicit log notifications.
-                        .child(if moving {
-                            log.clone().cached(StyleRefinement::default().size_full()).into_any_element()
-                        } else {
-                            log.clone().into_any_element()
-                        })
+                        .hover_fills_in_place()
+                        // Always cache the log view inside Part::Page so streaming
+                        // updates splice Lab in place without laying out Page chrome.
+                        .child(
+                            log.clone()
+                                .cached(StyleRefinement::default().size_full()),
+                        )
                         .reason_context(move |mut menu, _, cx| {
                             let generation = session.read(cx).generation;
                             let selected = session.read(cx).selection.range();
@@ -4279,7 +4284,6 @@ impl Render for Console {
         let immediate = self.zen || self.drag.is_some();
         let progress = motion::reveal("drawer-right", right > 0., immediate, 180, 150, w, cx);
         let rail_progress = motion::reveal("drawer-left", rail > 0., immediate, 180, 150, w, cx);
-        let moving = motion::moving_workspace(&log, [progress, rail_progress], immediate, w, cx);
         let split = log.read(cx).analysis().split;
         let hex = log.read(cx).mode == Mode::Hex;
         let only = split && main < SPLIT_WIDTH && self.table_only;
@@ -4321,7 +4325,8 @@ impl Render for Console {
             .h_full()
             .when(!theme::prism_enabled() || optics.mode == 0 || self.decoded_text(cx), |d| d.bg(p.bg))
             .overflow_hidden();
-        let page=PageLayout{main,rail,moving,split,hex,only,both,left,inspect,inspector_width,available};
+        self.regions.sync_log(&self.tabs[self.active], cx);
+        let page=PageLayout{main,rail,split,hex,only,both,left,inspect,inspector_width,available};
         let trend=&log.read(cx).sim().watch.trend;
         let plotting=trend.open&&!self.zen&&!self.decoded_text(cx);
         let focused=plotting&&trend.focus;

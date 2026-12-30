@@ -11,6 +11,7 @@ pub(super) enum Part {
     Rail,
     Rates,
     Page,
+    LogHeader,
     Details,
     Composer,
     Trend,
@@ -18,6 +19,60 @@ pub(super) enum Part {
     Offline,
     Scope,
     Status,
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct LogSnap {
+    session: EntityId,
+    split: bool,
+    hex: bool,
+    trend_open: bool,
+    trend_focus: bool,
+    has_bytes: bool,
+    empty: bool,
+    live: bool,
+    follow: bool,
+    paused_bytes: usize,
+    interval: bool,
+    has_pan: bool,
+    displayed: usize,
+    lines: usize,
+    hits: usize,
+    current: usize,
+    searching: bool,
+    selected: Option<usize>,
+    pan_bits: u32,
+}
+impl LogSnap {
+    fn read(tab: &Tab, cx: &App) -> Self {
+        let log = tab.log.read(cx);
+        let sim = log.sim();
+        let a = log.analysis();
+        let hex = log.mode == Mode::Hex;
+        let has_bytes = log.doc.byte_len() != 0;
+        let displayed = log.displayed();
+        let empty = if hex { !has_bytes } else { displayed == 0 };
+        Self {
+            session: tab.log.entity_id(),
+            split: a.split,
+            hex,
+            trend_open: sim.watch.trend.open,
+            trend_focus: sim.watch.trend.focus,
+            has_bytes,
+            empty,
+            live: sim.live(),
+            follow: sim.follow,
+            paused_bytes: sim.paused_bytes,
+            interval: a.interval.is_some(),
+            has_pan: log.pan_limit() > 0.,
+            displayed,
+            lines: log.doc.lines(),
+            hits: a.hits.len(),
+            current: a.current,
+            searching: a.progress.is_some(),
+            selected: a.selected,
+            pan_bits: a.pan.get().to_bits(),
+        }
+    }
 }
 type Draw = Box<dyn Fn(&mut Console, &mut Window, &mut Context<Console>) -> AnyElement>;
 struct Region {
@@ -39,6 +94,8 @@ pub(in crate::desktop) struct Regions {
     views: HashMap<Part, Entity<Region>>,
     pub(super) island: Option<WeakEntity<prism::feedback::Chip>>,
     rate_queued: bool,
+    log_snap: Option<LogSnap>,
+    page_pan: Option<(EntityId, bool)>,
 }
 
 impl Regions {
@@ -67,11 +124,86 @@ impl Regions {
             v.read(cx).mounted.set(false);
         }
     }
-    // Rates is nested inside Rail. A cached Rail replay skips rail_panel(),
-    // so the child does not get its own mounted flag set on every root pass.
+    // Rates is nested inside Rail, LogHeader inside Page. A cached parent
+    // replay skips mounting nested regions, so check the outer owner.
     fn visible(&self, part: Part, cx: &App) -> bool {
-        let owner = if part == Part::Rates { Part::Rail } else { part };
+        let owner = match part {
+            Part::Rates => Part::Rail,
+            Part::LogHeader => Part::Page,
+            _ => part,
+        };
         self.views.get(&owner).is_some_and(|v| v.read(cx).mounted.get())
+    }
+    pub(super) fn sync_log(&mut self, tab: &Tab, cx: &App) {
+        self.log_snap = Some(LogSnap::read(tab, cx));
+    }
+    pub(in crate::desktop) fn log_changed(
+        &mut self,
+        pane: Option<Pane>,
+        tab: &Tab,
+        cx: &mut Context<Console>,
+    ) {
+        use Part::*;
+        let next = LogSnap::read(tab, cx);
+        let Some(prev) = self.log_snap else {
+            self.log_snap = Some(next);
+            cx.notify();
+            return;
+        };
+        self.log_snap = Some(next);
+        if self.views.is_empty()
+            || prev.session != next.session
+            || prev.split != next.split
+            || prev.hex != next.hex
+            || prev.trend_open != next.trend_open
+            || prev.trend_focus != next.trend_focus
+            || prev.has_bytes != next.has_bytes
+        {
+            cx.notify();
+            return;
+        }
+        let page_chrome = prev.empty != next.empty
+            || prev.live != next.live
+            || (prev.paused_bytes > 0) != (next.paused_bytes > 0)
+            || (!next.live && prev.paused_bytes != next.paused_bytes)
+            || prev.interval != next.interval
+            || prev.has_pan != next.has_pan
+            || prev.hits != next.hits
+            || prev.current != next.current
+            || prev.searching != next.searching
+            || (next.split && prev.selected != next.selected)
+            || next.hex;
+        let header_changed = prev.displayed != next.displayed
+            || prev.lines != next.lines
+            || prev.pan_bits != next.pan_bits
+            || prev.has_pan != next.has_pan;
+        let toolbar_changed = prev.follow != next.follow
+            || prev.live != next.live
+            || (prev.paused_bytes > 0) != (next.paused_bytes > 0)
+            || (!next.live && prev.paused_bytes != next.paused_bytes);
+        let rail_changed = tab.serial.kind != ports::Kind::Physical
+            && (prev.paused_bytes != next.paused_bytes || prev.lines != next.lines);
+        self.refresh(&[Status], cx);
+        if page_chrome {
+            self.refresh(&[Page], cx);
+        } else if header_changed {
+            self.refresh(&[LogHeader], cx);
+        }
+        if toolbar_changed {
+            self.refresh(&[Toolbar], cx);
+        }
+        if rail_changed {
+            self.refresh(&[Rail], cx);
+        }
+        if next.trend_open {
+            self.refresh(&[Trend], cx);
+        }
+        if matches!(
+            pane,
+            Some(Pane::Stats | Pane::Filter | Pane::Export | Pane::Tools)
+        ) {
+            self.refresh(&[Details], cx);
+        }
     }
     pub(in crate::desktop) fn rate_status(&self, cx: &mut Context<Console>) {
         self.refresh(&[Part::Status], cx);
@@ -97,9 +229,9 @@ impl Regions {
     }
     // Equivalent of Reasonix notify_snapshot. Never defer data or decoder work.
     pub(in crate::desktop) fn sample(
-        &self,
+        &mut self,
         pane: Option<Pane>,
-        trice: bool,
+        tab: &Tab,
         log: EntityId,
         window: &Window,
         cx: &mut Context<Console>,
@@ -109,6 +241,8 @@ impl Regions {
             cx.notify();
             return;
         }
+        let trice = tab.trice.enabled;
+        let decoded = trice && !tab.term.active && tab.log.read(cx).mode != Mode::Hex;
         // Reasonix frontend/regions.rs redraw_region_alone. An isolated
         // redraw replays cached children unless they too are marked dirty.
         let redraw = |kind| {
@@ -116,12 +250,21 @@ impl Regions {
                 && view.read(cx).mounted.get()
             {
                 window.request_isolated_view_redraw(view.entity_id());
-                if kind == Page {
-                    window.request_isolated_view_redraw(log);
-                }
             }
         };
-        for kind in [Page, Trend, Channels, Scope] {
+        if self.visible(Page, cx) {
+            let split = tab.log.read(cx).analysis().split;
+            let has_pan = tab.log.read(cx).pan_limit() > 0.;
+            let pan_changed = self.page_pan != Some((log, has_pan));
+            if pan_changed {
+                self.page_pan = Some((log, has_pan));
+            }
+            if decoded || tab.term.active || split || pan_changed {
+                redraw(Page);
+            }
+            window.request_isolated_view_redraw(log);
+        }
+        for kind in [Trend, Channels, Scope] {
             redraw(kind);
         }
         if matches!(
@@ -162,6 +305,31 @@ impl Regions {
         self.refresh(&[Status, Toolbar], cx);
         if virtual_port {
             self.refresh(&[Rail], cx);
+        }
+    }
+    pub(in crate::desktop) fn counters_isolated(
+        &self,
+        tab: &Tab,
+        virtual_port: bool,
+        window: &Window,
+        cx: &App,
+    ) {
+        use Part::*;
+        let draw = |part| {
+            if let Some(view) = self.views.get(&part)
+                && self.visible(part, cx)
+            {
+                window.request_isolated_view_redraw(view.entity_id());
+            }
+        };
+        draw(Status);
+        draw(Toolbar);
+        let decoded = tab.trice.enabled && !tab.term.active && tab.log.read(cx).mode != Mode::Hex;
+        if !tab.term.active && !decoded {
+            draw(LogHeader);
+        }
+        if virtual_port {
+            draw(Rail);
         }
     }
     pub(in crate::desktop) fn batch(&self, cx: &mut Context<Console>) {

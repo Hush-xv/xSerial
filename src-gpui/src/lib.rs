@@ -861,7 +861,7 @@ fn keyword_marks(text: &str, cx: &App) -> Vec<(std::ops::Range<usize>, Highlight
     marks.sort_by_key(|(r, _)| r.start);
     marks
 }
-fn make_row(lab: &Lab, view: &Entity<Lab>, i: usize, cx: &App) -> Div {
+fn make_row(lab: &Lab, view: &Entity<Lab>, i: usize, cx: &App) -> AnyElement {
     let i = lab.source(i);
     let doc = &lab.doc;
     let mode = lab.mode;
@@ -877,7 +877,7 @@ fn make_row(lab: &Lab, view: &Entity<Lab>, i: usize, cx: &App) -> Div {
         doc.row_range(i).end
     };
     if hex && lab.simulation.is_some() {
-        return lab.hex_fragment(view, start, end, cx);
+        return lab.hex_fragment(view, start, end, cx).into_any_element();
     }
     if mode == Mode::B && lab.simulation.is_none() && end - start > serial_core::WIDE {
         let h = &lab.uniform.0.borrow().base_handle;
@@ -892,7 +892,8 @@ fn make_row(lab: &Lab, view: &Entity<Lab>, i: usize, cx: &App) -> Div {
             .w(px((end - start) as f32 * lab.advance))
             .h(px(lab.line_px()))
             .pl(px((lo - start) as f32 * lab.advance))
-            .child(make_fragment(lab, view, i, lo..hi, cx));
+            .child(make_fragment(lab, view, i, lo..hi, cx))
+            .into_any_element();
     }
     make_fragment(lab, view, i, start..end, cx)
 }
@@ -902,7 +903,7 @@ fn make_fragment(
     i: usize,
     range: std::ops::Range<usize>,
     cx: &App,
-) -> Div {
+) -> AnyElement {
     let doc = &lab.doc;
     let mode = lab.mode;
     let hex = mode == Mode::Hex;
@@ -986,9 +987,28 @@ fn make_fragment(
             });
         }
     }
+    let map = Arc::new(map);
+    if let Some(sim) = &lab.simulation
+        && matches!(mode, Mode::Flow | Mode::B)
+    {
+        let sel_range = lab.selection.range();
+        let row_selected = !hex && sel_range.start < end && sel_range.end > start;
+        return sim.build_log_row(
+            view,
+            doc,
+            i,
+            mode,
+            start,
+            end,
+            row_selected,
+            text.into(),
+            marks,
+            map,
+            cx,
+        );
+    }
     let numeric = lab.simulation.is_some() && matches!(mode, Mode::Flow | Mode::B);
     let (text, layout) = log_numbers::row_text(text.into(), marks, numeric);
-    let map = Arc::new(map);
     let at = move |mut pos: Point<Pixels>, dragging_origin: Option<usize>| {
         let layout = layout.borrow();
         let bounds = layout.bounds();
@@ -1072,11 +1092,11 @@ fn make_fragment(
             }
         });
     if mode == Mode::Flow {
-        row
+        row.into_any_element()
     } else if mode == Mode::C {
-        row.h(height(&doc.row(i)).height)
+        row.h(height(&doc.row(i)).height).into_any_element()
     } else {
-        row.h(px(lab.line_px())).whitespace_nowrap()
+        row.h(px(lab.line_px())).whitespace_nowrap().into_any_element()
     }
 }
 impl Render for Lab {
@@ -1111,7 +1131,7 @@ impl Render for Lab {
                 .size_full()
                 .into_any_element(),
             Mode::Flow => list(self.flow.clone(), move |i, _, cx| {
-                view.read(cx).flow_item(&view, i, cx).into_any_element()
+                view.read(cx).flow_item(&view, i, cx)
             })
             .size_full()
             .when_some(self.width_override, |el, width| el.w(px(width)))
