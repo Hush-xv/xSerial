@@ -18,6 +18,7 @@ pub(super) struct Session {
     pub storage_form:Option<[Entity<InputState>;4]>,
     pub trend: trend::Trend,
     pub binary_ids: Vec<u64>,
+    pub derived: Vec<serial_core::dsp::DerivedSpec>,
     pub worker: Option<Worker>,
     pub rules: Vec<Rule>,
     pub report: Report,
@@ -236,11 +237,34 @@ impl Session {
     }
     pub fn remove(&mut self, id: u64) {
         self.binary_ids.retain(|v| *v != id);
-        if self.num_trigger.is_some_and(|c| c.channel_id == id) {
+        let mut dropped = vec![id];
+        let mut changed = true;
+        while changed {
+            changed = false;
+            self.derived.retain(|d| {
+                let drop_it =
+                    dropped.contains(&d.id) || dropped.iter().any(|&x| d.depends_on(x));
+                if drop_it {
+                    if !dropped.contains(&d.id) {
+                        dropped.push(d.id);
+                    }
+                    changed = true;
+                    false
+                } else {
+                    true
+                }
+            });
+        }
+        if self
+            .num_trigger
+            .is_some_and(|c| dropped.contains(&c.channel_id))
+        {
             self.num_trigger = None;
             self.num_trigger_hit = None;
         }
-        self.trend.remove(id);
+        for &cid in &dropped {
+            self.trend.remove(cid);
+        }
         self.rules.retain(|r| r.id != id);
         self.send(Action::Remove(id));
         if self.rules.is_empty() && self.trend.channels.is_empty() {
@@ -250,6 +274,89 @@ impl Session {
         self.detail = None;
         self.confirm = None;
         self.message.clear();
+    }
+    pub fn add_derived(
+        &mut self,
+        op: serial_core::dsp::DerivedOp,
+        src_a: u64,
+        src_b: Option<u64>,
+        unit_override: String,
+    ) -> Result<u64, String> {
+        if self.rules.len() + self.trend.channels.len() >= 16 {
+            return Err("观察项合计最多 16 个".into());
+        }
+        let (a_name, a_unit, a_tx) = self
+            .trend
+            .channels
+            .iter()
+            .find(|c| c.map.id == src_a)
+            .map(|c| (c.map.name.clone(), c.map.unit.clone(), c.tx))
+            .ok_or("源通道 A 不存在")?;
+        let ch_b = if op.is_binary() {
+            let bid = src_b.ok_or("双通道运算需选择通道 B")?;
+            Some(
+                self.trend
+                    .channels
+                    .iter()
+                    .find(|c| c.map.id == bid)
+                    .map(|c| (c.map.id, c.map.name.clone()))
+                    .ok_or("源通道 B 不存在")?,
+            )
+        } else {
+            None
+        };
+        if self.worker.is_none() {
+            self.worker = Some(
+                Worker::start(self.online.then_some(self.segment))
+                    .map_err(|e| e.to_string())?,
+            );
+        }
+        self.next += 1;
+        let id = self.next;
+        let tag = op.short_tag();
+        let name = if let Some((_, b_name)) = &ch_b {
+            format!("{a_name}{tag}{b_name}")
+        } else {
+            format!("{a_name} · {tag}")
+        };
+        let trimmed_unit = unit_override.trim();
+        let unit = if !trimmed_unit.is_empty() {
+            trimmed_unit.chars().take(12).collect()
+        } else if !matches!(
+            op,
+            serial_core::dsp::DerivedOp::Mul | serial_core::dsp::DerivedOp::Div
+        ) {
+            a_unit
+        } else {
+            String::new()
+        };
+        let spec = serial_core::dsp::DerivedSpec {
+            id,
+            op,
+            src_a,
+            src_b: ch_b.as_ref().map(|(bid, _)| *bid),
+            name: name.clone(),
+            unit: unit.clone(),
+        };
+        self.trend.channels.push(trend::Channel {
+            source: Arc::from("衍生计算（无损）"),
+            codec: 0,
+            map: serial_core::numeric::Mapping {
+                id,
+                group: format!("derived_{id}"),
+                name,
+                unit,
+                scale: 1.0,
+                offset: 0.0,
+            },
+            tx: a_tx,
+            visible: true,
+        });
+        self.derived.push(spec.clone());
+        self.send(Action::AddDerived(spec));
+        self.poll_at = None;
+        self.message = "已添加无损衍生通道（原始通道数值不受影响）".into();
+        Ok(id)
     }
     pub fn observe(
         &mut self,

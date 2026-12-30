@@ -1354,11 +1354,53 @@ impl Console {
                     s.log().update(cx, |l, cx| {
                         let t = &mut l.sim_mut().watch.trend;
                         t.trigger_open ^= true;
+                        if t.trigger_open {
+                            t.derived_open = false;
+                        }
                         if let Some(inp) = inputs {
                             t.trigger_inputs = Some(inp);
                         }
                         if t.trigger_channel.is_none() {
                             t.trigger_channel = t.active();
+                        }
+                        cx.notify();
+                    });
+                    cx.notify();
+                })),
+            )
+            .child(
+                mark(
+                    btn("nderived", "衍生")
+                        .tooltip("新增无损衍生数学通道或实时去噪滤波（原值不受影响）"),
+                    t.derived_open || !a.derived.is_empty(),
+                    p,
+                )
+                .on_click(cx.listener(|s, _, w, cx| {
+                    let need_inputs = {
+                        let t = &s.tab().log.read(cx).sim().watch.trend;
+                        !t.derived_open && t.derived_inputs.is_none()
+                    };
+                    let inputs = need_inputs.then(|| {
+                        [practical::field("0.2", w, cx), practical::field("", w, cx)]
+                    });
+                    s.log().update(cx, |l, cx| {
+                        let t = &mut l.sim_mut().watch.trend;
+                        t.derived_open ^= true;
+                        if t.derived_open {
+                            t.trigger_open = false;
+                        }
+                        if let Some(inp) = inputs {
+                            t.derived_inputs = Some(inp);
+                        }
+                        if t.derived_a.is_none() {
+                            t.derived_a = t.channels.first().map(|c| c.map.id);
+                        }
+                        if t.derived_b.is_none() {
+                            t.derived_b = t
+                                .channels
+                                .get(1)
+                                .or_else(|| t.channels.first())
+                                .map(|c| c.map.id);
                         }
                         cx.notify();
                     });
@@ -1531,6 +1573,143 @@ impl Console {
                     );
             }
             body = body.child(trig_bar);
+        }
+        if t.derived_open && !t.channels.is_empty() {
+            let op_idx = t.derived_op.min(serial_core::dsp::DerivedOp::NAMES.len() - 1);
+            let is_binary = op_idx <= 3;
+            let needs_param = matches!(op_idx, 8 | 9);
+            let ch_names: Vec<String> = t.channels.iter().map(|c| c.map.name.clone()).collect();
+            let sel_a = t.derived_a.unwrap_or(t.channels[0].map.id);
+            let idx_a = t
+                .channels
+                .iter()
+                .position(|c| c.map.id == sel_a)
+                .unwrap_or(0);
+            let sel_b = t
+                .derived_b
+                .unwrap_or_else(|| t.channels.get(1).unwrap_or(&t.channels[0]).map.id);
+            let idx_b = t
+                .channels
+                .iter()
+                .position(|c| c.map.id == sel_b)
+                .unwrap_or(0);
+            let mut d_bar = band(p, 32.)
+                .gap_1()
+                .child(choices(
+                    self.log(),
+                    btn("nderived-op", serial_core::dsp::DerivedOp::NAMES[op_idx]),
+                    serial_core::dsp::DerivedOp::NAMES
+                        .map(String::from)
+                        .to_vec(),
+                    op_idx,
+                    cx,
+                    |s, i, w, cx| {
+                        s.log().update(cx, |l, cx| {
+                            let t = &mut l.sim_mut().watch.trend;
+                            t.derived_op = i;
+                            if let Some(inp) = &t.derived_inputs {
+                                let default_param = if i == 9 { "8" } else { "0.2" };
+                                if matches!(i, 8 | 9) {
+                                    inp[0].update(cx, |v, cx| v.set_value(default_param, w, cx));
+                                }
+                            }
+                            cx.notify();
+                        });
+                        cx.notify();
+                    },
+                ))
+                .child(div().text_size(px(12.)).text_color(p.sub).child("A"))
+                .child(choices(
+                    self.log(),
+                    btn("nderived-a", ch_names[idx_a].clone()),
+                    ch_names.clone(),
+                    idx_a,
+                    cx,
+                    |s, i, _, cx| {
+                        s.watch_change(cx, |a| {
+                            if let Some(c) = a.trend.channels.get(i) {
+                                a.trend.derived_a = Some(c.map.id);
+                            }
+                        });
+                    },
+                ));
+            if is_binary {
+                d_bar = d_bar
+                    .child(div().text_size(px(12.)).text_color(p.sub).child("B"))
+                    .child(choices(
+                        self.log(),
+                        btn("nderived-b", ch_names[idx_b].clone()),
+                        ch_names,
+                        idx_b,
+                        cx,
+                        |s, i, _, cx| {
+                            s.watch_change(cx, |a| {
+                                if let Some(c) = a.trend.channels.get(i) {
+                                    a.trend.derived_b = Some(c.map.id);
+                                }
+                            });
+                        },
+                    ));
+            }
+            if let Some(inputs) = &t.derived_inputs {
+                if needs_param {
+                    d_bar = d_bar
+                        .child(
+                            div()
+                                .text_size(px(12.))
+                                .text_color(p.sub)
+                                .child(if op_idx == 8 { "α" } else { "窗口" }),
+                        )
+                        .child(div().w(px(48.)).child(widgets::input(&inputs[0]).small()));
+                }
+                d_bar = d_bar
+                    .child(div().text_size(px(12.)).text_color(p.sub).child("单位"))
+                    .child(div().w(px(46.)).child(widgets::input(&inputs[1]).small()));
+            }
+            d_bar = d_bar.child(
+                btn("nderived-add", "添加")
+                    .text_color(p.accent)
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        let req = {
+                            let l = s.tab().log.read(cx);
+                            let tr = &l.sim().watch.trend;
+                            let op_i = tr.derived_op;
+                            let param = tr
+                                .derived_inputs
+                                .as_ref()
+                                .and_then(|inp| inp[0].read(cx).value().trim().parse::<f64>().ok())
+                                .unwrap_or(if op_i == 9 { 8.0 } else { 0.2 });
+                            let unit = tr
+                                .derived_inputs
+                                .as_ref()
+                                .map(|inp| inp[1].read(cx).value().to_string())
+                                .unwrap_or_default();
+                            let op = serial_core::dsp::DerivedOp::from_index(op_i, param);
+                            let a_id = tr
+                                .derived_a
+                                .or_else(|| tr.channels.first().map(|c| c.map.id));
+                            let b_id = op.is_binary().then(|| {
+                                tr.derived_b.or_else(|| {
+                                    tr.channels
+                                        .get(1)
+                                        .or_else(|| tr.channels.first())
+                                        .map(|c| c.map.id)
+                                })
+                            }).flatten();
+                            a_id.map(|a_id| (op, a_id, b_id, unit))
+                        };
+                        s.watch_change(cx, |a| {
+                            if let Some((op, a_id, b_id, unit)) = req {
+                                if let Err(e) = a.add_derived(op, a_id, b_id, unit) {
+                                    a.message = e;
+                                } else {
+                                    a.trend.derived_open = false;
+                                }
+                            }
+                        });
+                    })),
+            );
+            body = body.child(d_bar);
         }
         if focus {
             body = body.child(
@@ -2180,6 +2359,48 @@ impl Console {
         cx.notify()
     }
 
+    fn compute_fft_async(&self, cx: &mut Context<Self>) {
+        let log = self.log();
+        let req = log.update(cx, |l, cx| {
+            let a = &mut l.sim_mut().watch;
+            let scope = a
+                .trend
+                .pair
+                .and_then(Pair::span)
+                .or(a.trend.range)
+                .or_else(|| a.window())?;
+            let id = a.trend.active()?;
+            let series = a.series(id)?.clone();
+            let window = a.trend.fft_window;
+            let key = (id, scope.0, scope.1, window, series.points.len());
+            a.trend.fft_rev = a.trend.fft_rev.wrapping_add(1);
+            let rev = a.trend.fft_rev;
+            a.trend.fft_key = Some(key);
+            a.trend.fft_busy = true;
+            cx.notify();
+            Some((rev, series, scope, window))
+        });
+        let Some((rev, series, scope, window)) = req else {
+            return;
+        };
+        cx.spawn(async move |_, cx| {
+            let result = cx
+                .background_spawn(async move {
+                    serial_core::dsp::compute_fft(&series, scope, window).map(Arc::new)
+                })
+                .await;
+            log.update(cx, |l, cx| {
+                let t = &mut l.sim_mut().watch.trend;
+                if t.fft_rev == rev {
+                    t.fft_busy = false;
+                    t.fft_result = result;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
     fn trend_detail(&self, mut d: Div, p: Palette, cx: &Context<Self>) -> Div {
         let l = self.tab().log.read(cx);
         let a = &l.sim().watch;
@@ -2481,6 +2702,61 @@ impl Console {
                         }
                         d = d.child(r)
                     }
+                    if let Some(ext) = interval_metrics(series, scope) {
+                        d = d
+                            .child(rule(p))
+                            .child(
+                                row()
+                                    .h_7()
+                                    .gap_2()
+                                    .child("交流有效值 (AC RMS)")
+                                    .child(spacer())
+                                    .child(
+                                        mono(format!("{} {}", num(ext.ac_rms), c.map.unit))
+                                            .font_weight(FontWeight::SEMIBOLD),
+                                    ),
+                            )
+                            .child(
+                                row()
+                                    .h_7()
+                                    .gap_2()
+                                    .child("分位数 P5 / P50")
+                                    .child(spacer())
+                                    .child(mono(format!("{} / {}", num(ext.p5), num(ext.p50)))),
+                            )
+                            .child(
+                                row()
+                                    .h_7()
+                                    .gap_2()
+                                    .child("分位数 P95 / P99")
+                                    .child(spacer())
+                                    .child(mono(format!("{} / {}", num(ext.p95), num(ext.p99)))),
+                            );
+                        if let Some(hz) = ext.zero_cross_hz {
+                            let duty_text = ext
+                                .duty_cycle
+                                .map(|dc| format!(" · 占空比 {:.1}%", dc * 100.0))
+                                .unwrap_or_default();
+                            d = d.child(
+                                row()
+                                    .h_7()
+                                    .gap_2()
+                                    .child("过零主频")
+                                    .child(spacer())
+                                    .child(mono(format!("{hz:.2} Hz{duty_text}"))),
+                            );
+                        }
+                        if let Some(os) = ext.overshoot_pct {
+                            d = d.child(
+                                row()
+                                    .h_7()
+                                    .gap_2()
+                                    .child("阶跃超调")
+                                    .child(spacer())
+                                    .child(mono(format!("{os:.1}%")).text_color(p.tx)),
+                            );
+                        }
+                    }
                 }
             } else if let Some(c) = t.cursor {
                 d = d.child(
@@ -2599,6 +2875,214 @@ impl Console {
                             },
                         )))
                     }
+                }
+            }
+        }
+        if t.locked || t.range.is_some() || t.pair.and_then(Pair::span).is_some() {
+            let active_ch = t.channels.iter().find(|c| Some(c.map.id) == t.active());
+            let cur_key = active_ch.and_then(|c| {
+                let s = a.series(c.map.id)?;
+                Some((c.map.id, scope.0, scope.1, t.fft_window, s.points.len()))
+            });
+            let stale = cur_key.is_some() && t.fft_key != cur_key;
+            d = d.child(rule(p)).child(
+                row()
+                    .child(head("频谱 FFT"))
+                    .child(spacer())
+                    .child(
+                        btn("nfft-toggle", if t.fft_open { "收起" } else { "展开" })
+                            .text_color(p.accent)
+                            .tooltip("在后台对当前冻结区间原始样本计算 Radix-2 FFT 频谱")
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                let opened = s.log().update(cx, |l, cx| {
+                                    let t = &mut l.sim_mut().watch.trend;
+                                    t.fft_open ^= true;
+                                    cx.notify();
+                                    t.fft_open
+                                });
+                                if opened {
+                                    s.compute_fft_async(cx);
+                                }
+                                cx.notify();
+                            })),
+                    ),
+            );
+            if t.fft_open {
+                let win_idx = usize::from(t.fft_window == serial_core::dsp::WindowKind::FlatTop);
+                d = d.child(
+                    row()
+                        .gap_1()
+                        .child(
+                            btn("nfft-win", serial_core::dsp::WindowKind::NAMES[win_idx])
+                                .tooltip("切换窗函数：Hann（频率分辨） / Flat-top（幅值精度）")
+                                .on_click(cx.listener(|s, _, _, cx| {
+                                    s.log().update(cx, |l, cx| {
+                                        let t = &mut l.sim_mut().watch.trend;
+                                        t.fft_window = match t.fft_window {
+                                            serial_core::dsp::WindowKind::Hann => {
+                                                serial_core::dsp::WindowKind::FlatTop
+                                            }
+                                            serial_core::dsp::WindowKind::FlatTop => {
+                                                serial_core::dsp::WindowKind::Hann
+                                            }
+                                        };
+                                        cx.notify();
+                                    });
+                                    s.compute_fft_async(cx);
+                                    cx.notify();
+                                })),
+                        )
+                        .child(
+                            btn("nfft-scale", if t.fft_db { "dB" } else { "幅值" })
+                                .tooltip("切换纵轴显示（线性幅值 / 对数 dB）")
+                                .on_click(cx.listener(|s, _, _, cx| {
+                                    s.watch_change(cx, |a| a.trend.fft_db ^= true);
+                                })),
+                        )
+                        .child(spacer())
+                        .child(
+                            mark(
+                                btn("nfft-refresh", if t.fft_busy { "计算中…" } else { "刷新" }),
+                                stale && !t.fft_busy,
+                                p,
+                            )
+                            .disabled(t.fft_busy)
+                            .on_click(cx.listener(|s, _, _, cx| s.compute_fft_async(cx))),
+                        ),
+                );
+                if let Some(sp) = t.fft_result.clone() {
+                    let unit = active_ch.map(|c| c.map.unit.as_str()).unwrap_or("");
+                    let basis_line = match sp.basis {
+                        serial_core::dsp::TimeBasis::DeviceClock { fs_hz, .. } => div()
+                            .text_size(px(11.))
+                            .text_color(p.blue)
+                            .child(format!(
+                                "设备时钟 · fs ≈ {fs_hz:.1} Hz · N={} · Δf={:.2} Hz",
+                                sp.n, sp.df_hz
+                            )),
+                        serial_core::dsp::TimeBasis::HostEstimated { fs_hz, jitter_cv } => div()
+                            .text_size(px(11.))
+                            .text_color(p.tx)
+                            .child(format!(
+                                "主机时间戳估算 · fs ≈ {fs_hz:.1} Hz · 抖动 {:.0}%（受 USB 抖动限制）",
+                                jitter_cv * 100.0
+                            )),
+                    };
+                    let sp_draw = sp.clone();
+                    let use_db = t.fft_db;
+                    let nyquist = sp.basis.fs_hz() * 0.5;
+                    d = d
+                        .child(basis_line)
+                        .child(
+                            div()
+                                .w_full()
+                                .h(px(92.))
+                                .rounded(px(6.))
+                                .bg(p.bg)
+                                .border_1()
+                                .border_color(p.edge)
+                                .overflow_hidden()
+                                .child(
+                                    canvas(
+                                        |_, _, _| (),
+                                        move |bounds, _, w, _| {
+                                            let bw = f32::from(bounds.size.width).max(1.);
+                                            let bh = f32::from(bounds.size.height).max(1.);
+                                            // Subtle 25/50/75% horizontal guide lines.
+                                            for frac in [0.25f32, 0.5, 0.75] {
+                                                let gy = bounds.origin.y + px(bh * frac);
+                                                w.paint_quad(fill(
+                                                    Bounds::new(
+                                                        point(bounds.origin.x, gy),
+                                                        size(bounds.size.width, px(1.)),
+                                                    ),
+                                                    p.edge.opacity(0.45),
+                                                ));
+                                            }
+                                            let vals = if use_db {
+                                                &sp_draw.db
+                                            } else {
+                                                &sp_draw.amplitudes
+                                            };
+                                            if vals.len() <= 2 {
+                                                return;
+                                            }
+                                            // Skip DC bin 0 for spectrum display.
+                                            let data = &vals[1..];
+                                            let (lo, hi) = if use_db {
+                                                let max_db = data
+                                                    .iter()
+                                                    .copied()
+                                                    .fold(f64::NEG_INFINITY, f64::max)
+                                                    .max(-100.0);
+                                                (max_db - 80.0, max_db + 2.0)
+                                            } else {
+                                                let max_a = data
+                                                    .iter()
+                                                    .copied()
+                                                    .fold(0.0f64, f64::max)
+                                                    .max(1e-9);
+                                                (0.0, max_a * 1.05)
+                                            };
+                                            let span_y = (hi - lo).max(1e-9);
+                                            let cols = (bw as usize).clamp(1, 256);
+                                            let col_w = bw / cols as f32;
+                                            for col in 0..cols {
+                                                let i0 = col * data.len() / cols;
+                                                let i1 = ((col + 1) * data.len() / cols)
+                                                    .max(i0 + 1)
+                                                    .min(data.len());
+                                                let peak = data[i0..i1]
+                                                    .iter()
+                                                    .copied()
+                                                    .fold(f64::NEG_INFINITY, f64::max);
+                                                let norm = ((peak - lo) / span_y).clamp(0.0, 1.0) as f32;
+                                                let bar_h = (norm * (bh - 6.)).max(1.);
+                                                let bx = bounds.origin.x + px(col as f32 * col_w);
+                                                let by = bounds.bottom() - px(bar_h);
+                                                w.paint_quad(fill(
+                                                    Bounds::new(
+                                                        point(bx, by),
+                                                        size(px(col_w.max(1.2)), px(bar_h)),
+                                                    ),
+                                                    p.accent.opacity(0.85),
+                                                ));
+                                            }
+                                        },
+                                    )
+                                    .size_full(),
+                                ),
+                        )
+                        .child(
+                            row()
+                                .text_size(px(11.))
+                                .text_color(p.sub)
+                                .child("0 Hz")
+                                .child(spacer())
+                                .child(format!("{nyquist:.1} Hz")),
+                        );
+                    for (idx, pk) in sp.peaks.iter().enumerate() {
+                        d = d.child(
+                            row()
+                                .h_6()
+                                .gap_2()
+                                .child(format!("峰值 #{}", idx + 1))
+                                .child(spacer())
+                                .child(mono(format!(
+                                    "{:.2} Hz · {} {unit} ({:.1} dB)",
+                                    pk.freq_hz,
+                                    num(pk.amplitude),
+                                    pk.db
+                                ))),
+                        );
+                    }
+                } else if !t.fft_busy {
+                    d = d.child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(p.sub)
+                            .child("需至少 64 个区间原始样本才能计算 FFT 频谱"),
+                    );
                 }
             }
         }

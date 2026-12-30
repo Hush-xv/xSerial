@@ -255,6 +255,18 @@ pub struct Trend {
     pub trigger_kind: usize,
     pub trigger_channel: Option<u64>,
     pub trigger_inputs: Option<[Entity<InputState>; 3]>,
+    pub derived_open: bool,
+    pub derived_op: usize,
+    pub derived_a: Option<u64>,
+    pub derived_b: Option<u64>,
+    pub derived_inputs: Option<[Entity<InputState>; 2]>,
+    pub fft_open: bool,
+    pub fft_window: serial_core::dsp::WindowKind,
+    pub fft_db: bool,
+    pub fft_rev: u64,
+    pub fft_key: Option<(u64, Instant, Instant, serial_core::dsp::WindowKind, usize)>,
+    pub fft_busy: bool,
+    pub fft_result: Option<Arc<serial_core::dsp::Spectrum>>,
 }
 impl Default for Trend {
     fn default() -> Self {
@@ -287,6 +299,18 @@ impl Default for Trend {
             trigger_kind: 0,
             trigger_channel: None,
             trigger_inputs: None,
+            derived_open: false,
+            derived_op: 2, // default A × B
+            derived_a: None,
+            derived_b: None,
+            derived_inputs: None,
+            fft_open: false,
+            fft_window: serial_core::dsp::WindowKind::Hann,
+            fft_db: false,
+            fft_rev: 0,
+            fft_key: None,
+            fft_busy: false,
+            fft_result: None,
         }
     }
 }
@@ -337,7 +361,10 @@ impl Trend {
         self.cursor = None;
         self.range = None;
         self.drag = None;
-        self.locked = false
+        self.locked = false;
+        self.fft_key = None;
+        self.fft_busy = false;
+        self.fft_result = None;
     }
     pub fn active(&self) -> Option<u64> {
         self.selected
@@ -771,6 +798,38 @@ pub fn stats(series: &Series, range: (Instant, Instant)) -> Option<Stats> {
     result
 }
 
+pub fn interval_metrics(
+    series: &Series,
+    range: (Instant, Instant),
+) -> Option<serial_core::dsp::IntervalMetrics> {
+    type Entry = (
+        std::sync::Weak<History>,
+        (Instant, Instant),
+        Option<serial_core::dsp::IntervalMetrics>,
+    );
+    thread_local! {
+        static METRICS_CACHE: std::cell::RefCell<std::collections::VecDeque<Entry>> =
+            const { std::cell::RefCell::new(std::collections::VecDeque::new()) };
+    }
+    let weak = std::sync::Arc::downgrade(&series.points);
+    if let Some(hit) = METRICS_CACHE.with_borrow(|cache| {
+        cache
+            .iter()
+            .find(|(k, r, _)| k.ptr_eq(&weak) && *r == range)
+            .map(|x| x.2)
+    }) {
+        return hit;
+    }
+    let result = serial_core::dsp::analyze_interval(series, range);
+    METRICS_CACHE.with_borrow_mut(|cache| {
+        if cache.len() >= 64 {
+            cache.pop_front();
+        }
+        cache.push_back((weak, range, result));
+    });
+    result
+}
+
 #[cfg(test)]
 mod p0_2_browse_tests {
     use super::{Channel, stats};
@@ -847,5 +906,20 @@ mod p0_2_browse_tests {
         // Safe trend height always preserves >= MIN_LOG_HEIGHT (160 px) for the log list.
         let h = super::safe_trend_height(450.0, 760.0, 380.0);
         assert!(760.0 - 380.0 - h >= super::MIN_LOG_HEIGHT - 0.5, "trend height {h} squeezed log below 160px");
+
+        // Cached interval_metrics returns AC RMS & percentiles matching raw series.
+        let m = super::interval_metrics(session.series(1).unwrap(), (v0, v1)).unwrap();
+        assert_eq!(m.count, 2);
+        assert!((m.ac_rms - 0.5).abs() < 1e-6);
+
+        // Derived channel registration & source-removal cascade keep session & UI in sync.
+        let did = session
+            .add_derived(serial_core::dsp::DerivedOp::Median3, 1, None, String::new())
+            .expect("derived channel added");
+        assert!(session.trend.channels.iter().any(|c| c.map.id == did));
+        assert_eq!(session.derived.len(), 1);
+        session.remove(1);
+        assert!(!session.trend.channels.iter().any(|c| c.map.id == did));
+        assert!(session.derived.is_empty());
     }
 }
