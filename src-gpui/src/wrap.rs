@@ -110,6 +110,7 @@ impl Lab {
         self.wrap.anchor = Some((self.flow_top(), anchor));
     }
     pub(super) fn seek(&mut self, byte: usize, cx: &mut Context<Self>) {
+        self.cancel_log_glides();
         let row = self.doc.row_at(byte).unwrap_or(0);
         match self.mode {
             Mode::Flow => {

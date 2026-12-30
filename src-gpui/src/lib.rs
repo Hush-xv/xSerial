@@ -80,6 +80,8 @@ struct Lab {
     offsets: Vec<u64>,
     flow: ListState,
     flow_doc: std::sync::Weak<Document>,
+    flow_glide: Rc<std::cell::RefCell<desktop::scroll::FlowSmoothScroll>>,
+    tail_pace: Rc<std::cell::RefCell<desktop::scroll::TailPace>>,
     heights: Rc<Vec<Size<Pixels>>>,
     selection: selection::Anchor,
     autoscroll: AutoScroll,
@@ -119,11 +121,13 @@ impl Lab {
             doc,
             query,
             editor: None,
-            uniform: UniformListScrollHandle::new(),
+            uniform: desktop::scroll::new_isolated_uniform(),
             variable: VirtualListScrollHandle::new(),
             offsets: Vec::new(),
             flow: ListState::new(0, ListAlignment::Top, px(44.)),
             flow_doc: std::sync::Weak::new(),
+            flow_glide: Default::default(),
+            tail_pace: Default::default(),
             heights: Rc::new(Vec::new()),
             selection: selection::Anchor::default(),
             autoscroll: AutoScroll::default(),
@@ -295,7 +299,45 @@ impl Lab {
             window.set_window_title(&format!("xSerial  ·  离线模拟  /  {:?}", self.mode));
         }
     }
+    pub(crate) fn cancel_log_glides(&self) {
+        self.flow_glide.borrow_mut().cancel();
+        self.tail_pace.borrow_mut().uniform_pending = false;
+    }
+
+    pub(crate) fn scroll_to_row(
+        &mut self,
+        index: usize,
+        strategy: ScrollStrategy,
+        smooth: bool,
+        cx: &mut Context<Self>,
+    ) {
+        self.cancel_log_glides();
+        let total = if self.mode == Mode::Hex {
+            self.byte_count().div_ceil(self.hex_stride())
+        } else {
+            self.displayed()
+        };
+        if total == 0 {
+            return;
+        }
+        let target = index.min(total - 1);
+        if matches!(self.mode, Mode::B | Mode::Hex) {
+            let from = probe::first_row(self, cx).unwrap_or(0);
+            let did_glide = smooth
+                && desktop::scroll::motion_allowed(cx)
+                && desktop::scroll::should_glide_distance(from, target)
+                && desktop::scroll::glide_uniform_row(&self.uniform, target, total, strategy);
+            if !did_glide {
+                self.uniform.scroll_to_item(target, strategy);
+            }
+            cx.notify();
+        } else {
+            self.jump(target, cx);
+        }
+    }
+
     fn jump(&mut self, i: usize, cx: &mut Context<Self>) {
+        self.cancel_log_glides();
         match self.mode {
             Mode::A => {
                 if let Some(ed) = &self.editor {
@@ -1204,6 +1246,7 @@ impl Render for Lab {
                         return;
                     }
                     // Blank space below the last row: start drag selection from document end.
+                    this.cancel_log_glides();
                     this.focus.focus(w, cx);
                     this.selection.start(this.byte_count(), e.modifiers.shift);
                     this.status.clear();
@@ -1296,23 +1339,39 @@ impl Render for Lab {
                     }
                     let top = probe::first_row(this, cx).unwrap_or(0);
                     let page = 20isize;
-                    let target = match e.keystroke.key.as_str() {
-                        "home" => Some(0usize),
-                        "up" => Some(top.saturating_sub(1)),
-                        "down" => Some((top + 1).min(total - 1)),
-                        "pageup" => Some(top.saturating_add_signed(-page).min(total - 1)),
-                        "pagedown" => Some(top.saturating_add_signed(page).min(total - 1)),
-                        _ => None,
+                    if this.mode == Mode::Flow
+                        && matches!(e.keystroke.key.as_str(), "pageup" | "pagedown")
+                        && desktop::scroll::motion_allowed(cx)
+                    {
+                        let vh = f32::from(this.flow.viewport_bounds().size.height).max(200.0);
+                        let delta = vh * 0.85
+                            * if e.keystroke.key == "pageup" { -1.0 } else { 1.0 };
+                        this.flow_glide.borrow_mut().add_delta(delta, Instant::now());
+                        cx.stop_propagation();
+                        cx.notify();
+                        return;
+                    }
+                    let (target, smooth) = match e.keystroke.key.as_str() {
+                        "home" => (Some(0usize), true),
+                        "up" => (Some(top.saturating_sub(1)), false),
+                        "down" => (Some((top + 1).min(total - 1)), false),
+                        "pageup" => (Some(top.saturating_add_signed(-page).min(total - 1)), true),
+                        "pagedown" => (Some(top.saturating_add_signed(page).min(total - 1)), true),
+                        _ => (None, false),
                     };
                     if let Some(row) = target {
-                        this.jump(row, cx);
+                        if smooth && matches!(this.mode, Mode::B | Mode::Hex) {
+                            this.scroll_to_row(row, ScrollStrategy::Top, true, cx);
+                        } else {
+                            this.jump(row, cx);
+                        }
                         cx.stop_propagation();
                         cx.notify();
                     }
                 }
             }))
             .child(if self.simulation.is_some() {
-                self.desktop_list(body, cx).into_any_element()
+                self.desktop_list(body, window, cx).into_any_element()
             } else {
                 body
             })

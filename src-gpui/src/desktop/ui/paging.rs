@@ -19,7 +19,7 @@ pub(super) fn scroll_top_for(
 /// Glides `list`, of `rows` rows, so that the row at `index` shows, measured
 /// from where a running glide is heading. Returns `false` when the list is not
 /// laid out yet or `rows` is zero.
-pub(super) fn glide_to_row(
+pub(in crate::desktop) fn glide_to_row(
     list: &UniformListScrollHandle,
     index: usize,
     rows: usize,

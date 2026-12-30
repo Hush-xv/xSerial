@@ -532,12 +532,13 @@ impl Lab {
                 .clone()
         };
         let refresh = self.analysis().refresh_query || !self.query_text.is_empty();
+        self.cancel_log_glides();
         self.clear_results();
         if self.mode == Mode::Flow {
             self.flow.reset(self.displayed());
         }
         self.wrap = Default::default();
-        self.uniform = UniformListScrollHandle::new();
+        self.uniform = scroll::new_isolated_uniform();
         if self.sim().live() {
             self.publish()
         } else if self.displayed() > 0 {
@@ -621,11 +622,9 @@ impl Lab {
             self.link(i, false, cx);
         }
         if self.mode == Mode::Hex {
-            self.uniform
-                .scroll_to_item(hit.start / self.hex_stride(), ScrollStrategy::Center)
+            self.scroll_to_row(hit.start / self.hex_stride(), ScrollStrategy::Center, true, cx)
         } else if self.mode == Mode::B && self.doc.row_range(i).len() < 80 {
-            self.uniform
-                .scroll_to_item(self.visible(i).unwrap_or(0), ScrollStrategy::Center)
+            self.scroll_to_row(self.visible(i).unwrap_or(0), ScrollStrategy::Center, true, cx)
         } else {
             self.seek(hit.start, cx)
         }

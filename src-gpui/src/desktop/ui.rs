@@ -20,7 +20,7 @@ pub(in crate::desktop) mod tips;
 mod theme;
 mod flip;
 pub(super) mod lanes;
-mod paging;
+pub(in crate::desktop) mod paging;
 mod presence;
 mod prism;
 mod scrollbar;

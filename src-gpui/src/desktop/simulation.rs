@@ -588,6 +588,7 @@ impl Lab {
         }
     }
     pub(super) fn pause_manual(&mut self) {
+        self.cancel_log_glides();
         let sim = self.sim_mut();
         sim.follow = false;
         sim.hold = true;
@@ -634,6 +635,8 @@ impl Lab {
         }
     }
     pub(super) fn resume(&mut self, cx: &mut Context<Self>) {
+        self.cancel_log_glides();
+        self.tail_pace.borrow_mut().reset();
         self.sim_mut().watch.trend.reset();
         self.analysis_mut().watch_marks.clear();
         self.sim_mut().watch.message.clear();
@@ -765,8 +768,10 @@ log.record(52_332_142+i as u64*105,false,bytes);
         }
         self.doc = Arc::new(doc);
         self.wrap = Default::default();
+        self.cancel_log_glides();
+        self.tail_pace.borrow_mut().reset();
         self.flow.reset(0);
-        self.uniform = UniformListScrollHandle::new();
+        self.uniform = scroll::new_isolated_uniform();
         let s = self.sim_mut();
         if s.connected {
             s.monitor.sample([s.rx, s.tx], s.row_count());
@@ -893,6 +898,8 @@ log.record(52_332_142+i as u64*105,false,bytes);
         if !s.live() {
             return;
         }
+        let had_incoming = s.incoming.is_some();
+        let had_eviction = s.removed != 0;
         if let Some(next) = s.incoming.take() {
             self.doc = next;
         }
@@ -917,8 +924,10 @@ log.record(52_332_142+i as u64*105,false,bytes);
             } else {
                 self.sim().published
             };
+            self.cancel_log_glides();
+            self.tail_pace.borrow_mut().reset();
             self.flow.reset(existing);
-            self.uniform = UniformListScrollHandle::new();
+            self.uniform = scroll::new_isolated_uniform();
         }
         let s = self.simulation.as_mut().unwrap();
         let first = if s.analysis.mapped() {
@@ -951,14 +960,62 @@ log.record(52_332_142+i as u64*105,false,bytes);
         };
         s.published = self.doc.lines();
         s.paused_bytes = 0;
-        if self.mode == Mode::Flow {
-            if first < count {
-                let ix = self.wrap.item(first);
-                self.flow.splice(ix..ix, count - first);
+        let added = count.saturating_sub(first);
+        if added == 0 && !had_eviction && !had_incoming {
+            // Continuation bytes on the existing tail row: preserve any running tail glide.
+            if self.mode == Mode::Flow {
+                if !self.flow_glide.borrow().active() {
+                    self.flow.scroll_to_end();
+                }
+            } else if self.mode == Mode::B {
+                let gliding = self.tail_pace.borrow().uniform_pending
+                    || self.uniform.0.borrow().base_handle.gliding();
+                if !gliding {
+                    self.uniform.scroll_to_bottom();
+                }
+            } else {
+                self.uniform.scroll_to_bottom();
             }
-            self.flow.scroll_to_end();
+            return;
+        }
+        let smooth_tail = ui::settings::motion_enabled()
+            && !had_eviction
+            && !had_incoming
+            && self
+                .tail_pace
+                .borrow_mut()
+                .should_smooth(added, 0, Instant::now());
+        if self.mode == Mode::Flow {
+            let vh = f32::from(self.flow.viewport_bounds().size.height);
+            let full = vh > 1.0 && count as f32 * self.line_px() > vh + 1.0;
+            if smooth_tail && full && added > 0 {
+                let prev_top = self.flow.logical_scroll_top();
+                self.flow.scroll_to(prev_top);
+                let ix = self.wrap.item(first);
+                self.flow.splice(ix..ix, added);
+                self.flow_glide
+                    .borrow_mut()
+                    .add_tail_delta(added as f32 * self.line_px(), Instant::now());
+            } else {
+                self.flow_glide.borrow_mut().cancel();
+                if first < count {
+                    let ix = self.wrap.item(first);
+                    self.flow.splice(ix..ix, added);
+                }
+                self.flow.scroll_to_end();
+            }
+        } else if self.mode == Mode::B {
+            let base_h = f32::from(self.uniform.0.borrow().base_handle.bounds().size.height);
+            let full = base_h > 1.0 && count as f32 * self.line_px() > base_h + 1.0;
+            if smooth_tail && full && added > 0 {
+                self.tail_pace.borrow_mut().uniform_pending = true;
+            } else {
+                self.tail_pace.borrow_mut().uniform_pending = false;
+                self.uniform.scroll_to_bottom();
+            }
         } else {
-            self.uniform.scroll_to_bottom()
+            self.tail_pace.borrow_mut().uniform_pending = false;
+            self.uniform.scroll_to_bottom();
         }
     }
     pub(super) fn simulate_second(&mut self, foreground: bool, cx: &mut Context<Self>) {

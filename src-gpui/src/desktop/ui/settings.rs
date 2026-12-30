@@ -385,6 +385,7 @@ impl Console {
                     l.advance = advance;
                     let top = l.flow.logical_scroll_top();
                     if l.mode == Mode::Flow {
+                        l.cancel_log_glides();
                         l.flow.reset(if l.filtered() {
                             l.displayed()
                         } else {
@@ -392,7 +393,8 @@ impl Console {
                         });
                         l.flow.scroll_to(top);
                     } else {
-                        l.uniform = UniformListScrollHandle::new();
+                        l.cancel_log_glides();
+                        l.uniform = scroll::new_isolated_uniform();
                         if !l.sim().live() && l.displayed() > 0 {
                             l.uniform.scroll_to_item_strict(first, ScrollStrategy::Top);
                         }

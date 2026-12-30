@@ -474,8 +474,14 @@ impl Console {
                 l.freeze();
                 l.analysis_mut().selected = Some(row);
                 l.found = Some(row);
-                let pos = l.doc.start(row);
-                l.seek(pos, cx);
+                if l.mode == Mode::B
+                    && let Some(vis) = l.visible(row)
+                {
+                    l.scroll_to_row(vis, ScrollStrategy::Center, true, cx);
+                } else {
+                    let pos = l.doc.start(row);
+                    l.seek(pos, cx);
+                }
                 l.status = format!("已跳转至书签 · 第 {} 行", row + 1);
             } else if has_any {
                 l.status = "所有书签已被当前过滤隐藏".into();

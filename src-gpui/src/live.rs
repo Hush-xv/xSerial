@@ -263,6 +263,7 @@ impl Lab {
         }
     }
     pub(super) fn freeze(&mut self) {
+        self.cancel_log_glides();
         if let Some(sim) = &mut self.simulation {
             sim.hold = true;
         }

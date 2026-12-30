@@ -24,7 +24,7 @@ mod trend;
 pub(crate) mod motion_bench;
 mod practical;
 mod persistence;
-mod scroll;
+pub(crate) mod scroll;
 pub(crate) mod syntax;
 pub(crate) mod ansi;
 mod transfer;
