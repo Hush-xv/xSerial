@@ -347,9 +347,36 @@ impl Console {
                         .on_click(cx.listener(|s, _, _, cx| s.filter_panel(true, cx))),
                 )
             })
+            .when(space > 560., |d| {
+                d.child(
+                    mark(
+                        btn("tx-latency", "耗时")
+                            .tooltip("显示 TX → RX 事务响应耗时与无响应标记（默认 500 ms 超时）"),
+                        a.tx_latency,
+                        p,
+                    )
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        s.log().update(cx, |l, cx| {
+                            let a = l.analysis_mut();
+                            a.tx_latency = !a.tx_latency;
+                            cx.notify();
+                        });
+                        cx.notify();
+                    })),
+                )
+            })
             .when(space > 655., |d| d.child(sep(p)).child(mono(label).mx_2()))
             .when(space > 260., |d| {
-                d.child(
+                let bm_count = a.bookmarks.len();
+                d.when(bm_count > 0, |r| {
+                    r.child(
+                        btn("next-bookmark", format!("书签 {bm_count}"))
+                            .text_color(p.blue)
+                            .tooltip("跳转到下一条书签 · F2（Shift+F2 上一条）")
+                            .on_click(cx.listener(|s, _, _, cx| s.jump_bookmark(false, cx))),
+                    )
+                })
+                .child(
                     tool("star-row", I::Bookmark, "切换当前行书签")
                         .on_click(cx.listener(|s, _, _, cx| s.bookmark(cx))),
                 )
@@ -376,6 +403,36 @@ impl Console {
             }
             cx.notify()
         })
+    }
+    pub(in crate::desktop) fn jump_bookmark(&self, prev: bool, cx: &mut Context<Self>) {
+        self.log().update(cx, |l, cx| {
+            let target = {
+                let a = l.analysis();
+                if a.bookmarks.is_empty() {
+                    None
+                } else {
+                    let cur = a.selected.or(l.found);
+                    if prev {
+                        cur.and_then(|c| a.bookmarks.range(..c).next_back().copied())
+                            .or_else(|| a.bookmarks.iter().next_back().copied())
+                    } else {
+                        cur.and_then(|c| a.bookmarks.range((std::ops::Bound::Excluded(c), std::ops::Bound::Unbounded)).next().copied())
+                            .or_else(|| a.bookmarks.iter().next().copied())
+                    }
+                }
+            };
+            if let Some(row) = target {
+                l.freeze();
+                l.analysis_mut().selected = Some(row);
+                l.found = Some(row);
+                let pos = l.doc.start(row);
+                l.seek(pos, cx);
+                l.status = format!("已跳转至书签 · 第 {} 行", row + 1);
+            } else {
+                l.status = "暂无书签 · 点击书签图标添加".into();
+            }
+            cx.notify();
+        });
     }
     pub(super) fn split(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         let log = self.tab().log.read(cx);

@@ -2230,6 +2230,16 @@ impl Console {
             && !self.zen
             && (self.table_focus.is_focused(w) || self.log().read(cx).focus.is_focused(w));
         match (e.keystroke.modifiers.control, key) {
+            (false, "f2")
+                if !e.keystroke.modifiers.alt
+                    && !self.decoded_text(cx)
+                    && !self.terminal_active() =>
+            {
+                self.jump_bookmark(e.keystroke.modifiers.shift, cx);
+                cx.stop_propagation();
+                w.prevent_default();
+                return;
+            }
             (false, "end")
                 if e.keystroke.modifiers == Modifiers::default()
                     && self.log().read(cx).focus.is_focused(w) =>

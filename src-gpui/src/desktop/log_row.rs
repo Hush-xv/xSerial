@@ -14,6 +14,7 @@ use gpui_kit::gpui::{
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 const BOOKMARK_RESERVE: f32 = 72.;
+const LATENCY_RESERVE: f32 = 74.;
 
 pub(super) struct RowSpec {
     pub(super) view: WeakEntity<Lab>,
@@ -35,6 +36,8 @@ pub(super) struct RowSpec {
     pub(super) selected: bool,
     pub(super) range_selected: bool,
     pub(super) bookmark: bool,
+    pub(super) bookmark_compact: bool,
+    pub(super) tx_latency: Option<simulation::TxLatency>,
     pub(super) colors: bool,
     pub(super) stamp: Option<(u64, bool)>,
     pub(super) delta: Option<u64>,
@@ -57,7 +60,8 @@ impl RowSpec {
         self.sep_offset() + 17.
     }
     fn bookmark_reserve(&self) -> f32 {
-        if self.bookmark { BOOKMARK_RESERVE } else { 0. }
+        (if self.bookmark { BOOKMARK_RESERVE } else { 0. })
+            + (if self.tx_latency.is_some() { LATENCY_RESERVE } else { 0. })
     }
     fn content_text_style(&self, base: &TextStyle) -> TextStyle {
         let mut s = base.clone();
@@ -183,12 +187,19 @@ enum DrawnContent {
     Element(AnyElement),
 }
 
+struct LatencyBadge {
+    bg: Hsla,
+    bounds: Bounds<Pixels>,
+    cell: PlacedCell,
+}
+
 struct LogRowPrepaint {
     hitbox: Hitbox,
     live_token: Rc<()>,
     cells: Vec<PlacedCell>,
     direction: Option<PlacedDirection>,
     bookmark: Option<PlacedCell>,
+    latency: Option<LatencyBadge>,
     content_bounds: Bounds<Pixels>,
     content: DrawnContent,
     hit: RowHit,
@@ -479,6 +490,40 @@ impl Element for LogRow {
             }
         });
 
+        let latency = s.tx_latency.map(|lat| {
+            let (label, tone) = match lat {
+                simulation::TxLatency::ReplyMs(ms) => (format!("+{ms} ms"), p.rx),
+                simulation::TxLatency::NoReply => ("无响应".to_owned(), p.tx),
+            };
+            let tint = p.tint(tone);
+            let badge_w = 64.;
+            let badge_h = (s.row_h - 4.).max(16.).min(20.);
+            let right_pad = 12. + if s.bookmark { BOOKMARK_RESERVE } else { 0. };
+            let bx = bounds.right() - px(right_pad + badge_w);
+            let by = bounds.origin.y + px((s.row_h - badge_h).max(0.) * 0.5);
+            let l_bounds = Bounds::new(point(bx, by), size(px(badge_w), px(badge_h)));
+            let mut c = cell_text(
+                SharedString::from(label),
+                px(11.),
+                px(badge_h),
+                pool.clone(),
+            )
+            .font_family(s.family.clone())
+            .color(tint.ink)
+            .end(false);
+            let text_bounds = Bounds::new(point(bx + px(6.), by), size(px(badge_w - 12.), px(badge_h)));
+            let placed = c.settle(text_bounds, 0., w, cx);
+            LatencyBadge {
+                bg: tint.base,
+                bounds: l_bounds,
+                cell: PlacedCell {
+                    paint: c.paint,
+                    bounds: text_bounds,
+                    placed,
+                },
+            }
+        });
+
         let content_x = bounds.origin.x + px(s.content_offset());
         let content_w = (f32::from(bounds.size.width) - s.content_offset() - s.bookmark_reserve())
             .max(1.);
@@ -587,6 +632,7 @@ impl Element for LogRow {
             cells,
             direction,
             bookmark,
+            latency,
             content_bounds,
             content,
             hit,
@@ -617,6 +663,12 @@ impl Element for LogRow {
             w.paint_quad(fill(bounds, p.log_selection()));
         } else if s.warning {
             w.paint_quad(fill(bounds, p.tx.opacity(0.1)));
+        }
+        if s.bookmark_compact {
+            w.paint_quad(fill(
+                Bounds::new(bounds.origin, size(px(3.), bounds.size.height)),
+                p.blue,
+            ));
         }
 
         for cell in &prepaint.cells {
@@ -702,6 +754,20 @@ impl Element for LogRow {
                 DrawnContent::Element(el) => el.paint(w, cx),
             }
         });
+
+        if let Some(lat) = &prepaint.latency {
+            w.paint_quad(quad(
+                lat.bounds,
+                px(4.),
+                lat.bg,
+                px(0.),
+                lat.bg.opacity(0.),
+                gpui_kit::gpui::BorderStyle::default(),
+            ));
+            lat.cell
+                .paint
+                .draw(lat.cell.bounds, lat.cell.placed.as_ref(), w, cx);
+        }
 
         if let Some(bm) = &prepaint.bookmark {
             bm.paint.draw(bm.bounds, bm.placed.as_ref(), w, cx);

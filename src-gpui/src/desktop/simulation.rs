@@ -10,6 +10,29 @@ struct Stamp {
     ms: u64,
     tx: bool,
 }
+
+fn compute_tx_latency(rows: &VecDeque<Stamp>, i: usize, timeout_ms: u64) -> Option<TxLatency> {
+    let cur = rows.get(i)?;
+    if !cur.tx {
+        let prev = i.checked_sub(1).and_then(|j| rows.get(j))?;
+        return prev
+            .tx
+            .then(|| TxLatency::ReplyMs(cur.ms.saturating_sub(prev.ms)));
+    }
+    let next = rows.get(i + 1)?;
+    if next.tx || next.ms.saturating_sub(cur.ms) > timeout_ms {
+        Some(TxLatency::NoReply)
+    } else {
+        None
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TxLatency {
+    ReplyMs(u64),
+    NoReply,
+}
+
 pub(crate) struct Simulation {
     pub(super) watch: watch::Session,
     pub(super) analysis: super::analysis::Analysis,
@@ -128,6 +151,10 @@ impl Simulation {
     pub(super) fn row_stamp_checked(&self, i: usize) -> Option<(u64, bool)> {
         self.rows.get(i).map(|r| (r.ms, r.tx))
     }
+    /// O(1) TX -> first RX transaction latency / timeout inspection for row `i`.
+    pub(crate) fn row_tx_latency(&self, i: usize, timeout_ms: u64) -> Option<TxLatency> {
+        compute_tx_latency(&self.rows, i, timeout_ms)
+    }
     pub(crate) fn hex_row_meta(&self, doc: &Document, start: usize, end: usize) -> (u64, &'static str) {
         let first = doc.row_at(start).unwrap_or(0);
         let last = doc.row_at(end.saturating_sub(1)).unwrap_or(first);
@@ -206,7 +233,11 @@ impl Simulation {
                 .analysis
                 .hit()
                 .is_some_and(|r| doc.row_at(r.start) == Some(i));
-        let bookmark = self.analysis.bookmarks.contains(&i) && self.analysis.width > 850.;
+        let bookmark = self.analysis.bookmarks.contains(&i);
+        let bookmark_compact = bookmark && self.analysis.width <= 850.;
+        let tx_latency = (first && self.analysis.tx_latency)
+            .then(|| self.row_tx_latency(i, self.analysis.tx_timeout_ms))
+            .flatten();
         super::log_row::RowSpec {
             view: view.downgrade(),
             view_id: view.entity_id(),
@@ -230,7 +261,9 @@ impl Simulation {
             warning,
             selected,
             range_selected,
-            bookmark,
+            bookmark: bookmark && !bookmark_compact,
+            bookmark_compact,
+            tx_latency,
             colors: self.analysis.colors,
             stamp,
             delta,
@@ -1217,5 +1250,27 @@ mod pause_tests {
             );
             assert_eq!(super::clock_text(ms), expected, "ms={ms}");
         }
+    }
+
+    #[test]
+    fn tx_latency_pairs_first_rx_and_marks_timeouts_in_o1() {
+        use super::{Stamp, TxLatency, compute_tx_latency};
+        let mut rows = std::collections::VecDeque::new();
+        for (ms, tx) in [
+            (1000, true),
+            (1014, false),
+            (1030, false),
+            (2000, true),
+            (2100, true),
+            (2900, false),
+        ] {
+            rows.push_back(Stamp { ms, tx });
+        }
+        assert_eq!(compute_tx_latency(&rows, 0, 500), None);
+        assert_eq!(compute_tx_latency(&rows, 1, 500), Some(TxLatency::ReplyMs(14)));
+        assert_eq!(compute_tx_latency(&rows, 2, 500), None);
+        assert_eq!(compute_tx_latency(&rows, 3, 500), Some(TxLatency::NoReply));
+        assert_eq!(compute_tx_latency(&rows, 4, 500), Some(TxLatency::NoReply));
+        assert_eq!(compute_tx_latency(&rows, 5, 500), Some(TxLatency::ReplyMs(800)));
     }
 }
