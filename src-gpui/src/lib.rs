@@ -1,4 +1,5 @@
 mod desktop;
+mod log_numbers;
 pub use desktop::{run, trice_cli};
 mod live;
 mod probe;
@@ -985,10 +986,11 @@ fn make_fragment(
             });
         }
     }
-    let text = StyledText::new(text).with_highlights(marks);
-    let layout = text.layout().clone();
+    let numeric = lab.simulation.is_some() && matches!(mode, Mode::Flow | Mode::B);
+    let (text, layout) = log_numbers::row_text(text.into(), marks, numeric);
     let map = Arc::new(map);
     let at = move |mut pos: Point<Pixels>, dragging_origin: Option<usize>| {
+        let layout = layout.borrow();
         let bounds = layout.bounds();
         if !hex {
             if mode != Mode::Flow {
