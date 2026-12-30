@@ -180,7 +180,11 @@ impl Endpoint {
             },
             None,
             Some(Arc::new(move || cancel.store(true, Ordering::Release))),
-            IoMode::Network,
+            if matches!(self, Self::Datagram(..)) {
+                IoMode::Udp
+            } else {
+                IoMode::Tcp
+            },
             wake,
         )?;
         Ok((link, addresses))
@@ -298,5 +302,46 @@ mod tests {
         }
         assert!(Endpoint::parse(2, "127.0.0.1:1", "127.0.0.1:1").is_err());
         assert!(Endpoint::parse(2, "[::1]:1", "127.0.0.1:2").is_err());
+    }
+    #[test]
+    fn tcp_backpressure_survives_full_socket_buffer() {
+        let listener = TcpListener::bind(loopback()).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let (mut client, _) = Endpoint::Client(addr).open(None).unwrap();
+        let (mut peer, _) = listener.accept().unwrap();
+        peer.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        opened(&client);
+
+        // Send >2 MiB in 8 KiB chunks while the peer delays reading so the
+        // nonblocking TCP socket hits partial writes and WouldBlock.
+        let chunks = 300usize;
+        let chunk_len = 8192usize;
+        let total = chunks * chunk_len;
+        let reader = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(80));
+            let mut got = Vec::with_capacity(total);
+            let mut buf = [0u8; 32768];
+            while got.len() < total {
+                let n = peer.read(&mut buf).unwrap();
+                assert!(n > 0, "unexpected EOF at {}/{}", got.len(), total);
+                got.extend_from_slice(&buf[..n]);
+            }
+            got
+        });
+
+        let mut expected = Vec::with_capacity(total);
+        for i in 0..chunks {
+            let chunk: Vec<u8> = (0..chunk_len).map(|j| ((i + j) & 0xFF) as u8).collect();
+            expected.extend_from_slice(&chunk);
+            assert!(client.send(chunk));
+            match next(&client) {
+                Event::Written(_, n) => assert_eq!(n, chunk_len),
+                Event::End(msg) => panic!("unexpected disconnect on chunk {i}: {msg}"),
+                other => panic!("unexpected event on chunk {i}: {:?}", std::mem::discriminant(&other)),
+            }
+        }
+        let got = reader.join().unwrap();
+        assert_eq!(got, expected);
+        client.close();
     }
 }

@@ -43,7 +43,6 @@ pub(super) struct Session {
     pub auto_reconnect: bool,
     pub reconnect: Option<PortConfig>,
     pub absent: bool,
-    last_closed: Option<(String, Instant)>,
     pub(super) pending: Option<Pending>,
     rx: Vec<u8>,
     first: u64,
@@ -51,6 +50,33 @@ pub(super) struct Session {
 }
 mod discovery;
 pub(super) use discovery::{Scan, unique};
+
+#[derive(Default)]
+pub(super) struct RecentClose(std::collections::HashMap<String, Instant>);
+impl RecentClose {
+    const WINDOW: Duration = Duration::from_millis(300);
+    const RETAIN: Duration = Duration::from_secs(5);
+    pub(super) fn record(&mut self, instance: &str, now: Instant) {
+        if instance.is_empty() {
+            return;
+        }
+        self.0
+            .retain(|_, at| now.saturating_duration_since(*at) < Self::RETAIN);
+        self.0.insert(instance.to_owned(), now);
+    }
+    pub(super) fn clear(&mut self, instance: &str) {
+        if !instance.is_empty() {
+            self.0.remove(instance);
+        }
+    }
+    pub(super) fn is_recent(&self, instance: &str, now: Instant) -> bool {
+        !instance.is_empty()
+            && self
+                .0
+                .get(instance)
+                .is_some_and(|at| now.saturating_duration_since(*at) < Self::WINDOW)
+    }
+}
 
 impl Session {
     pub fn new(id: u8, mut cfg: PortConfig, w: &mut Window, cx: &mut Context<Console>) -> Self {
@@ -88,7 +114,6 @@ impl Session {
             auto_reconnect: false,
             reconnect: None,
             absent: false,
-            last_closed: None,
             pending: None,
             rx: vec![],
             first: 0,
@@ -292,16 +317,12 @@ impl Console {
                     .as_ref()
                     .is_some_and(|x| x.number == d.number)
         });
+        let recent_close = self.recent_closed.is_recent(&d.instance, Instant::now());
         let wake = self.loop_wake.callback();
         let t = &mut self.tabs[index];
         if busy {
             t.serial.notice = "端口被其他会话占用，请先断开该会话".into()
         } else {
-            let recent_close = t
-                .serial
-                .last_closed
-                .as_ref()
-                .is_some_and(|(id, at)| id == &d.instance && at.elapsed() < Duration::from_millis(300));
             match Link::open_with_options(d, cfg, recent_close, Some(wake)) {
                 Ok(link) => {
                     t.timer = None;
@@ -581,7 +602,12 @@ impl Tab {
             }
         }
     }
-    pub(super) fn poll_port(&mut self, layout: &SavedLayout, cx: &mut Context<Console>) {
+    pub(super) fn poll_port(
+        &mut self,
+        layout: &SavedLayout,
+        recent_closed: &mut RecentClose,
+        cx: &mut Context<Console>,
+    ) {
         let idle = self.opts.frame != 2
             && self.serial.last.elapsed() >= Duration::from_millis(self.opts.gap);
         if self.serial.kind == Kind::Demo && idle && !self.serial.rx.is_empty() {
@@ -629,7 +655,9 @@ impl Tab {
                 match event {
                     Event::Open => {
                         if !self.serial.stopping {
-                            self.serial.last_closed = None;
+                            if let Some(dev) = &self.serial.selected {
+                                recent_closed.clear(&dev.instance);
+                            }
                             self.serial.faults = [0; 5];
                             self.serial.boundaries = 0;
                             self.serial.bound = true;
@@ -784,9 +812,9 @@ impl Tab {
                         if expected
                             && let Some(dev) = &self.serial.selected
                         {
-                            self.serial.last_closed = Some((dev.instance.clone(), Instant::now()));
-                        } else {
-                            self.serial.last_closed = None;
+                            recent_closed.record(&dev.instance, Instant::now());
+                        } else if let Some(dev) = &self.serial.selected {
+                            recent_closed.clear(&dev.instance);
                         }
                         if self.serial.reconnect.is_some()
                             && (self.serial.pending.is_some()
@@ -859,5 +887,26 @@ impl Tab {
         if control {
             cx.notify()
         }
+    }
+}
+
+#[cfg(test)]
+mod recent_close_tests {
+    use super::RecentClose;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn recent_close_tracks_instance_across_tabs_within_window() {
+        let mut tracker = RecentClose::default();
+        let t0 = Instant::now();
+        tracker.record("USB\\VID_1A86&PID_55D5\\0001", t0);
+
+        assert!(tracker.is_recent("USB\\VID_1A86&PID_55D5\\0001", t0 + Duration::from_millis(50)));
+        assert!(!tracker.is_recent("USB\\VID_1A86&PID_55D5\\0001", t0 + Duration::from_millis(300)));
+        assert!(!tracker.is_recent("USB\\VID_1A86&PID_55D5\\0002", t0 + Duration::from_millis(50)));
+        assert!(!tracker.is_recent("", t0 + Duration::from_millis(10)));
+
+        tracker.clear("USB\\VID_1A86&PID_55D5\\0001");
+        assert!(!tracker.is_recent("USB\\VID_1A86&PID_55D5\\0001", t0 + Duration::from_millis(50)));
     }
 }

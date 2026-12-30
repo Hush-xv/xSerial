@@ -142,7 +142,8 @@ impl Water {
 enum IoMode {
     Plain,
     Coalesced,
-    Network,
+    Tcp,
+    Udp,
 }
 struct Publisher(
     SyncSender<Event>,
@@ -408,15 +409,27 @@ impl Link {
                                 }
                                 let end = (confirmed + step).min(data.len());
                                 let start = Instant::now();
-                                // Nonblocking sockets may decline an entire write. Keep
-                                // draining RX between attempts. Never retry any written prefix.
+                                // Nonblocking sockets may decline a write with WouldBlock.
+                                // Keep draining RX between attempts and never re-send any
+                                // already-confirmed prefix.
                                 let result_write = port.write(&data[confirmed..end]);
-                                if mode == IoMode::Network && confirmed == 0
+                                if matches!(mode, IoMode::Tcp | IoMode::Udp)
                                     && matches!(&result_write, Err(e) if e.kind() == io::ErrorKind::WouldBlock)
                                 {
                                     let since = blocked_since.get_or_insert(start);
                                     if since.elapsed() >= Duration::from_secs(3) {
-                                        return Ok("网络写入等待超时 · 本包未写入，已停止".into());
+                                        let total = std::mem::take(&mut confirmed);
+                                        if total == 0 {
+                                            return Ok("网络写入等待超时 · 本包未写入，已停止".into());
+                                        }
+                                        let _ = result.send(Event::Written(
+                                            (SystemTime::now(), Instant::now()),
+                                            total,
+                                        ));
+                                        return Ok(format!(
+                                            "网络写入等待超时 · 部分写入 {total}/{} B · 已停止，未重发",
+                                            data.len()
+                                        ));
                                     }
                                     writing = Some((data, step));
                                 } else {
@@ -429,7 +442,14 @@ impl Link {
                                         Ordering::Relaxed,
                                     );
                                     confirmed += n;
-                                    if confirmed != end || end == data.len() {
+                                    let continue_write = if mode == IoMode::Tcp {
+                                        n > 0 && confirmed < data.len()
+                                    } else {
+                                        confirmed == end && end < data.len()
+                                    };
+                                    if continue_write {
+                                        writing = Some((data, step));
+                                    } else {
                                         let total = std::mem::take(&mut confirmed);
                                         if result
                                             .send(Event::Written(
@@ -446,8 +466,6 @@ impl Link {
                                                 data.len()
                                             ));
                                         }
-                                    } else {
-                                        writing = Some((data, step));
                                     }
                                 }
                             }
@@ -790,7 +808,7 @@ mod tests {
             fn flush(&mut self) -> io::Result<()> { Ok(()) }
         }
         let link = Link::start_io_mode(|| Ok(Peer(0)), |_| Ok((0,true)),
-            |p,b,_| p.read(b), None, None, IoMode::Network, None).unwrap();
+            |p,b,_| p.read(b), None, None, IoMode::Udp, None).unwrap();
         assert!(matches!(next(&link), Event::Open));
         assert!(link.send(b"test".to_vec()));
         assert!(matches!(next(&link), Event::Rx(_, d) if d == [42]));
@@ -1272,5 +1290,97 @@ mod tests {
         link.close();
         assert!(matches!(next(&link), Event::End(_)));
         wakes.recv_timeout(Duration::from_secs(1)).expect("end wake");
+    }
+    #[test]
+    fn tcp_mode_continues_after_partial_write_and_wouldblock_without_resend() {
+        struct PartialTcp {
+            plan: std::collections::VecDeque<io::Result<usize>>,
+            written: Arc<std::sync::Mutex<Vec<u8>>>,
+        }
+        impl Read for PartialTcp {
+            fn read(&mut self, _buf: &mut [u8]) -> io::Result<usize> {
+                Ok(0)
+            }
+        }
+        impl Write for PartialTcp {
+            fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+                match self.plan.pop_front().unwrap_or(Ok(buf.len())) {
+                    Ok(limit) => {
+                        let n = limit.min(buf.len());
+                        self.written.lock().unwrap().extend_from_slice(&buf[..n]);
+                        Ok(n)
+                    }
+                    Err(e) => Err(e),
+                }
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        let written = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let sink = written.clone();
+        let mut link = Link::start_io_mode(
+            move || {
+                Ok(PartialTcp {
+                    plan: std::collections::VecDeque::from([
+                        Err(io::Error::new(io::ErrorKind::WouldBlock, "full-0")),
+                        Ok(3),
+                        Err(io::Error::new(io::ErrorKind::WouldBlock, "full-1")),
+                        Ok(4),
+                        Ok(5),
+                    ]),
+                    written: sink.clone(),
+                })
+            },
+            |_| Ok((0, true)),
+            |_, _, _| Ok(0),
+            None,
+            None,
+            IoMode::Tcp,
+            None,
+        )
+        .unwrap();
+        assert!(matches!(next(&link), Event::Open));
+        let payload = b"ABCDEFGHIJKL".to_vec();
+        assert!(link.send(payload.clone()));
+        assert!(matches!(next(&link), Event::Written(_, 12)));
+        assert_eq!(*written.lock().unwrap(), payload);
+        link.close();
+        assert!(matches!(next(&link), Event::End(_)));
+    }
+    #[test]
+    fn udp_mode_still_stops_on_partial_write_without_retry() {
+        struct ShortUdp;
+        impl Read for ShortUdp {
+            fn read(&mut self, _buf: &mut [u8]) -> io::Result<usize> {
+                Ok(0)
+            }
+        }
+        impl Write for ShortUdp {
+            fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+                Ok(3.min(buf.len()))
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        let mut link = Link::start_io_mode(
+            || Ok(ShortUdp),
+            |_| Ok((0, true)),
+            |_, _, _| Ok(0),
+            None,
+            None,
+            IoMode::Udp,
+            None,
+        )
+        .unwrap();
+        assert!(matches!(next(&link), Event::Open));
+        assert!(link.send(b"ABCDEF".to_vec()));
+        assert!(matches!(next(&link), Event::Written(_, 3)));
+        let Event::End(msg) = next(&link) else {
+            panic!("expected End after UDP short write")
+        };
+        assert!(msg.contains("部分写入 3/6 B"), "unexpected reason: {msg}");
+        link.close();
     }
 }

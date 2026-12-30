@@ -761,19 +761,24 @@ fn resolve_status_message<'a>(
     let persistent_error = status.starts_with("自动保存失败")
         || status.starts_with("自动保存队列")
         || status.starts_with("保存失败")
-        || status.starts_with("无法打开另存为");
+        || status.starts_with("无法打开另存为")
+        || status.starts_with("线路异常");
     let save_notice = [
         "已保存 ", "请选择原始字节", "正在保存原始字节", "已取消保存",
         "文件已存在", "选中范围含隐藏行",
     ]
     .iter()
     .any(|prefix| status.starts_with(prefix));
+    let routine_serial = matches!(serial_notice, "已断开" | "正在打开…" | "正在断开…");
+    let serial_fault = !serial_notice.is_empty() && !routine_serial;
     let message = if persistent_error {
         status
-    } else if !serial_notice.is_empty() {
+    } else if serial_fault {
         serial_notice
     } else if save_notice {
         status
+    } else if !serial_notice.is_empty() {
+        serial_notice
     } else if file_recent {
         file_note
     } else if let Some(receipt) = receipt {
@@ -1695,6 +1700,7 @@ impl Console {
         } else {
             self.log().read(cx).sim().stored == 0
         };
+        let protected = self.clear_recording_protected(cx);
         if self.clear_armed(cx) && !empty {
             widgets::action("confirm-clear-log")
                 .small()
@@ -1702,13 +1708,17 @@ impl Console {
                 .icon(icon(I::Eraser))
                 .label("确认清空？")
                 .accessibility_label("确认清空日志")
-                .tooltip("3 秒内再次点击或按 Ctrl+L 确认清空（保留录制）")
+                .tooltip(if protected {
+                    "3 秒内再次点击或按 Ctrl+L 确认清空（保留录制）"
+                } else {
+                    "3 秒内再次点击或按 Ctrl+L 确认清空当前内存日志（不可撤销）"
+                })
                 .on_click(cx.listener(|s, _, w, cx| s.quick_clear(w, cx)))
         } else {
-            let tip = if self.clear_needs_confirm(cx) {
+            let tip = if protected {
                 "清空显示日志 · 录制中需二次确认（保留录制文件）"
             } else {
-                "清空日志 · 日志聚焦时 Ctrl+L"
+                "清空内存日志（需二次确认，不可撤销） · 日志聚焦时 Ctrl+L"
             };
             widgets::action("clear-log")
                 .icon(icon(I::Eraser))
@@ -4617,10 +4627,43 @@ mod menu_tests {
         let (msg, err) = resolve_status_message("已断开", "保存失败 · 空间不足",
             false, "", None, true, 0, "", false, false);
         assert!(err && msg.starts_with("保存失败"));
-        // Serial fault notice beats disconnect.
+
+        // Save confirmation beats routine disconnect so "打开目录" stays reachable.
+        let (msg, err) = resolve_status_message(
+            "已断开",
+            "已保存 capture.bin",
+            false,
+            "",
+            None,
+            true,
+            0,
+            "",
+            false,
+            false,
+        );
+        assert_eq!(msg, "已保存 capture.bin");
+        assert!(!err);
+
+        // Line fault is persistent and is never shadowed by pause or write receipts.
+        let (msg, err) = resolve_status_message(
+            "",
+            "线路异常 · 帧错误",
+            false,
+            "",
+            Some("已写入 8 B"),
+            false,
+            0,
+            "",
+            false,
+            true,
+        );
+        assert_eq!(msg, "线路异常 · 帧错误");
+        assert!(err);
+
+        // Serial fault notice beats disconnect and non-error save notices.
         let (msg, _) = resolve_status_message(
             "写入失败 · 超时",
-            "",
+            "已保存 capture.bin",
             false,
             "",
             None,

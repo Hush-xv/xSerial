@@ -627,6 +627,7 @@ struct Console {
     graphics: Option<GpuSpecs>,
     discovery_scan: ports::Scan,
     discovery: ports::Discovery,
+    recent_closed: ports::RecentClose,
     rate_focus: FocusHandle,
     table_focus: FocusHandle,
     groups: [bool; 5],
@@ -912,6 +913,7 @@ impl Console {
             project_watcher: Default::default(),
             trice_jump: None,
             loop_wake: WakeSignal::default(),
+            recent_closed: Default::default(),
             joint: Default::default(),
             search: false,
             zen: false,
@@ -1140,7 +1142,7 @@ impl Console {
                                 && tab.opts.file.pending.is_none();
                             let connected = tab.log.read(cx).sim().connected;
                             let running = tab.automation.active();
-                            tab.poll_port(&this.layout, cx);
+                            tab.poll_port(&this.layout, &mut this.recent_closed, cx);
                             if running {
                                 tab.pump_rules(cx);
                                 if !tab.automation.active() {
@@ -1699,11 +1701,20 @@ impl Console {
             .as_ref()
             .is_some_and(|(log, until, trace)| log == &self.log() && *trace == self.decoded_text(cx) && Instant::now() < *until)
     }
-    fn clear_needs_confirm(&self, cx: &App) -> bool {
+    fn clear_recording_protected(&self, cx: &App) -> bool {
         let t = self.tab();
         t.log.read(cx).sim().recorder.is_some()
             || t.trice.recording()
             || t.trice.protected_bytes() != 0
+    }
+    fn clear_needs_confirm(&self, cx: &App) -> bool {
+        let t = self.tab();
+        let has_data = if self.decoded_text(cx) {
+            t.trice.bytes != 0
+        } else {
+            t.log.read(cx).sim().stored != 0
+        };
+        has_data || self.clear_recording_protected(cx)
     }
     fn quick_clear(&mut self, w: &Window, cx: &mut Context<Self>) {
         if self.offline.visible || self.tab().trice.confirm {
