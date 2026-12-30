@@ -632,6 +632,35 @@ pub fn source(doc: &Document, total: u64, s: Sample) -> Option<(usize, std::ops:
     let start = end.checked_sub(s.len)?;
     Some((doc.row_at(start)?, start..end))
 }
+
+/// Inverse lookup: find the first sample extracted from log row `row` in O(log N).
+pub fn sample_for_row(doc: &Document, total: u64, row: usize, series: &Series) -> Option<Sample> {
+    if row >= doc.lines() || series.points.is_empty() {
+        return None;
+    }
+    let doc_base = total.checked_sub(doc.byte_len() as u64)?;
+    let lo = doc_base + doc.start(row) as u64;
+    let hi = doc_base + doc.start(row + 1) as u64;
+    if lo >= hi {
+        return None;
+    }
+    let idx = series.points.partition_point(|p| p.document_end <= lo);
+    let sample = series.points.get(idx).copied()?;
+    (sample.record < hi && sample.document_end > lo).then_some(sample)
+}
+
+pub const MIN_LOG_HEIGHT: f32 = 160.0;
+
+/// Compute bounded trend height while guaranteeing at least `MIN_LOG_HEIGHT` for the log list.
+pub fn safe_trend_height(requested: f32, viewport_h: f32, reserved_h: f32) -> f32 {
+    let available = (viewport_h - reserved_h - MIN_LOG_HEIGHT).max(120.0);
+    let base = if requested == 0.0 {
+        viewport_h * 0.42
+    } else {
+        requested
+    };
+    base.clamp(120.0, available.max(120.0))
+}
 pub fn distance(a: Instant, b: Instant) -> Duration {
     a.max(b) - a.min(b)
 }
@@ -807,5 +836,16 @@ mod p0_2_browse_tests {
         // Binary-search stats() works accurately over clamped window.
         let st = stats(session.series(1).unwrap(), (v0, v1)).unwrap();
         assert_eq!(st.count, 2);
+
+        // Log row -> waveform sample reverse lookup maps row 1 to sample 2.0.
+        let mut doc = serial_core::Document::default();
+        doc.append(b"V=1.0\nV=2.0\n");
+        let s1 = super::sample_for_row(&doc, 12, 1, session.series(1).unwrap()).unwrap();
+        assert!((s1.value - 2.0).abs() < 1e-9);
+        assert!(super::sample_for_row(&doc, 12, 5, session.series(1).unwrap()).is_none());
+
+        // Safe trend height always preserves >= MIN_LOG_HEIGHT (160 px) for the log list.
+        let h = super::safe_trend_height(450.0, 760.0, 380.0);
+        assert!(760.0 - 380.0 - h >= super::MIN_LOG_HEIGHT - 0.5, "trend height {h} squeezed log below 160px");
     }
 }

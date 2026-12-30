@@ -662,6 +662,7 @@ impl Console {
                                             Some(limits),
                                             None,
                                             None,
+                                            None,
                                             p,
                                             col,
                                             true,
@@ -794,6 +795,7 @@ pub(super) fn plot(
     limits: Option<(f64, f64)>,
     overlay: Option<(&Trend, u64, Option<(f64,f64)>,bool)>,
     interval: Option<WindowRange>,
+    sync_time: Option<Instant>,
     p: Palette,
     color: Hsla,
     small: bool,
@@ -1038,6 +1040,16 @@ pub(super) fn plot(
             )
         }
     }
+    if let Some(st) = sync_time.filter(|&st| st >= r.0 && st <= r.1) {
+        d = d.child(
+            div()
+                .absolute()
+                .left(relative(ratio(st, r)))
+                .h_full()
+                .w(px(1.5))
+                .bg(p.blue.opacity(0.68)),
+        );
+    }
     if !small
         && let Some(span) = interval
         && let Some(selected) = stats(series, span)
@@ -1079,12 +1091,27 @@ pub(super) fn plot(
 impl Console {
     pub(super) fn trend_height(&self,h:f32,cx:&App)->f32 {
         let t=&self.tab().log.read(cx).sim().watch.trend;
-        if t.height == 0. { h * 0.42 } else { t.height }
-                .clamp(180., (h - self.expanded - 355.).max(180.))
+        let reserved = self.expanded + 340.;
+        safe_trend_height(t.height, h, reserved)
     }
     pub(super) fn trend_view(&self, p: Palette, width: f32, h: f32, cx: &Context<Self>) -> Div {
-        let a = &self.tab().log.read(cx).sim().watch;
+        let l = self.tab().log.read(cx);
+        let a = &l.sim().watch;
         let t = &a.trend;
+        let sync_sample = l.analysis().selected.and_then(|row| {
+            let doc = l.sim().incoming.as_ref().unwrap_or(&l.doc);
+            let total = a.committed.iter().sum();
+            let active_id = t.active();
+            active_id
+                .and_then(|id| a.series(id))
+                .and_then(|s| sample_for_row(doc, total, row, s))
+                .or_else(|| {
+                    t.channels.iter().filter(|c| t.show(c)).find_map(|c| {
+                        sample_for_row(doc, total, row, a.series(c.map.id)?)
+                    })
+                })
+        });
+        let sync_time = sync_sample.map(|s| s.hit.time);
         let focus = t.focus;
         let mut body = div()
             .flex()
@@ -1182,6 +1209,26 @@ impl Console {
                     )
                 },
             )
+            .when_some(sync_time, |b, st| {
+                b.child(
+                    btn("nsync-center", "定位选中行")
+                        .tooltip("将波形视口居中至当前日志选中行（不自动打断当前缩放）")
+                        .on_click(cx.listener(move |s, _, w, cx| {
+                            s.rate_focus.focus(w, cx);
+                            s.watch_change(cx, |a| {
+                                let span = a
+                                    .trend
+                                    .view
+                                    .map(|(x, y)| y.saturating_duration_since(x))
+                                    .unwrap_or_else(|| Duration::from_secs(SPANS[a.trend.span]));
+                                let half = span / 2;
+                                let start = st.checked_sub(half).unwrap_or(st);
+                                a.hold();
+                                a.browse(start, span);
+                            });
+                        })),
+                )
+            })
             .child(spacer());
         if t.locked {
             bar = bar.child(
@@ -1649,7 +1696,7 @@ impl Console {
             if id==chosen {chosen_limits=scale}
             let tone=if t.lanes.hover.is_some_and(|k|k!=id && group.iter().any(|x|x.map.id==k)){col.opacity(0.32)}else{col};
             if limits.is_some(){
-                stack=stack.child(plot(charts::hash_id("trend-lane",id),v,r,limits,Some((t,id,scale,j>0)),if id==chosen {t.range}else{None},p,tone,false).absolute().inset_0());
+                stack=stack.child(plot(charts::hash_id("trend-lane",id),v,r,limits,Some((t,id,scale,j>0)),if id==chosen {t.range}else{None},sync_time,p,tone,false).absolute().inset_0());
             }
             }
             let id=chosen;
@@ -1840,6 +1887,7 @@ impl Console {
                             v.points.plot_limits(full),
                             Some((t, t.active().unwrap(),None,false)),
                             Some(r),
+                            sync_time,
                             p,
                             p.accent,
                             true,

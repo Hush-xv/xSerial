@@ -655,6 +655,8 @@ struct Console {
     settings: Option<AnyWindowHandle>,
     search: bool,
     zen: bool,
+    layout_preset: usize,
+    preset_memory: [(bool, Option<Pane>, f32); 3],
     note: String,
 }
 impl Console {
@@ -917,6 +919,12 @@ impl Console {
             joint: Default::default(),
             search: false,
             zen: false,
+            layout_preset: 0,
+            preset_memory: [
+                (saved.collapsed, saved.pane, saved.editor.clamp(0., 325.)),
+                (true, None, 0.),
+                (true, Some(Pane::Filter), 0.),
+            ],
             note: String::new(),
         };
         this.restore_prism(cx);
@@ -1444,6 +1452,47 @@ impl Console {
             self.offline.notice = "无法创建系统托盘图标 · 窗口保持打开".into();
             cx.notify();
         }
+    }
+
+    pub(super) fn apply_layout_preset(&mut self, preset: usize, cx: &mut Context<Self>) {
+        if preset >= 3 {
+            return;
+        }
+        // Save current preset geometry before switching.
+        self.preset_memory[self.layout_preset] = (self.collapsed, self.pane, self.expanded);
+        self.layout_preset = preset;
+        self.zen = false;
+        let (collapsed, pane, expanded) = self.preset_memory[preset];
+        self.collapsed = collapsed;
+        self.pane = pane;
+        self.expanded = expanded;
+        match preset {
+            0 => {
+                // 收发调试：保持主日志与发送区，退出波形独占态
+                self.log().update(cx, |l, _| {
+                    l.sim_mut().watch.trend.focus = false;
+                });
+            }
+            1 => {
+                // 波形监控：自动展开已有数值趋势，让位给日志 + 波形
+                self.log().update(cx, |l, _| {
+                    let t = &mut l.sim_mut().watch.trend;
+                    t.focus = false;
+                    if !t.channels.is_empty() {
+                        t.open = true;
+                    }
+                });
+            }
+            2 => {
+                // 协议排查：确保右侧面板打开以便过滤/高亮或协议检查
+                if self.pane.is_none() {
+                    self.pane = Some(Pane::Filter);
+                }
+            }
+            _ => {}
+        }
+        self.regions.batch(cx);
+        cx.notify();
     }
 
     fn tab(&self) -> &Tab {
@@ -2038,12 +2087,12 @@ impl Console {
         if !self.offline.visible && !self.zen {
             let t = &self.tab().log.read(cx).sim().watch.trend;
             let plain = e.keystroke.modifiers == Modifiers::default();
-            let fast = t.pair.is_some() && matches!(key, "left" | "right")
+            let fast = matches!(key, "left" | "right")
                 && e.keystroke.modifiers == (Modifiers { shift: true, ..Default::default() });
-            let action = matches!(key, "left" | "right" | "enter" | "escape" | "end")
-                || (t.pair.is_some() && matches!(key, "a" | "b"));
+            let action = matches!(key, "left" | "right" | "enter" | "escape" | "end" | "home")
+                || (t.pair.is_some() && matches!(key, "a" | "b" | "tab"));
             if t.open && !self.decoded_text(cx) && (self.pane != Some(Pane::Stats) || self.tab().log.read(cx).sim().monitor.page == 2) && (plain || fast) && ((key == "escape" && t.focus)
-                || (self.rate_focus.is_focused(w) && t.locked && action))
+                || (self.rate_focus.is_focused(w) && action))
             {
                 match key {
                     "enter" => self.trend_jump(cx),
@@ -2053,8 +2102,19 @@ impl Console {
                         match key {
                             "escape" if a.trend.focus => a.trend.focus = false,
                             "escape" => a.trend.reset(),
+                            "home" => a.trend.view = None,
+                            "tab" => {
+                                if let Some(pair) = a.trend.pair {
+                                    a.trend.select_marker(1 - pair.active);
+                                }
+                            }
                             "a" | "b" => a.trend.select_marker(usize::from(key == "b")),
-                            _ => a.step_sample(key == "right", if fast { 10 } else { 1 }),
+                            _ => {
+                                if !a.trend.locked {
+                                    a.hold();
+                                }
+                                a.step_sample(key == "right", if fast { 10 } else { 1 });
+                            }
                         }
                         cx.notify()
                     }),

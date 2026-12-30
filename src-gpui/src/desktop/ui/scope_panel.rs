@@ -95,6 +95,7 @@ impl Console {
         if !o && !self.decoded_text(cx) {
             return false;
         }
+        let focused = self.rate_focus.is_focused(w);
         let Some(Some(q)) = self.scope_slot(o) else {
             return false;
         };
@@ -113,7 +114,8 @@ impl Console {
             q.view.focus = !q.view.focus;
             return true;
         }
-        if !q.view.focus {
+        // Allow keyboard cursor stepping whenever the wave plot has focus or is in fullscreen focus.
+        if !q.view.focus && !focused {
             return false;
         }
         match key {
@@ -559,6 +561,19 @@ impl Console {
         let span = b - a;
         let (lo, hi, _) = q.extent();
         let marks = v.marks;
+        // Reverse sync: map currently selected Trice log row -> scope X coordinate (non-intrusive).
+        let log_sync_x: Option<f64> = if !o {
+            let rec = self.tab().trice.selected();
+            (!rec.is_empty()).then(|| {
+                q.tracks().find_map(|track| {
+                    let k = track.points.partition_point(|pt| pt.row < rec.start);
+                    let pt = track.points.get(k)?;
+                    (pt.row < rec.end).then(|| track.time(k, index))
+                })
+            }).flatten()
+        } else {
+            None
+        };
         let mut bar = band(p, 38.)
             .px_2()
             .gap_1()
@@ -584,6 +599,16 @@ impl Console {
                 q.view.range = None;
                 q.cursor = None
             }))
+            .when_some(log_sync_x, |b, sx| {
+                b.child(
+                    self.wave_btn(o, "sync-center", "定位选中行", cx, move |q| {
+                        let (wa, wb, _) = q.window();
+                        let w_span = (wb - wa).max(1.0);
+                        q.adjust(sx - w_span / 2., w_span);
+                    })
+                    .tooltip("将波形视口居中至当前日志选中行（不自动打断当前缩放）"),
+                )
+            })
             .child(
                 self.wave_btn(o, "markers", "双游标", cx, |q| {
                     if q.view.marks.is_some() {
@@ -755,7 +780,8 @@ impl Console {
             }))
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(move |s, e: &MouseDownEvent, _, cx| {
+                cx.listener(move |s, e: &MouseDownEvent, w, cx| {
+                    s.rate_focus.focus(w, cx);
                     if let Some(r) = down.get()
                         && let Some(Some(q)) = s.scope_slot(o)
                     {
@@ -933,6 +959,7 @@ impl Console {
                             (marks.map(|m| m[0]), p.accent),
                             (marks.map(|m| m[1]), p.tx),
                             (cursor.filter(|_| marks.is_none()), p.blue),
+                            (log_sync_x, p.blue.opacity(0.65)),
                         ] {
                             if let Some(t) = t
                                 && t >= a

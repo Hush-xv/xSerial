@@ -1183,6 +1183,18 @@ impl Console {
         let sessions = bar.child(chip.map(prism::feedback::slot).unwrap_or_else(spacer));
         let mut bar = row().occlude().gap_1().flex_shrink_0();
         if !self.offline.visible {
+            if !self.zen {
+                let presets = ["收发调试", "波形监控", "协议排查"];
+                bar = bar.child(choices(
+                    self.log(),
+                    btn("layout-preset", presets[self.layout_preset.min(2)])
+                        .tooltip("调试布局预设 · 切换并记住各模式面板比例"),
+                    presets.map(String::from).to_vec(),
+                    self.layout_preset.min(2),
+                    cx,
+                    |s, i, _, cx| s.apply_layout_preset(i, cx),
+                ));
+            }
             if self.zen {
                 bar = bar.child(
                     btn("leave-zen", settings::tr("退出专注"))
