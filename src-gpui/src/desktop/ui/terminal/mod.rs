@@ -16,10 +16,20 @@ const MAX_TX_QUEUE_BYTES: usize = 256 * 1024;
 const MULTILINE_PASTE_CONFIRM_LINES: usize = 3;
 pub(in crate::desktop) const PASTE_DELAY_PRESETS: [u64; 4] = [0, 10, 25, 50];
 
+const TERMINAL_CONTEXT: &str = "SerialTerminal";
+
+pub(in crate::desktop) fn bind_keys(cx: &mut App) {
+    // Root normally moves focus before key-down handlers run. Let the terminal
+    // encoder handle both keys while its input surface owns focus.
+    cx.bind_keys(
+        ["tab", "shift-tab"].map(|key| KeyBinding::new(key, NoAction {}, Some(TERMINAL_CONTEXT))),
+    );
+}
+
 /// Events emitted from `TerminalView` up to `Console` for serial TX / notifications.
 pub(in crate::desktop) enum TerminalEvent {
     SendImmediate(Vec<u8>),
-    SendPaste(Vec<Vec<u8>>),
+    SendPaste { lines: Vec<Vec<u8>>, bracketed: bool },
     UrgentCtrlC,
     ExportText,
     StatusChanged,
@@ -27,13 +37,20 @@ pub(in crate::desktop) enum TerminalEvent {
 
 impl EventEmitter<TerminalEvent> for TerminalView {}
 
+struct TxChunk {
+    data: Vec<u8>,
+    delay_ms: u64,
+    bracket_open_after: bool,
+}
+
 /// Bounded, line-paced TX queue bridging rapid terminal typing/pasting onto
 /// xSerial's safe single-in-flight `Link::send` transport.
 #[derive(Default)]
 pub(in crate::desktop) struct TxQueue {
-    chunks: VecDeque<(Vec<u8>, u64)>,
+    chunks: VecDeque<TxChunk>,
     bytes: usize,
     next_due: Option<Instant>,
+    bracket_open: bool,
 }
 
 impl TxQueue {
@@ -54,52 +71,71 @@ impl TxQueue {
             return;
         }
         self.bytes += data.len();
-        self.chunks.push_back((data, 0));
+        self.chunks.push_back(TxChunk { data, delay_ms: 0, bracket_open_after: false });
     }
 
-    pub(in crate::desktop) fn push_paste(&mut self, lines: Vec<Vec<u8>>, line_delay_ms: u64) -> bool {
+    pub(in crate::desktop) fn push_paste(
+        &mut self,
+        lines: Vec<Vec<u8>>,
+        line_delay_ms: u64,
+        bracketed: bool,
+    ) -> bool {
         let added: usize = lines.iter().map(Vec::len).sum();
         if added == 0 || self.bytes + added > MAX_TX_QUEUE_BYTES {
             return false;
         }
-        for (i, line) in lines.into_iter().enumerate() {
-            if line.is_empty() {
-                continue;
-            }
-            let delay = if i == 0 { 0 } else { line_delay_ms };
-            self.bytes += line.len();
-            self.chunks.push_back((line, delay));
+        let mut lines = lines.into_iter().filter(|line| !line.is_empty()).peekable();
+        let mut delay_ms = 0;
+        while let Some(data) = lines.next() {
+            self.bytes += data.len();
+            self.chunks.push_back(TxChunk {
+                data,
+                delay_ms,
+                bracket_open_after: bracketed && lines.peek().is_some(),
+            });
+            delay_ms = line_delay_ms;
         }
         true
     }
 
-    /// Cancels any queued multi-line paste and immediately prioritizes `Ctrl+C` (`0x03`).
-    pub(in crate::desktop) fn urgent_ctrl_c(&mut self) {
-        self.clear();
-        self.bytes = 1;
-        self.chunks.push_front((vec![0x03], 0));
-        self.next_due = None;
-    }
-
-    pub(in crate::desktop) fn clear(&mut self) {
+    /// Close an in-progress paste before the peer interprets Ctrl+C as pasted text.
+    /// Keep the open state until the closing write is accepted, even on repeated cancel.
+    pub(in crate::desktop) fn cancel_paste(&mut self, interrupt: bool) {
         self.chunks.clear();
         self.bytes = 0;
         self.next_due = None;
+        let mut data = Vec::new();
+        if self.bracket_open {
+            data.extend_from_slice(serial_core::terminal::BRACKETED_PASTE_END);
+        }
+        if interrupt {
+            data.push(0x03);
+        }
+        self.push_immediate(data);
     }
 
-    pub(in crate::desktop) fn pop_due(&mut self, now: Instant) -> Option<Vec<u8>> {
+    /// A disconnected peer must never leave a closing marker for a new session.
+    pub(in crate::desktop) fn clear(&mut self) {
+        *self = Self::default();
+    }
+
+    pub(in crate::desktop) fn submitted(&mut self, bracket_open_after: bool) {
+        self.bracket_open = bracket_open_after;
+    }
+
+    pub(in crate::desktop) fn pop_due(&mut self, now: Instant) -> Option<(Vec<u8>, bool)> {
         if let Some(due) = self.next_due
             && now < due
         {
             return None;
         }
-        let (chunk, _) = self.chunks.pop_front()?;
-        self.bytes = self.bytes.saturating_sub(chunk.len());
+        let chunk = self.chunks.pop_front()?;
+        self.bytes = self.bytes.saturating_sub(chunk.data.len());
         self.next_due = self
             .chunks
             .front()
-            .and_then(|(_, delay)| (*delay > 0).then(|| now + Duration::from_millis(*delay)));
-        Some(chunk)
+            .and_then(|c| (c.delay_ms > 0).then(|| now + Duration::from_millis(c.delay_ms)));
+        Some((chunk.data, chunk.bracket_open_after))
     }
 }
 
@@ -436,7 +472,10 @@ impl TerminalView {
         if !chunks.is_empty() {
             self.follow = true;
             self.scroll_to_bottom();
-            cx.emit(TerminalEvent::SendPaste(chunks));
+            cx.emit(TerminalEvent::SendPaste {
+                lines: chunks,
+                bracketed: self.term.bracketed_paste(),
+            });
             cx.notify();
         }
     }
@@ -525,7 +564,7 @@ impl TerminalView {
     }
 
     fn handle_key_down(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
-        if !self.ime_marked.is_empty() {
+        if !self.focus.is_focused(w) || !self.ime_marked.is_empty() {
             return;
         }
         let mods = e.keystroke.modifiers;

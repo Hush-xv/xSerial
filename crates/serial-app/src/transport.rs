@@ -305,6 +305,7 @@ impl Link {
             None,
         )
     }
+    #[cfg(test)]
     fn start_io<T: Read + Write + 'static>(
         open: impl FnOnce() -> io::Result<T> + Send + 'static,
         status: impl FnMut(&mut T) -> io::Result<(u32, bool)> + Send + 'static,
@@ -703,12 +704,17 @@ impl Write for Wire {
     }
 }
 pub fn virtual_pair() -> io::Result<(Link, Link)> {
+    virtual_pair_with_wake(None)
+}
+
+/// Notify a desktop consumer on the first queued event, just like native ports.
+pub fn virtual_pair_with_wake(wake: Option<Arc<dyn Fn() + Send + Sync>>) -> io::Result<(Link, Link)> {
     let (a, x) = mpsc::sync_channel(128);
     let (b, y) = mpsc::sync_channel(128);
     let left = Arc::new(std::sync::OnceLock::new());
     let right = Arc::new(std::sync::OnceLock::new());
     let start = |wire: Wire| {
-        Link::start_io(
+        Link::start_io_mode(
             move || Ok(wire),
             |_| Ok((0, true)),
             |wire, buf, idle| {
@@ -719,6 +725,9 @@ pub fn virtual_pair() -> io::Result<(Link, Link)> {
                 Ok(n)
             },
             None,
+            None,
+            IoMode::Plain,
+            wake.clone(),
         )
     };
     let first = start(Wire(a, y, right.clone()))?;

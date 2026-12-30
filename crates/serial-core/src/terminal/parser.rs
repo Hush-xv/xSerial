@@ -558,7 +558,12 @@ impl Terminal {
             return;
         }
         if private == Some(b'>') {
-            if final_byte == b'c' {
+            // DA2 queries omit the parameter or use zero. A three-parameter
+            // report echoed by the peer must not trigger another report.
+            if final_byte == b'c'
+                && self.parser.intermediate.is_none()
+                && matches!(&self.parser.params[..self.parser.param_count], [] | [0])
+            {
                 self.responses.push(b"\x1b[>0;10;1c".to_vec());
             }
             return;

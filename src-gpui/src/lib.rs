@@ -909,10 +909,9 @@ fn make_fragment(
     let hex = mode == Mode::Hex;
     let start = range.start;
     let end = range.end;
-    let mut map = desktop::codec::Map::default();
     let mut runs = Vec::new();
-    let text = if hex {
-        if let Some(live) = &lab.live {
+    let (text, map) = if hex {
+        let text = if let Some(live) = &lab.live {
             let absolute = lab.base + start as u64;
             let raw = live
                 .history
@@ -925,7 +924,8 @@ fn make_fragment(
             let mut h = hex_row(&doc.slice(start..end), 0);
             h.replace_range(..8, &format!("{start:08X}"));
             h
-        }
+        };
+        (SharedString::from(text), Arc::new(desktop::codec::Map::default()))
     } else {
         let sim = lab.simulation.as_ref();
         let show = sim.is_some_and(|s| s.controls || s.codec == 3);
@@ -935,14 +935,18 @@ fn make_fragment(
             end
         };
         let index = sim.and_then(|s| s.text_index()).map(Arc::as_ref);
-        let (t, m) = desktop::codec::Map::log(
-            &doc.slice(start..end), sim.map_or(0, |s| s.codec), show, index, start, true,
-        );
-        if let Some(index) = index {
-            runs = index.runs(lab.sim().row_stamp(i).1, start, end - start, |n| m.shown(n));
+        let bytes = doc.slice(start..end);
+        if let Some(sim) = sim.filter(|_| index.is_none() && bytes.len() <= 256) {
+            sim.decoded_row(i, &bytes, show)
+        } else {
+            let (t, m) = desktop::codec::Map::log(
+                &bytes, sim.map_or(0, |s| s.codec), show, index, start, true,
+            );
+            if let Some(index) = index {
+                runs = index.runs(lab.sim().row_stamp(i).1, start, end - start, |n| m.shown(n));
+            }
+            (SharedString::from(t), Arc::new(m))
         }
-        map = m;
-        t
     };
     let selected = lab
         .selection
@@ -987,12 +991,11 @@ fn make_fragment(
             });
         }
     }
-    let map = Arc::new(map);
     if let Some(sim) = &lab.simulation
         && matches!(mode, Mode::Flow | Mode::B)
     {
         let sel_range = lab.selection.range();
-        let row_selected = !hex && sel_range.start < end && sel_range.end > start;
+        let row_selected = sel_range.start < end && sel_range.end > start;
         return sim.build_log_row(
             view,
             doc,
@@ -1001,14 +1004,14 @@ fn make_fragment(
             start,
             end,
             row_selected,
-            text.into(),
+            text,
             marks,
             map,
             cx,
         );
     }
     let numeric = lab.simulation.is_some() && matches!(mode, Mode::Flow | Mode::B);
-    let (text, layout) = log_numbers::row_text(text.into(), marks, numeric);
+    let (text, layout) = log_numbers::row_text(text, marks, numeric);
     let at = move |mut pos: Point<Pixels>, dragging_origin: Option<usize>| {
         let layout = layout.borrow();
         let bounds = layout.bounds();
@@ -1103,6 +1106,9 @@ impl Render for Lab {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         #[cfg(feature = "motion-bench")]
         desktop::motion_bench::log_render();
+        if let Some(sim) = &mut self.simulation {
+            sim.begin_log_frame();
+        }
         if self.bench.is_some() {
             let weak = cx.weak_entity();
             window.on_next_frame(move |window, cx| {

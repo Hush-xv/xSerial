@@ -878,6 +878,9 @@ impl Tab {
                 if l.generation != generation {
                     return;
                 }
+                // Structural changes and diagnostics still require a whole-window update.
+                let initial = l.shown.is_none() || l.replacing || l.lines.is_empty();
+                let state = (l.lost, l.needs_choice, l.available, l.changed, l.failed);
                 if !stream.status.is_empty() {
                     l.status.clone_from(&stream.status)
                 }
@@ -924,13 +927,27 @@ impl Tab {
                     s.offline.notice = format!("Trice 异常抓拍已触发 · {reason}");
                 }
                 let failed = stream.failed;
+                let layout = initial || !stream.status.is_empty()
+                    || state != (l.lost, l.needs_choice, l.available, l.changed, l.failed);
                 let more = !failed && !l.needs_choice && l.next < l.blocks.len();
                 l.engine = Some(stream);
                 if more {
                     t.poll_trice(cx);
                 }
-                if trigger_fired || failed || (s.visible && !s.offline.visible && s.tab().log == tab) {
+                if trigger_fired || failed {
                     cx.notify()
+                } else if s.visible && !s.offline.visible && s.tab().log == tab {
+                    if layout {
+                        cx.notify();
+                    } else {
+                        // Decode can finish after the last RX frame. Coalesce the completed
+                        // batch with the next display deadline, even if the wire goes quiet.
+                        let refresh = &mut s.tabs[s.active].refresh;
+                        refresh.decoded = true;
+                        if refresh.deadline.is_none_or(|due| due <= std::time::Instant::now()) {
+                            s.loop_wake.notify();
+                        }
+                    }
                 }
             });
         })

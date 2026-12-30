@@ -177,6 +177,20 @@ pub(crate) fn draw_raster(
     threads: usize,
     cancelled: &AtomicBool,
 ) -> Option<RasterTexture> {
+    rasterize(input, threads, cancelled, true)
+}
+
+/// Small rail plots use a uniform fill, matching their vector path.
+pub(in crate::desktop::ui) fn draw_rate_strip(input: &RasterInput) -> Option<RasterTexture> {
+    rasterize(input, 1, &AtomicBool::new(false), false)
+}
+
+fn rasterize(
+    input: &RasterInput,
+    threads: usize,
+    cancelled: &AtomicBool,
+    fade_fill: bool,
+) -> Option<RasterTexture> {
     if cancelled.load(Ordering::Relaxed) {
         return None;
     }
@@ -367,7 +381,11 @@ pub(crate) fn draw_raster(
                     as usize;
                 for iy in first_y..y_end_base {
                     let cy = iy as f32 + 0.5;
-                    let grad = ((lane.lane_bottom_px - cy) / lane_span).clamp(0., 1.);
+                    let grad = if fade_fill {
+                        ((lane.lane_bottom_px - cy) / lane_span).clamp(0., 1.)
+                    } else {
+                        1.
+                    };
                     let cov = (fill_base * grad).clamp(0., 1.);
                     if cov <= 0.004 {
                         continue;

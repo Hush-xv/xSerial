@@ -103,13 +103,14 @@ type Receipt = (Instant, Result<usize, String>, Option<Entry>);
 #[derive(Default)]
 struct Refresh {
     chrome_pending: bool,
+    decoded: bool,
     pending: usize,
     deadline: Option<Instant>,
     recent: std::collections::VecDeque<Instant>,
 }
 impl Refresh {
     fn due(&mut self, now: Instant, fps: u32) -> bool {
-        if self.pending == 0 || self.deadline.is_some_and(|t| now < t) {
+        if (self.pending == 0 && !self.decoded) || self.deadline.is_some_and(|t| now < t) {
             return false;
         }
         let period = Duration::from_secs_f64(1. / f64::from(fps));
@@ -117,6 +118,7 @@ impl Refresh {
         let target = self.deadline.unwrap_or(now) + period;
         self.deadline = Some(if target <= now { now + period } else { target });
         self.pending = 0;
+        self.decoded = false;
         self.recent
             .retain(|t| now.duration_since(*t) < Duration::from_secs(1));
         self.recent.push_back(now);
@@ -372,7 +374,7 @@ impl Tab {
             return;
         }
         if self.serial.kind == ports::Kind::Demo {
-            while let Some(chunk) = self.term.tx.pop_due(now) {
+            while let Some((chunk, bracket_open_after)) = self.term.tx.pop_due(now) {
                 let codec = self.log.read(cx).sim().codec;
                 let echo_bytes = chunk.clone();
                 let ok = self.log.clone().update(cx, |l, cx| {
@@ -390,6 +392,7 @@ impl Tab {
                     ok
                 });
                 if ok {
+                    self.term.tx.submitted(bracket_open_after);
                     let replies = self.term.view.update(cx, |v, cx| {
                         let r = v.feed_rx(&echo_bytes, codec);
                         cx.notify();
@@ -408,11 +411,12 @@ impl Tab {
         if !self.ready(cx) {
             return;
         }
-        let Some(chunk) = self.term.tx.pop_due(now) else {
+        let Some((chunk, bracket_open_after)) = self.term.tx.pop_due(now) else {
             return;
         };
         let codec = self.log.read(cx).sim().codec;
         if self.queue_terminal(chunk.clone()) {
+            self.term.tx.submitted(bracket_open_after);
             self.term.view.update(cx, |v, cx| {
                 v.feed_local_echo(&chunk, codec);
                 cx.notify();
@@ -1032,7 +1036,8 @@ impl Console {
             let mut next_scan = Instant::now()
                 + Duration::from_secs(if port_watcher.is_some() { 5 } else { 1 });
             let mut next_status = Instant::now();
-                let mut next_rate_sample = next_status;
+            let mut next_rate_sample = next_status;
+            let mut slice_start = None;
             loop {
                 let delay = weak
                     .read_with(cx, |s, cx| {
@@ -1056,6 +1061,13 @@ impl Console {
                                 100
                             }
                         }).min().unwrap_or(100);
+                        // Keep the next display deadline independent of the I/O poll phase.
+                        // Once a quiet period has elapsed, resume the normal idle cadence.
+                        let paint = s.tabs.get(s.active)
+                            .filter(|_| s.visible && !s.offline.visible)
+                            .and_then(|t| t.refresh.deadline)
+                            .filter(|&at| at > now)
+                            .unwrap_or(next);
                         s.tabs
                             .iter()
                             .filter(|t| t.serial.pending.is_none())
@@ -1068,19 +1080,33 @@ impl Console {
                             .min()
                             .unwrap_or(next)
                             .min(next)
+                            .min(paint)
                             .min(Instant::now() + Duration::from_millis(cadence))
                     })
                     .unwrap_or(next);
-                loop_wake
-                    .wait_or(cx.background_executor().timer(
-                        delay
-                            .saturating_duration_since(Instant::now())
-                            .min(Duration::from_millis(100)),
-                    ))
-                    .await;
+                // A continuous stream can make every wait ready on its first
+                // poll. Yield between complete batches after a 2 ms UI slice,
+                // without splitting a receipt or inserting a timer into I/O.
+                let mut wait = loop_wake.wait_or(cx.background_executor().timer(
+                    delay.saturating_duration_since(Instant::now()).min(Duration::from_millis(100)),
+                ));
+                std::future::poll_fn(|task| {
+                    if slice_start.is_some_and(|start: Instant| start.elapsed() >= Duration::from_millis(2)) {
+                        slice_start = None;
+                        task.waker().wake_by_ref();
+                        return std::task::Poll::Pending;
+                    }
+                    let polled = std::future::Future::poll(std::pin::Pin::new(&mut wait), task);
+                    if polled.is_pending() {
+                        slice_start = None;
+                    }
+                    polled
+                }).await;
+                slice_start.get_or_insert_with(Instant::now);
                 let mut sample = false;
+                let mut snapshot = false;
                 let mut rate_frame = false;
-                let mut counters_chrome = false;
+                let mut counters_chrome = None;
                 let mut sync_tray = false;
                 let mut sync_trig = false;
                 let Ok((continue_exit, refocus, drain_traces)) = weak
@@ -1189,12 +1215,6 @@ impl Console {
                                 this.regions.batch(cx);
                                 cx.notify();
                             }
-                            if refresh_status && foreground && ((this.pane==Some(Pane::Stats)
-                                && tab.log.read(cx).sim().monitor.page==2) || tab.log.read(cx).sim().watch.trend.open
-                                || (this.pane == Some(Pane::Tools) && tab.opts.section == 4))
-                                && tab.log.read(cx).sim().watch.worker.is_some() {
-                                tab.log.update(cx,|l,cx|if l.sim_mut().watch.poll(now){cx.notify()});
-                            }
                             let sim = tab.log.read(cx).sim();
                             if sim.connected && take_rate {
                                 let counts = [sim.rx, sim.tx];
@@ -1216,8 +1236,9 @@ impl Console {
                             let sim = tab.log.read(cx).sim();
                             if !foreground {
                                 tab.refresh.pending = 0;
+                                tab.refresh.decoded = false;
                                 tab.refresh.deadline = None;
-                            } else if !sim.live() {
+                            } else if !sim.live() && !tab.refresh.decoded {
                                 if refresh_status && tab.refresh.pending > 0 {
                                     tab.refresh.pending = 0;
                                     this.regions.batch(cx);
@@ -1230,6 +1251,21 @@ impl Console {
                                     tab.refresh.chrome_pending = true;
                                     sample = true;
                                 }
+                            }
+                            let sim = tab.log.read(cx).sim();
+                            let plotting = sim.watch.trend.open && !this.zen
+                                && (!tab.trice.enabled || tab.term.active || tab.log.read(cx).mode == Mode::Hex);
+                            let watching = (this.pane == Some(Pane::Stats) && sim.monitor.page == 2)
+                                || (this.pane == Some(Pane::Tools) && tab.opts.section == 4);
+                            let live_plot = plotting && sim.watch.trend.frozen.is_none();
+                            if foreground && sim.watch.worker.is_some()
+                                && ((live_plot && sample) || ((plotting || watching) && refresh_status))
+                            {
+                                // Consume the previous report and request the next one on the
+                                // same frame as the log. A quiet port still drains the final reply.
+                                snapshot = tab.log.update(cx, |l, _| {
+                                    l.sim_mut().watch.poll_display(now, live_plot && sample)
+                                });
                             }
                             tab.poll_trice(cx);
                             // The first packet enables Clear in the cached composer.
@@ -1275,7 +1311,7 @@ impl Console {
                             }
                             if foreground && refresh_status {
                                 if std::mem::take(&mut tab.refresh.chrome_pending) {
-                                    counters_chrome = true;
+                                    counters_chrome = Some(tab.serial.kind != ports::Kind::Physical);
                                 }
                                 this.regions.progress(tab.timer.is_some(),
                                     tab.log.read(cx).analysis().progress.is_some(), cx);
@@ -1357,7 +1393,7 @@ impl Console {
                     break;
                 };
                 let pending_traces = instance::take_pending_traces();
-                if continue_exit || refocus || rate_frame || sample || counters_chrome || !pending_traces.is_empty() || drain_traces || sync_tray || sync_trig {
+                if continue_exit || refocus || rate_frame || counters_chrome.is_some() || sample || snapshot || !pending_traces.is_empty() || drain_traces || sync_tray || sync_trig {
                     let _ = main_window.update(cx, |_, w, cx| {
                         let _ = weak.update(cx, |s, cx| {
                             #[cfg(windows)]
@@ -1382,17 +1418,17 @@ impl Console {
                                 s.drain_trace_queue(w, cx);
                             }
                             if rate_frame { s.start_rate_frames(w, cx); }
-                            if sample && !s.offline.visible && !s.tabs.is_empty() {
-                                let pane = s.pane;
-                                let active = s.active;
-                                let log_id = s.tabs[active].log.entity_id();
-                                let tab = &s.tabs[active];
-                                s.regions.sample(pane, tab, log_id, w, cx);
-                            }
-                            if counters_chrome && !s.offline.visible && !s.tabs.is_empty() {
+                            if let Some(virtual_port) = counters_chrome
+                                && !s.offline.visible
+                                && !s.tabs.is_empty()
+                            {
                                 let tab = &s.tabs[s.active];
-                                let virtual_port = tab.serial.kind != ports::Kind::Physical;
                                 s.regions.counters_isolated(tab, virtual_port, w, cx);
+                            }
+                            if (sample || snapshot) && !s.offline.visible && !s.tabs.is_empty() {
+                                let log = sample.then(|| s.log().entity_id());
+                                let tab = &s.tabs[s.active];
+                                s.regions.sample(s.pane, tab, log, snapshot, w, cx);
                             }
                             if refocus && !s.exiting { s.focus_workspace(w, cx); }
                             if continue_exit && s.exiting && s.finish_exit(w, cx) {
@@ -1534,7 +1570,8 @@ impl Console {
                 let pane = this.pane;
                 let active = this.active;
                 let tab = &this.tabs[active];
-                this.regions.log_changed(pane, tab, cx);
+                let regions = &mut this.regions;
+                regions.log_changed(pane, tab, cx);
             }
         })
         .detach();
@@ -1645,9 +1682,9 @@ impl Console {
                 ui::terminal::TerminalEvent::SendImmediate(bytes) => {
                     tab.term.tx.push_immediate(bytes.clone());
                 }
-                ui::terminal::TerminalEvent::SendPaste(lines) => {
+                ui::terminal::TerminalEvent::SendPaste { lines, bracketed } => {
                     let delay = tab.term.view.read(cx).cfg.paste_line_delay_ms;
-                    if !tab.term.tx.push_paste(lines.clone(), delay) {
+                    if !tab.term.tx.push_paste(lines.clone(), delay, *bracketed) {
                         tab.term.view.update(cx, |v, cx| {
                             v.set_status("粘贴队列已满（上限 256 KiB）".into());
                             cx.notify();
@@ -1655,7 +1692,7 @@ impl Console {
                     }
                 }
                 ui::terminal::TerminalEvent::UrgentCtrlC => {
-                    tab.term.tx.urgent_ctrl_c();
+                    tab.term.tx.cancel_paste(true);
                 }
                 ui::terminal::TerminalEvent::ExportText
                 | ui::terminal::TerminalEvent::StatusChanged => {}
@@ -2466,6 +2503,7 @@ pub fn run() {
         .with_assets(gpui_kit::assets::AllAssets)
         .run(move |cx| {
             gpui_kit::init(cx);
+            ui::terminal::bind_keys(cx);
             let (theme_choice, invalid_appearance) = ui::settings::init();
             Palette::apply(
                 theme_choice,

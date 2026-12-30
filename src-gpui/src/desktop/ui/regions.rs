@@ -10,6 +10,8 @@ pub(super) enum Part {
     Toolbar,
     Rail,
     Rates,
+    RateRx,
+    RateTx,
     Page,
     LogHeader,
     Details,
@@ -18,7 +20,53 @@ pub(super) enum Part {
     Channels,
     Offline,
     Scope,
+    DockedScope,
     Status,
+}
+#[derive(PartialEq)]
+struct TriceToolbar {
+    session: EntityId,
+    interrupted: bool,
+    failed: bool,
+    choosing: bool,
+    unknown: bool,
+    waiting: bool,
+    invalid: bool,
+    frozen: bool,
+    follow: bool,
+    empty: bool,
+    protected: bool,
+    confirming: bool,
+    recording: bool,
+    sending: bool,
+}
+
+impl TriceToolbar {
+    fn read(tab: &Tab) -> Self {
+        let t = &tab.trice;
+        Self {
+            session: tab.log.entity_id(),
+            interrupted: t.changed || t.lost || !t.stopped.is_empty(),
+            failed: t.failed,
+            choosing: t.needs_choice,
+            unknown: t.unknown != 0,
+            waiting: t.replacing() || t.decoded.is_none() || t.count == t.builds,
+            invalid: t.raw != 0,
+            frozen: t.frozen,
+            follow: t.follow,
+            empty: t.bytes == 0,
+            protected: t.protected_bytes() != 0,
+            confirming: t.confirm,
+            recording: t.recording(),
+            sending: tab.serial.pending.is_some(),
+        }
+    }
+}
+
+#[derive(PartialEq)]
+struct WaveData {
+    session: EntityId,
+    tracks: Vec<(u16, u64, usize, usize)>,
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct LogSnap {
@@ -94,8 +142,14 @@ pub(in crate::desktop) struct Regions {
     views: HashMap<Part, Entity<Region>>,
     pub(super) island: Option<WeakEntity<prism::feedback::Chip>>,
     rate_queued: bool,
+    toolbar: Option<TriceToolbar>,
+    wave: Option<WaveData>,
     log_snap: Option<LogSnap>,
     page_pan: Option<(EntityId, bool)>,
+    pub(super) rate_time: Option<Instant>,
+    pub(super) rate_sample: Option<Instant>,
+    pub(super) rate_hover: bool,
+    pub(super) strips: [rail_rates::RateStrip; 2],
 }
 
 impl Regions {
@@ -232,7 +286,8 @@ impl Regions {
         &mut self,
         pane: Option<Pane>,
         tab: &Tab,
-        log: EntityId,
+        log: Option<EntityId>,
+        snapshot: bool,
         window: &Window,
         cx: &mut Context<Console>,
     ) {
@@ -241,8 +296,23 @@ impl Regions {
             cx.notify();
             return;
         }
-        let trice = tab.trice.enabled;
-        let decoded = trice && !tab.term.active && tab.log.read(cx).mode != Mode::Hex;
+        // This path only handles incoming data. User actions and layout
+        // changes still invalidate the parent and all its cached children.
+        let decoded = tab.trice.enabled && !tab.term.active && tab.log.read(cx).mode != Mode::Hex;
+        let next = (decoded && !tab.opts.confirm_close).then(|| TriceToolbar::read(tab));
+        let toolbar_changed = next != self.toolbar || (tab.trice.enabled && next.is_none());
+        self.toolbar = next;
+        let wave_changed = if log.is_some() {
+            let next = tab.trice.scope.as_ref().map(|q| WaveData {
+                session: tab.log.entity_id(),
+                tracks: q.tracks().map(|t| (t.id, t.revision, t.points.identity(), t.errors)).collect(),
+            });
+            let changed = self.wave != next;
+            self.wave = next;
+            changed
+        } else {
+            false
+        };
         // Reasonix frontend/regions.rs redraw_region_alone. An isolated
         // redraw replays cached children unless they too are marked dirty.
         let redraw = |kind| {
@@ -252,28 +322,40 @@ impl Regions {
                 window.request_isolated_view_redraw(view.entity_id());
             }
         };
-        if self.visible(Page, cx) {
-            let split = tab.log.read(cx).analysis().split;
-            let has_pan = tab.log.read(cx).pan_limit() > 0.;
-            let pan_changed = self.page_pan != Some((log, has_pan));
-            if pan_changed {
-                self.page_pan = Some((log, has_pan));
-            }
-            if decoded || tab.term.active || split || pan_changed {
-                redraw(Page);
-            }
-            window.request_isolated_view_redraw(log);
+        // Numeric plots are invalidated by the completed snapshot, not by
+        // incoming bytes that have yet to pass through the extractor.
+        if snapshot {
+            redraw(Trend);
         }
-        for kind in [Trend, Channels, Scope] {
-            redraw(kind);
+        if let Some(log) = log {
+            if self.visible(Page, cx) {
+                let split = tab.log.read(cx).analysis().split;
+                let has_pan = tab.log.read(cx).pan_limit() > 0.;
+                let pan_changed = self.page_pan != Some((log, has_pan));
+                if pan_changed {
+                    self.page_pan = Some((log, has_pan));
+                }
+                if decoded || tab.term.active || split || pan_changed {
+                    redraw(Page);
+                }
+                window.request_isolated_view_redraw(log);
+            }
+            if wave_changed {
+                redraw(Channels);
+                redraw(Scope);
+                // The parent may have been replayed since the last mount.
+                if self.visible(Page, cx) && let Some(view) = self.views.get(&DockedScope) {
+                    window.request_isolated_view_redraw(view.entity_id());
+                }
+            }
         }
         if matches!(
             pane,
             Some(Pane::Stats | Pane::Trice | Pane::Filter | Pane::Export)
-        ) {
+        ) || (snapshot && pane == Some(Pane::Tools)) {
             redraw(Details)
         }
-        if trice {
+        if toolbar_changed {
             redraw(Toolbar)
         }
     }
@@ -365,7 +447,7 @@ pub(super) fn fill_style() -> StyleRefinement {
     StyleRefinement::default().flex_1().min_w_0().min_h_0()
 }
 impl Console {
-    pub(in crate::desktop) fn start_rate_frames(&mut self, w: &Window, cx: &mut Context<Self>) {
+    pub(in crate::desktop) fn start_rate_frames(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         if !self.regions.rate_queued {
             self.rate_tick(Instant::now(), w, cx);
         }
@@ -373,7 +455,7 @@ impl Console {
 
     // Argus chart cadence: an unrelated invalidation may wake a vblank callback
     // early. Keep one outstanding callback and preserve the original deadline.
-    fn rate_tick(&mut self, mut due: Instant, w: &Window, cx: &mut Context<Self>) {
+    fn rate_tick(&mut self, mut due: Instant, w: &mut Window, cx: &mut Context<Self>) {
         if self.tabs.is_empty() || self.zen || !self.visible || self.offline.visible {
             return;
         }
@@ -389,22 +471,37 @@ impl Console {
         if !need_rates && !need_details {
             return;
         }
-        let rates_view = need_rates
-            .then(|| self.regions.views.get(&Part::Rates).map(|v| v.entity_id()))
-            .flatten();
-        let details_view = need_details
-            .then(|| self.regions.views.get(&Part::Details).map(|v| v.entity_id()))
-            .flatten();
-        let redraw = |w: &Window| {
-            if let Some(id) = rates_view {
-                w.request_isolated_view_redraw(id);
+        let rates = &sim.monitor.live_rates;
+        let moving = sim.connected && rates.moving(now) && settings::motion_enabled();
+        let sample = rates.data.back().map(|v| v.end);
+        let session = self.tab().log.entity_id();
+        let redraw = |regions: &mut Regions, w: &mut Window| {
+            let labels = !moving || regions.rate_hover || regions.rate_sample != sample;
+            let translated = need_rates && !need_details && !labels
+                && regions.strips.iter().all(|s| s.translate(session, now, w));
+            let draw = |part| {
+                if let Some(view) = regions.views.get(&part) {
+                    w.request_isolated_view_redraw(view.entity_id());
+                }
+            };
+            if need_rates {
+                // Both traces share one clock. Between samples the controls and
+                // labels stay unchanged unless the pointer is inspecting history.
+                regions.rate_time = Some(now);
+                if labels {
+                    draw(Part::Rates);
+                }
+                if !translated {
+                    draw(Part::RateRx);
+                    draw(Part::RateTx);
+                }
             }
-            if let Some(id) = details_view {
-                w.request_isolated_view_redraw(id);
+            if need_details {
+                draw(Part::Details);
             }
         };
-        if !sim.connected || !sim.monitor.live_rates.moving(now) || !settings::motion_enabled() {
-            redraw(w);
+        if !moving {
+            redraw(&mut self.regions, w);
             return;
         }
         let refresh = w.refresh_interval(cx)
@@ -412,16 +509,22 @@ impl Console {
             .unwrap_or(Duration::from_secs_f64(1. / 60.));
         let fps = settings::performance().rate_chart_fps(self.active_window);
         let period = Duration::from_secs_f64(1. / fps as f64).max(refresh);
+        // An early callback can draw this tick, but must not consume a
+        // future one. Counting the half-frame tolerance as elapsed time
+        // makes tiny jitter around that boundary skip a whole refresh.
         if now + refresh / 2 >= due {
-            redraw(w);
+            redraw(&mut self.regions, w);
             due += period;
             if due <= now {
-                due = now + period;
+                let phase = (now - due).as_nanos() % period.as_nanos();
+                due = now + period - Duration::from_nanos(phase as u64);
             }
         }
+        // Only this callback advances the chart clock. A log deadline must
+        // not pull a chart redraw into an already expensive table layout.
+        self.regions.rate_queued = true;
         let blanks = (due.saturating_duration_since(now).as_secs_f64() / refresh.as_secs_f64())
             .round().clamp(1., 16.) as u8;
-        self.regions.rate_queued = true;
         let owner = cx.weak_entity();
         w.on_next_frame_after_vblanks(blanks, move |w, cx| {
             let _ = owner.update(cx, |s, cx| {

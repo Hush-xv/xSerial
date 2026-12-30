@@ -1742,15 +1742,38 @@ impl Console {
     }
     fn codec_picker(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
         let t = self.tab();
+        // Terminal keystrokes briefly occupy the write slot. Keep the picker
+        // stable and recheck the slot below before applying a selection.
+        let busy = t.automation.active() || t.timer.is_some() || t.opts.file.running
+            || (!t.term.active && t.serial.pending.is_some());
         choices(self.log(), btn("session-codec", t.serial.codec())
-            .disabled(t.automation.active() || t.timer.is_some() || t.opts.file.running || t.serial.pending.is_some())
+            .disabled(busy)
             .tooltip("收发编码 · 不改变 HEX 和 Trice 原始数据，发送任务期间锁定"),
             ["UTF-8","ASCII","GBK"].map(String::from).to_vec(), t.serial.cfg.codec as usize, cx,
             |s, i, _, cx| {
                 let t = &mut s.tabs[s.active];
-                if t.automation.active() || t.timer.is_some() || t.opts.file.running || t.serial.pending.is_some() { return; }
+                if t.automation.active() || t.timer.is_some() || t.opts.file.running
+                    || t.serial.pending.is_some() || (t.term.active && !t.term.tx.is_empty())
+                {
+                    if t.term.active {
+                        t.term.view.update(cx, |v, cx| {
+                            v.set_status("正在发送，编码未切换，请稍后重试".into());
+                            cx.notify();
+                        });
+                        s.regions.batch(cx);
+                    }
+                    return;
+                }
                 t.serial.cfg.codec = i as u8;
                 if let Some(cfg) = &mut t.serial.reconnect { cfg.codec = i as u8; }
+                // Keyboard, IME and paste use the view's codec even before the next RX.
+                t.term.view.update(cx, |v, cx| {
+                    v.codec = i as u8;
+                    if t.term.active {
+                        v.set_status(format!("当前编码 · {}", t.serial.codec()));
+                        cx.notify();
+                    }
+                });
                 t.opts.display = None;
                 t.log.update(cx, |l,cx| {
                     l.sim_mut().codec = i as u8;
@@ -1759,6 +1782,7 @@ impl Console {
                     if l.filtered() { l.project(c,cx); }
                     cx.notify()
                 });
+                s.regions.batch(cx);
             })
     }
     fn ansi_unavailable(log: &Lab) -> Option<&'static str> {
@@ -3751,7 +3775,7 @@ impl Console {
                 Part::LogHeader,
                 band_style(header_height),
                 cx,
-                move |s, _, cx| s.header(p, available, cx).into_any_element(),
+                move |s, _, cx| s.header(p, available, cx),
             ));
         let empty = if hex {
             log.read(cx).doc.byte_len() == 0
@@ -3896,7 +3920,7 @@ impl Console {
                 }
                 let sim = log.read(cx).sim();
                 if !sim.live() && sim.paused_bytes > 0 {
-                    let added = sim.row_count().saturating_sub(log.read(cx).doc.lines());
+                    let added = sim.waiting_rows();
                     let bytes = sim.paused_bytes;
                     let manual = !sim.follow;
                     viewport = viewport.child(
@@ -3937,16 +3961,17 @@ impl Console {
                 viewport = viewport.child(
                     div()
                         .id("log-actions")
+                        .hover_fills_in_place()
                         .flex()
                         .flex_col()
                         .flex_1()
                         .min_h_0()
-                        .hover_fills_in_place()
-                        // Always cache the log view inside Part::Page so streaming
-                        // updates splice Lab in place without laying out Page chrome.
+                        // Keep Lab cached in live_page so steady-state updates and
+                        // resume splice only Lab without rebuilding Page chrome.
                         .child(
                             log.clone()
-                                .cached(StyleRefinement::default().size_full()),
+                                .cached(StyleRefinement::default().size_full())
+                                .into_any_element(),
                         )
                         .reason_context(move |mut menu, _, cx| {
                             let generation = session.read(cx).generation;
@@ -4347,8 +4372,8 @@ impl Render for Console {
             .h_full()
             .when(!theme::prism_enabled() || optics.mode == 0 || self.decoded_text(cx), |d| d.bg(p.bg))
             .overflow_hidden();
-        self.regions.sync_log(&self.tabs[self.active], cx);
         let page=PageLayout{main,rail,split,hex,only,both,left,inspect,inspector_width,available};
+        self.regions.sync_log(&self.tabs[self.active], cx);
         let trend=&log.read(cx).sim().watch.trend;
         let plotting=trend.open&&!self.zen&&!self.decoded_text(cx);
         let focused=plotting&&trend.focus;

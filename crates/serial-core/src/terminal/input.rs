@@ -163,7 +163,7 @@ impl Terminal {
             first.extend_from_slice(&chunks[0]);
             chunks[0] = first;
             if let Some(last) = chunks.last_mut() {
-                last.extend_from_slice(b"\x1b[201~");
+                last.extend_from_slice(BRACKETED_PASTE_END);
             }
         }
         chunks

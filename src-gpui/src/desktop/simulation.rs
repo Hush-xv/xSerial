@@ -11,6 +11,22 @@ struct Stamp {
     tx: bool,
 }
 
+struct LogLayout {
+    widths: [f32; 5],
+    height: f32,
+    size: Pixels,
+    family: SharedString,
+    cursor_row: Option<usize>,
+}
+
+struct DecodedRow {
+    bytes: Box<[u8]>,
+    codec: u8,
+    controls: bool,
+    text: SharedString,
+    map: Arc<codec::Map>,
+}
+
 fn compute_tx_latency(
     rows: &VecDeque<Stamp>,
     i: usize,
@@ -56,6 +72,8 @@ pub(crate) struct Simulation {
     pub(super) watch: watch::Session,
     pub(super) analysis: super::analysis::Analysis,
     rows: VecDeque<Stamp>,
+    layout: std::cell::OnceCell<LogLayout>,
+    decoded: std::cell::RefCell<Vec<Option<DecodedRow>>>,
     // During pause doc stays pinned; incoming shares all complete pages with it.
     pub(super) incoming: Option<Arc<Document>>,
     pub(super) recorder: Option<super::archive::Recorder>,
@@ -115,6 +133,37 @@ pub(crate) fn clock_text(ms: u64) -> String {
     String::from_utf8(buf.to_vec()).expect("ASCII clock bytes")
 }
 impl Simulation {
+    pub(crate) fn begin_log_frame(&mut self) {
+        self.layout.take();
+    }
+
+    // The virtual list can ask for the same row while measuring, scrolling
+    // and selecting. Cache only short, independent lines. ANSI state and
+    // highlights can change even if the bytes of a line have not changed.
+    pub(crate) fn decoded_row(
+        &self, row: usize, bytes: &[u8], show: bool,
+    ) -> (SharedString, Arc<codec::Map>) {
+        const SLOTS: usize = 128;
+        let mut cache = self.decoded.borrow_mut();
+        if cache.is_empty() {
+            cache.resize_with(SLOTS, || None);
+        }
+        let slot = &mut cache[row % SLOTS];
+        if let Some(hit) = slot
+            && hit.codec == self.codec && hit.controls == show && hit.bytes.as_ref() == bytes
+        {
+            return (hit.text.clone(), hit.map.clone());
+        }
+        let (text, map) = codec::Map::render(bytes, self.codec, show);
+        let text = SharedString::from(text);
+        let map = Arc::new(map);
+        *slot = Some(DecodedRow {
+            bytes: bytes.into(), codec: self.codec, controls: show,
+            text: text.clone(), map: map.clone(),
+        });
+        (text, map)
+    }
+
     /// The view is live (receiving into the visible document and auto-scrolling).
     pub(crate) fn live(&self) -> bool {
         self.follow && !self.hold && !self.temporary
@@ -227,20 +276,19 @@ impl Simulation {
         cx: &App,
     ) -> AnyElement {
         let p = Palette::get(cx);
-        let widths = self.text_widths();
-        let row_h = self.row_height();
-        let size = px(log_size());
-        let family = log_font().family;
-        let cursor_row = self
-            .watch
-            .trend
-            .cursor
-            .filter(|_| self.live() && self.watch.trend.open)
-            .and_then(|v| trend::source(doc, self.watch.committed.iter().sum(), v))
-            .map(|(r, _)| r);
+        let layout = self.layout.get_or_init(|| LogLayout {
+            widths: self.text_widths(),
+            height: self.row_height(),
+            size: px(log_size()),
+            family: log_font().family,
+            cursor_row: self.watch.trend.cursor
+                .filter(|_| self.live() && self.watch.trend.open)
+                .and_then(|v| trend::source(doc, self.watch.committed.iter().sum(), v))
+                .map(|(r, _)| r),
+        });
         let first = start == doc.start(i);
         let stamp = self.rows.get(i).map(|r| (r.ms, r.tx));
-        let delta = (i > 0 && first && widths[2] > 0.)
+        let delta = (i > 0 && first && layout.widths[2] > 0.)
             .then(|| {
                 let cur = self.rows.get(i)?;
                 let prev = self.rows.get(i - 1)?;
@@ -251,7 +299,7 @@ impl Simulation {
             && doc
                 .slice(start..(start + 6).min(doc.row_range(i).end))
                 .starts_with(b"[WARN]");
-        let selected = cursor_row == Some(i)
+        let selected = layout.cursor_row == Some(i)
             || self.analysis.selected == Some(i)
             || self
                 .analysis
@@ -270,12 +318,12 @@ impl Simulation {
             end,
             first,
             mode,
-            widths,
+            widths: layout.widths,
             order: self.analysis.grids[0].order(),
-            row_h,
-            meta_size: size.min(px(15.)),
+            row_h: layout.height,
+            meta_size: layout.size.min(px(15.)),
             dir_size: px(log_size().min(14.)),
-            family,
+            family: layout.family.clone(),
             pan_shift: if mode == Mode::B {
                 self.analysis.pan.get()
             } else {
@@ -300,6 +348,7 @@ impl Simulation {
         .into_element()
     }
 
+    #[allow(dead_code)]
     pub(crate) fn decorate(
         &self,
         row: Div,
@@ -327,11 +376,23 @@ impl Simulation {
                 color = if tx { p.tx } else { p.rx };
             }
         }
-        let widths = self.text_widths();
+        // Resolve shared column geometry and the cursor's source once per
+        // render, including when preferences or viewport width change.
+        let layout = self.layout.get_or_init(|| LogLayout {
+            widths: self.text_widths(),
+            height: self.row_height(),
+            size: px(log_size()),
+            family: log_font().family,
+            cursor_row: self.watch.trend.cursor
+                .filter(|_| self.live() && self.watch.trend.open)
+                .and_then(|v| trend::source(doc, self.watch.committed.iter().sum(), v))
+                .map(|(r, _)| r),
+        });
+        let widths = layout.widths;
         let first = start == doc.start(i);
         let content = if mode == Mode::Flow {
             row.whitespace_normal()
-                .min_h(px(self.row_height()))
+                .min_h(px(layout.height))
                 .flex_1()
                 .min_w_0()
         } else {
@@ -346,16 +407,15 @@ impl Simulation {
             && doc
                 .slice(start..(start + 6).min(doc.row_range(i).end))
                 .starts_with(b"[WARN]");
-        let selected = (self.live() && self.watch.trend.open && self.watch.trend.cursor.is_some_and(|v|
-            trend::source(doc,self.watch.committed.iter().sum(),v).is_some_and(|(r,_)|r==i)))
+        let selected = layout.cursor_row == Some(i)
             || self.analysis.selected == Some(i)
             || self
                 .analysis
                 .hit()
                 .is_some_and(|r| doc.row_at(r.start) == Some(i));
-        let row_h = self.row_height();
-        let meta_size = px(log_size().min(15.));
-        let family = log_font().family;
+        let row_h = layout.height;
+        let meta_size = layout.size.min(px(15.));
+        let family = &layout.family;
         let pool = ui::cell_pool(row_h);
         use argus_gpui_kit::{
             cell_text::cell_text,
@@ -454,7 +514,7 @@ impl Simulation {
                     .pl(px(16.))
                     .border_l_1()
                     .border_color(p.edge.opacity(0.6))
-                    .text_size(px(log_size()))
+                    .text_size(layout.size)
                     .child(content),
             )
             .when(
@@ -615,6 +675,8 @@ impl Lab {
             watch: Default::default(),
             analysis: Default::default(),
             rows: VecDeque::new(),
+            layout: Default::default(),
+            decoded: Default::default(),
             recorder: None,
             incoming: None,
             connected: port >= 7,
@@ -716,6 +778,7 @@ log.record(52_332_142+i as u64*105,false,bytes);
         s.max_bytes = 0;
         s.max_number = 0;
         s.rows.clear();
+        s.decoded.get_mut().clear();
         s.incoming = None;
         s.stored = 0;
         s.published = 0;

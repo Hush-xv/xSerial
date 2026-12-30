@@ -20,6 +20,7 @@ pub const MAX_COLS: usize = 300;
 pub const MIN_ROWS: usize = 5;
 pub const MAX_ROWS: usize = 120;
 pub const MAX_SCROLLBACK: usize = 10_000;
+pub const BRACKETED_PASTE_END: &[u8] = b"\x1b[201~";
 
 const MAX_CSI_PARAMS: usize = 16;
 const MAX_OSC_BYTES: usize = 512;

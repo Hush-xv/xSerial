@@ -184,7 +184,7 @@ impl Console {
         if self.tabs.len() > 2 || self.tabs.iter().any(|t| t.serial.kind == Kind::Pair) {
             return;
         }
-        match transport::virtual_pair() {
+        match transport::virtual_pair_with_wake(Some(self.loop_wake.callback())) {
             Ok((a, b)) => {
                 let first = self.tabs.len();
                 for (id, link) in [(1, a), (2, b)] {

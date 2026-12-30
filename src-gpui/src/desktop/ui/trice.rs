@@ -1355,6 +1355,15 @@ impl Console {
             .tooltip(tip)
         .on_click(cx.listener(|s, _, _, cx| s.pane(Pane::Trice, cx)))
     }
+    fn set_trice_paused(&mut self, paused: bool, cx: &mut Context<Self>) {
+        let trice = &mut self.tabs[self.active].trice;
+        if trice.frozen != paused {
+            trice.toggle_freeze();
+        }
+        // A silent link may never deliver another batch to refresh the cached list.
+        self.regions.batch(cx);
+        cx.notify();
+    }
     pub(super) fn trice_toolbar(&self, p: Palette, width: f32, cx: &Context<Self>) -> Div {
         let t = &self.tab().trice;
         let tier = self.fit_level(4, width, [740., 960., 1100.], cx);
@@ -1416,8 +1425,7 @@ impl Console {
                     if t.frozen { "恢复显示" } else { "暂停显示，后台继续接收" })
                 .when(tier > 0, |b| b.label(if t.frozen { "恢复显示" } else { "暂停显示" }))
                 .on_click(cx.listener(|s, _, _, cx| {
-                    s.tabs[s.active].trice.toggle_freeze();
-                    cx.notify()
+                    s.set_trice_paused(!s.tab().trice.frozen, cx);
                 })),
             )
             .when(tier > 0, |d| d.child(sep(p)))
@@ -1465,7 +1473,7 @@ impl Console {
         self.table_focus.focus(w, cx);
         cx.notify()
     }
-    pub(super) fn trice_main(&self, p: Palette, main: f32, cx: &Context<Self>) -> Div {
+    pub(super) fn trice_main(&mut self, p: Palette, main: f32, cx: &mut Context<Self>) -> Div {
         let t = &self.tab().trice;
         let grid = Grid::Trice;
         let layout = self.widths(grid);
@@ -1647,8 +1655,7 @@ impl Console {
                             .primary()
                             .label("恢复显示")
                             .on_click(cx.listener(|s, _, _, cx| {
-                                s.tabs[s.active].trice.toggle_freeze();
-                                cx.notify()
+                                s.set_trice_paused(false, cx);
                             })),
                     ),
             );
@@ -2029,7 +2036,14 @@ impl Console {
                         .child(list),
                 )
                 .child(scroll::vertical(&t.scroll, p)),
-        ).when_some(t.scope.as_ref(),|d,q|d.child(self.scope_panel(q,false,p,cx)))
+        ).when_some(t.scope.as_ref().map(scope_panel::dock_style), |d, style| {
+            d.child(self.region(Part::DockedScope, style, cx, move |s, _, cx| {
+                s.tab().trice.scope.as_ref()
+                    .map(|q| s.scope_panel(q, false, p, cx).size_full().max_h(relative(1.)))
+                    .unwrap_or_else(div)
+                    .into_any_element()
+            }))
+        })
     }
 
     fn trice_detail(&self, p: Palette, cx: &Context<Self>) -> Div {

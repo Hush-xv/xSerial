@@ -357,18 +357,8 @@ pub(in crate::desktop) fn safe_release_url(raw: &str) -> String {
     }
 }
 
-/// Grants foreground activation right while the click handler is active on the UI thread,
-/// so an already-running browser window can come to the front cleanly.
-pub(in crate::desktop) fn allow_browser_foreground() {
-    #[cfg(windows)]
-    {
-        use windows::Win32::UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow};
-        // SAFETY: AllowSetForegroundWindow(ASFW_ANY) is a stateless Win32 permission grant.
-        let _ = unsafe { AllowSetForegroundWindow(ASFW_ANY) };
-    }
-}
-
-#[cfg(windows)]
+// Only the association diagnostic needs an executable path. Launch via the protocol.
+#[cfg(all(windows, test))]
 fn default_browser_executable() -> Option<PathBuf> {
     use windows::Win32::UI::Shell::{ASSOCF_NONE, ASSOCSTR_EXECUTABLE, AssocQueryStringW};
     use windows::core::{PWSTR, w};
@@ -413,59 +403,161 @@ fn default_browser_executable() -> Option<PathBuf> {
     path.is_file().then_some(path)
 }
 
-/// Opens a verified GitHub Releases URL in the default browser on Windows.
-/// Prefers spawning the registered `https` browser executable directly via `AssocQueryStringW`
-/// (avoiding Windows 11 silent drop in background-thread `ShellExecuteExW`), with fallbacks
-/// to `explorer.exe` and STA COM `ShellExecuteExW`.
-pub(in crate::desktop) fn open_release_url(raw_url: &str) -> Result<(), String> {
+/// Dispatch through the desktop shell so the browser doesn't inherit xSerial's
+/// process environment. Direct launches can fail after process creation succeeds.
+#[cfg(windows)]
+fn dispatch_release_url(url: &str) -> windows::core::Result<()> {
+    use windows::Win32::System::Com::{
+        CLSCTX_LOCAL_SERVER, CoAllowSetForegroundWindow, CoCreateInstance, IDispatch,
+        IServiceProvider,
+    };
+    use windows::Win32::System::Variant::VARIANT;
+    use windows::Win32::UI::Shell::{
+        CSIDL_DESKTOP, IShellBrowser, IShellDispatch2, IShellFolderViewDual, IShellWindows,
+        SID_STopLevelBrowser, SVGIO_BACKGROUND, SWC_DESKTOP, SWFO_NEEDDISPATCH, ShellWindows,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    use windows::core::{BSTR, Interface};
+
+    // SAFETY: The caller owns an initialized STA. All COM references and input
+    // variants stay on this thread and are released before CoUninitialize.
+    unsafe {
+        let windows: IShellWindows = CoCreateInstance(&ShellWindows, None, CLSCTX_LOCAL_SERVER)?;
+        let empty = VARIANT::default();
+        let mut hwnd = 0;
+        let desktop = windows.FindWindowSW(
+            &VARIANT::from(CSIDL_DESKTOP as i32),
+            &empty,
+            SWC_DESKTOP,
+            &mut hwnd,
+            SWFO_NEEDDISPATCH,
+        )?;
+        let services: IServiceProvider = desktop.cast()?;
+        let browser: IShellBrowser = services.QueryService(&SID_STopLevelBrowser)?;
+        let view = browser.QueryActiveShellView()?;
+        let background: IDispatch = view.GetItemObject(SVGIO_BACKGROUND)?;
+        let folder: IShellFolderViewDual = background.cast()?;
+        let shell: IShellDispatch2 = folder.Application()?.cast()?;
+        let _ = CoAllowSetForegroundWindow(&shell, None);
+        shell.ShellExecute(
+            &BSTR::from(url),
+            &empty,
+            &empty,
+            &VARIANT::from("open"),
+            &VARIANT::from(SW_SHOWNORMAL.0),
+        )
+    }
+}
+
+/// Use the HTTPS association even if the Explorer desktop is unavailable.
+#[cfg(windows)]
+fn open_https_association(url: &str) -> windows::core::Result<()> {
+    use windows::Win32::UI::Shell::{
+        SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    use windows::core::{HSTRING, PCWSTR, w};
+
+    let file = HSTRING::from(url);
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
+        lpVerb: w!("open"),
+        lpFile: PCWSTR(file.as_ptr()),
+        nShow: SW_SHOWNORMAL.0,
+        ..Default::default()
+    };
+    // SAFETY: Both strings remain valid throughout the synchronous shell call.
+    unsafe { ShellExecuteExW(&mut info) }
+}
+
+/// A low-integrity browser child cannot write to a normal user profile.
+/// If the process label is unavailable, also leave activation to Windows.
+#[cfg(windows)]
+fn can_start_browser_process() -> bool {
+    use windows::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows::Win32::Security::{
+        GetSidSubAuthority, GetSidSubAuthorityCount, GetTokenInformation, SECURITY_MAX_SID_SIZE,
+        TOKEN_MANDATORY_LABEL, TOKEN_QUERY, TokenIntegrityLevel,
+    };
+    use windows::Win32::System::SystemServices::SECURITY_MANDATORY_MEDIUM_RID;
+    use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+
+    #[repr(C)]
+    struct Label {
+        header: TOKEN_MANDATORY_LABEL,
+        sid: [u8; SECURITY_MAX_SID_SIZE as usize],
+    }
+    let mut label = Label { header: Default::default(), sid: [0; SECURITY_MAX_SID_SIZE as usize] };
+    let mut token = HANDLE::default();
+    let mut size = 0;
+    // SAFETY: The aligned buffer holds the label and its SID. Only use the SID
+    // after a successful query and while the backing buffer is still alive.
+    unsafe {
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).is_err() {
+            return false;
+        }
+        let result = GetTokenInformation(
+            token, TokenIntegrityLevel, Some(std::ptr::addr_of_mut!(label).cast()),
+            std::mem::size_of::<Label>() as u32, &mut size,
+        );
+        let _ = CloseHandle(token);
+        if result.is_err() {
+            return false;
+        }
+        let sid = label.header.Label.Sid;
+        let count = *GetSidSubAuthorityCount(sid) as u32;
+        count > 0 && *GetSidSubAuthority(sid, count - 1) >= SECURITY_MANDATORY_MEDIUM_RID as u32
+    }
+}
+
+#[cfg(windows)]
+fn request_system_browser(url: &str) -> windows::core::Result<bool> {
+    use windows::Foundation::Uri;
+    use windows::System::Launcher;
+    use windows::Win32::System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize, RoUninitialize};
+    use windows::core::HSTRING;
+
+    // SAFETY: This dedicated worker owns the apartment. Drop the URI and
+    // operation before balancing the successful initialization on this thread.
+    unsafe { RoInitialize(RO_INIT_MULTITHREADED)? };
+    let result = Uri::CreateUri(&HSTRING::from(url))
+        .and_then(|uri| Launcher::LaunchUriAsync(&uri))
+        .and_then(|request| request.join());
+    unsafe { RoUninitialize() };
+    result
+}
+
+/// Ask Windows to open the verified URL using the user's HTTPS association.
+/// Success means the shell accepted the request, not that the page loaded.
+pub(in crate::desktop) fn open_release_url(raw_url: &str) -> Result<&'static str, String> {
     let safe = safe_release_url(raw_url);
     #[cfg(windows)]
     {
-        use std::process::Command;
         use windows::Win32::System::Com::{
             COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize,
         };
-        use windows::Win32::UI::Shell::{
-            SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW,
-        };
-        use windows::Win32::UI::WindowsAndMessaging::{
-            ASFW_ANY, AllowSetForegroundWindow, SW_SHOWNORMAL,
-        };
-        use windows::core::{HSTRING, PCWSTR, w};
 
-        // SAFETY: Best-effort foreground handoff for already-running browsers.
-        let _ = unsafe { AllowSetForegroundWindow(ASFW_ANY) };
-
-        if let Some(browser) = default_browser_executable()
-            && Command::new(&browser).arg(&safe).spawn().is_ok()
-        {
-            return Ok(());
-        }
-
-        if Command::new("explorer.exe").arg(&safe).spawn().is_ok() {
-            return Ok(());
+        if !can_start_browser_process() {
+            return match request_system_browser(&safe) {
+                Ok(true) => Ok("运行环境受限，已请求系统打开发布页"),
+                Ok(false) => Err("系统未接受打开请求".into()),
+                Err(e) => Err(e.to_string()),
+            };
         }
 
         // SAFETY: Called on a dedicated thread; COM is balanced via CoUninitialize when S_OK/S_FALSE.
-        let com = unsafe {
-            CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE)
-        };
-        let file = HSTRING::from(safe);
-        let mut info = SHELLEXECUTEINFOW {
-            cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
-            fMask: SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
-            lpVerb: w!("open"),
-            lpFile: PCWSTR(file.as_ptr()),
-            nShow: SW_SHOWNORMAL.0,
-            ..Default::default()
-        };
-        // SAFETY: `file` and `w!("open")` remain live for the synchronous ShellExecuteExW call.
-        let opened = unsafe { ShellExecuteExW(&mut info) }.map_err(|e| format!("{e}"));
+        let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
+        let opened = com.ok().and_then(|_| dispatch_release_url(&safe)).or_else(|desktop| {
+            open_https_association(&safe).map_err(|shell| {
+                format!("Desktop COM: {desktop}, ShellExecuteExW: {shell}")
+            })
+        });
         if com.is_ok() {
-            // SAFETY: Matches the successful CoInitializeEx call above on the same thread.
+            // SAFETY: Matches the successful CoInitializeEx call on this thread.
             unsafe { CoUninitialize() };
         }
-        opened
+        opened.map(|()| "已请求默认浏览器打开发布页")
     }
     #[cfg(not(windows))]
     {
@@ -569,11 +661,8 @@ pub(in crate::desktop) fn parse_github_response(
     include_prerelease: bool,
 ) -> Result<CheckOutcome, String> {
     match status {
-        404 => {
-            return Ok(CheckOutcome::NoRelease {
-                url: RELEASES_PAGE.to_owned(),
-            });
-        }
+        // Anonymous requests also receive 404 for private repositories.
+        404 => return Err("无法确认版本，仓库可能为私有或尚无发布。请登录 GitHub 查看发布页。".into()),
         403 | 429 => {
             return Err("GitHub API 请求频率受限，请稍后再试或直接打开发布页".into());
         }
@@ -804,13 +893,9 @@ mod tests {
     }
 
     #[test]
-    fn parse_handles_404_no_release_403_ratelimit_and_sanitizes_untrusted_urls() {
-        assert_eq!(
-            parse_github_response("v0.1.0-rc.1", 404, b"{}", false).unwrap(),
-            CheckOutcome::NoRelease {
-                url: RELEASES_PAGE.to_owned()
-            }
-        );
+    fn parse_handles_404_ambiguous_403_ratelimit_and_sanitizes_untrusted_urls() {
+        let err = parse_github_response("v0.1.0-rc.1", 404, b"{}", false).unwrap_err();
+        assert!(err.contains("私有") && err.contains("登录"));
         assert_eq!(
             parse_github_response("v0.1.0-rc.1", 200, b"[]", true).unwrap(),
             CheckOutcome::NoRelease {

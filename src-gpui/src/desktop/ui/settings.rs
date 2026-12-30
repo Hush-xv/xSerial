@@ -591,27 +591,20 @@ impl Settings {
         .detach();
     }
     fn open_release_page(&mut self, url: String, cx: &mut Context<Self>) {
-        let safe = super::super::update::safe_release_url(&url);
-        super::super::update::allow_browser_foreground();
-        let target = safe.clone();
+        self.note = "正在请求系统打开发布页…";
+        cx.notify();
         cx.spawn(async move |weak, cx| {
             let res = cx
                 .background_spawn(async move {
-                    std::thread::spawn(move || super::super::update::open_release_url(&target))
+                    std::thread::Builder::new()
+                        .spawn(move || super::super::update::open_release_url(&url))
+                        .map_err(|e| e.to_string())?
                         .join()
                         .unwrap_or_else(|_| Err("浏览器打开线程异常".into()))
                 })
                 .await;
             let _ = weak.update(cx, |s, cx| {
-                match res {
-                    Ok(()) => {
-                        s.note = "已在浏览器中打开发布页";
-                    }
-                    Err(_) => {
-                        cx.write_to_clipboard(ClipboardItem::new_string(safe));
-                        s.note = "打开浏览器失败，已复制发布页链接";
-                    }
-                }
+                s.note = res.unwrap_or("打开浏览器失败，请点击「复制链接」后手动打开");
                 cx.notify();
             });
         })

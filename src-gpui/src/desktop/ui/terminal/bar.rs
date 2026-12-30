@@ -416,7 +416,7 @@ impl Console {
                     .tooltip("立即发送中断信号 0x03（同时中止待粘贴队列）")
                     .on_click(cx.listener(|s, _, w, cx| {
                         let tab = &mut s.tabs[s.active];
-                        tab.term.tx.urgent_ctrl_c();
+                        tab.term.tx.cancel_paste(true);
                         tab.pump_terminal(Instant::now(), cx);
                         tab.term.view.read(cx).focus.clone().focus(w, cx);
                         cx.notify();
@@ -464,7 +464,7 @@ impl Console {
                     .tooltip("复位 VT100 状态机（解决乱码/反色/备用屏卡死 · Ctrl+Shift+R）")
                     .on_click(cx.listener(|s, _, w, cx| {
                         let tab = &mut s.tabs[s.active];
-                        tab.term.tx.clear();
+                        tab.term.tx.cancel_paste(false);
                         let view = tab.term.view.clone();
                         view.update(cx, |v, cx| {
                             v.reset_terminal(cx);
@@ -562,7 +562,8 @@ impl Console {
                         .ghost()
                         .text_color(p.bad)
                         .on_click(cx.listener(|s, _, _, cx| {
-                            s.tabs[s.active].term.tx.clear();
+                            s.tabs[s.active].term.tx.cancel_paste(false);
+                            s.loop_wake.notify();
                             cx.notify();
                         })),
                 )

@@ -669,6 +669,12 @@ pub(in crate::desktop) fn tr(s: &'static str) -> &'static str {
         "关闭右侧会话" => "Close to right",
         "退出专注" => "Exit focus",
         "未配置更新源" => "Update source not configured",
+        "已请求默认浏览器打开发布页" => "Asked the default browser to open the releases page",
+        "正在请求系统打开发布页…" => "Requesting the releases page…",
+        "运行环境受限，已请求系统打开发布页" => "Restricted environment. Asked Windows to open the releases page.",
+        "打开浏览器失败，请点击「复制链接」后手动打开" => "Couldn’t open the browser. Use Copy link to open the page manually.",
+        "复制链接" => "Copy link",
+        "已复制发布页链接" => "Release link copied.",
         _ => s,
     }
 }

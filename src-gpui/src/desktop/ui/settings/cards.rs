@@ -771,6 +771,16 @@ impl Settings {
                 let mut actions = row().gap_2().child(mono(VERSION).text_color(p.sub));
                 if let Some((lbl, url, highlight)) = link_btn {
                     let safe = super::super::update::safe_release_url(&url);
+                    let copy_url = safe.clone();
+                    actions = actions.child(
+                        widgets::plain("pref-copy-release", p)
+                            .label(tr("复制链接"))
+                            .on_click(cx.listener(move |s, _, _, cx| {
+                                cx.write_to_clipboard(ClipboardItem::new_string(copy_url.clone()));
+                                s.note = "已复制发布页链接";
+                                cx.notify();
+                            })),
+                    );
                     let open_btn = if highlight {
                         btn("pref-open-release", lbl).primary()
                     } else {

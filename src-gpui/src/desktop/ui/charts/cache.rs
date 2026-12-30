@@ -52,6 +52,7 @@ struct Entry {
     last_used: u64,
     pending: Option<Pending>,
     texture: Option<RasterTexture>,
+    last_build: Option<Instant>,
 }
 
 impl Entry {
@@ -207,9 +208,19 @@ pub(crate) fn prepare_cached(
                 ready: Condvar::new(),
                 cancelled: AtomicBool::new(false),
             });
+            // A live chart gets a new revision on each data frame. Its next
+            // prepaint can consume this result directly instead of laying out
+            // the whole panel again for each completed texture. Keep the first
+            // frame and isolated edits immediate, and wake for the last result
+            // even when the stream stops.
+            let started = Instant::now();
+            let frame = Duration::from_secs_f64(1. / 60.);
+            let streaming = entry.last_build.replace(started)
+                .is_some_and(|previous| started.duration_since(previous) <= frame * 2)
+                && entry.texture.is_some();
             entry.pending = Some(Pending {
                 revision,
-                started: Instant::now(),
+                started,
                 slot: slot.clone(),
             });
             let worker_slot = slot.clone();
@@ -234,6 +245,11 @@ pub(crate) fn prepare_cached(
             let view = window.current_view();
             cx.spawn_in(window, async move |store, cx| {
                 task.await;
+                if streaming && !slot.cancelled.load(Ordering::Relaxed)
+                    && let Some(remaining) = frame.checked_sub(started.elapsed())
+                {
+                    cx.background_executor().timer(remaining).await;
+                }
                 if slot.cancelled.load(Ordering::Relaxed) {
                     return;
                 }

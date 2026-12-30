@@ -3,6 +3,30 @@ use crate::desktop::scope::Scope;
 use std::{cell::Cell, rc::Rc};
 
 struct WaveDrag(Entity<Lab>, bool, u16, usize);
+
+fn visible_groups(q: &Scope, items: &lanes::Signals) -> Vec<Vec<usize>> {
+    let v = &q.view;
+    let channel = |key| {
+        v.channels.iter().position(|c| c.visible && lanes::key(c.id, c.col) == key)
+    };
+    if let Some(i) = v.lanes.solo.and_then(channel) {
+        return vec![vec![i]];
+    }
+    v.lanes.rows(items).into_iter()
+        .map(|row| row.into_iter().filter_map(channel).collect::<Vec<_>>())
+        .filter(|row| !row.is_empty())
+        .collect()
+}
+
+fn dock_height(groups: &[Vec<usize>]) -> Pixels {
+    let legends = groups.iter().map(Vec::len).sum::<usize>().max(1);
+    px((146. + legends as f32 * 67.).min(340.))
+}
+
+pub(super) fn dock_style(q: &Scope) -> StyleRefinement {
+    StyleRefinement::default().w_full().min_h_0()
+        .h(dock_height(&visible_groups(q, &lanes::wave_items(&q.view)))).max_h(relative(0.48))
+}
 impl Console {
     fn observe_id(&mut self, offline: bool, id: u16, stride: usize) {
         if !offline && self.pane == Some(Pane::Trice) {
@@ -653,15 +677,11 @@ impl Console {
                 }
             })),
         );
-        let items=lanes::wave_items(v);
         let src=lanes::Source::Scope(o);
-        let groups:Vec<Vec<usize>>=v.lanes.rows(&items).into_iter().map(|row|row.iter().filter_map(|&k|
-            v.channels.iter().position(|c|c.visible && lanes::key(c.id,c.col)==k)).collect::<Vec<_>>()).filter(|g|!g.is_empty()).collect();
-        let solo=v.lanes.solo.and_then(|k|v.channels.iter().position(|c| c.visible && lanes::key(c.id,c.col)==k));
-        let groups=solo.map_or(groups,|i|vec![vec![i]]);
+        let items = lanes::wave_items(v);
+        let groups = visible_groups(q, &items);
+        let dock_height = dock_height(&groups);
         let count=groups.len().max(1);
-        // A merged lane still needs room for each legend and its readout.
-        let legend_rows=groups.iter().map(Vec::len).sum::<usize>().max(1);
         let overlay=groups.iter().any(|g|g.len()>1);
         let mut slots=vec![];
         let mut edges=vec![0f32];
@@ -1193,7 +1213,7 @@ impl Console {
             .border_color(p.edge)
             .when(v.focus, |d| d.flex_1().h_full())
             .when(!v.focus, |d| {
-                d.h(px((146. + legend_rows as f32 * 67.).min(376.)))
+                d.h(dock_height)
                     .max_h(relative(0.54))
             })
             .child(bar)

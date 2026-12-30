@@ -141,14 +141,20 @@ impl Session {
             );
         }
     }
+    #[cfg(feature = "motion-bench")]
     pub fn poll(&mut self, now: Instant) -> bool {
+        self.poll_display(now, false)
+    }
+    pub fn poll_display(&mut self, now: Instant, new_frame: bool) -> bool {
         if let Some(w) = &mut self.worker
             && w.detail != self.detail
         {
             w.detail = self.detail;
             self.poll_at = None;
         }
-        let due = self.poll_at.is_none_or(|t| now >= t);
+        // Request at most one numeric snapshot per data frame. Worker::poll
+        // keeps a single request in flight, including during a receive burst.
+        let due = new_frame || self.poll_at.is_none_or(|t| now >= t);
         if due {
             self.poll_at = Some(now + Duration::from_millis(250));
         }
