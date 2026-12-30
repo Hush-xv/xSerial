@@ -6,7 +6,7 @@
 2. 双击 xserial.exe。首次使用的预设为暖碳深、默认背景与伙伴。查看串口数据时，伙伴会为日志让出空间。
 3. 选择串口并检查波特率、数据位、校验位和停止位，核对目标后再连接。使用 USB 转串口设备时，请安装设备厂商提供的驱动。
 4. 没有设备也可以在程序目录打开终端，运行 .\xserial.exe --virtual-pair，在两个虚拟端口之间收发。
-   运行 .\xserial.exe --virtual-pair --trice-h7 可查看内置 Trice 样例。
+   运行 .\xserial.exe --virtual-pair --trice-demo 可查看内置 Trice 样例。
 
 主题和数据
 

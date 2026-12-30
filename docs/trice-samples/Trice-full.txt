@@ -3,7 +3,7 @@
 14:20:00.010  RX  【启动示例】 INFO  #1000  System start    ·    模拟补入
 14:20:00.015  RX  ━━  STATIC-TCOBS    /    协议与格式    ·    252 条
 14:20:00.020  RX  DEBUG  #1001  ts=4294967264    Trice test begin
-14:20:00.025  RX  INFO   #1002  ts=4294967265    中文测试 STM32H7 100%
+14:20:00.025  RX  INFO   #1002  ts=4294967265    中文测试 xSerial 100%
 14:20:00.030  RX  WARNING #1003  ts=4294967266    sample warning
 14:20:00.035  RX  ERROR  #1004  ts=4294967267    sample error
 14:20:00.040  RX  INFO   #1005  ts=4294967268    escapes: \"quote\" \ tab\tend\n
@@ -15,7 +15,7 @@
 14:20:00.070  RX  INFO   #1011  ts=4294967274    left=[42    ] right=[    42] sign=+42
 14:20:00.075  RX  INFO   #1012  ts=4294967275    float=3.125 sci=-1.25e+01
 14:20:00.080  RX  INFO   #1013  ts=4294967276    double=3.141592654
-14:20:00.085  RX  INFO   #1014  ts=4294967277    runtime=H750
+14:20:00.085  RX  INFO   #1014  ts=4294967277    runtime=DEMO
 14:20:00.090  RX  INFO   #1015  ts=4294967278    slice=1234
 14:20:00.095  RX  INFO   #1016  ts=4294967279    00 01 7F 80 FF FF FF 00 
 14:20:00.100  RX  INFO   #1017  ts=4294967280    0000 1234 ABCD FFFF 
@@ -776,7 +776,7 @@
 14:20:03.875  RX  INFO   #1036  ts=       731    burst 2255
 14:20:03.880  RX  ━━  WAVE    /    协议与格式    ·    799 条
 14:20:03.885  RX  DEBUG  #1001  ts=4294967264    Trice test begin
-14:20:03.890  RX  INFO   #1002  ts=4294967265    中文测试 STM32H7 100%
+14:20:03.890  RX  INFO   #1002  ts=4294967265    中文测试 xSerial 100%
 14:20:03.895  RX  WARNING #1003  ts=4294967266    sample warning
 14:20:03.900  RX  ERROR  #1004  ts=4294967267    sample error
 14:20:03.905  RX  INFO   #1005  ts=4294967268    escapes: \"quote\" \ tab\tend\n
@@ -788,7 +788,7 @@
 14:20:03.935  RX  INFO   #1011  ts=4294967274    left=[42    ] right=[    42] sign=+42
 14:20:03.940  RX  INFO   #1012  ts=4294967275    float=3.125 sci=-1.25e+01
 14:20:03.945  RX  INFO   #1013  ts=4294967276    double=3.141592654
-14:20:03.950  RX  INFO   #1014  ts=4294967277    runtime=H750
+14:20:03.950  RX  INFO   #1014  ts=4294967277    runtime=DEMO
 14:20:03.955  RX  INFO   #1015  ts=4294967278    slice=1234
 14:20:03.960  RX  INFO   #1016  ts=4294967279    00 01 7F 80 FF FF FF 00 
 14:20:03.965  RX  INFO   #1017  ts=4294967280    0000 1234 ABCD FFFF 
@@ -2096,7 +2096,7 @@
 14:20:10.475  RX  INFO   #1036  ts=      1278    burst 2255
 14:20:10.480  RX  ━━  BE    /    协议与格式    ·    252 条
 14:20:10.485  RX  DEBUG  #1001  ts=4294967264    Trice test begin
-14:20:10.490  RX  INFO   #1002  ts=4294967265    中文测试 STM32H7 100%
+14:20:10.490  RX  INFO   #1002  ts=4294967265    中文测试 xSerial 100%
 14:20:10.495  RX  WARNING #1003  ts=4294967266    sample warning
 14:20:10.500  RX  ERROR  #1004  ts=4294967267    sample error
 14:20:10.505  RX  INFO   #1005  ts=4294967268    escapes: \"quote\" \ tab\tend\n
@@ -2108,7 +2108,7 @@
 14:20:10.535  RX  INFO   #1011  ts=4294967274    left=[42    ] right=[    42] sign=+42
 14:20:10.540  RX  INFO   #1012  ts=4294967275    float=3.125 sci=-1.25e+01
 14:20:10.545  RX  INFO   #1013  ts=4294967276    double=3.141592654
-14:20:10.550  RX  INFO   #1014  ts=4294967277    runtime=H750
+14:20:10.550  RX  INFO   #1014  ts=4294967277    runtime=DEMO
 14:20:10.555  RX  INFO   #1015  ts=4294967278    slice=1234
 14:20:10.560  RX  INFO   #1016  ts=4294967279    00 01 7F 80 FF FF FF 00 
 14:20:10.565  RX  INFO   #1017  ts=4294967280    0000 1234 ABCD FFFF 
@@ -2869,7 +2869,7 @@
 14:20:14.340  RX  INFO   #1036  ts=       731    burst 2255
 14:20:14.345  RX  ━━  FIXED    /    协议与格式    ·    252 条
 14:20:14.350  RX  DEBUG  #1001  ts=4294967264    Trice test begin
-14:20:14.355  RX  INFO   #1002  ts=4294967265    中文测试 STM32H7 100%
+14:20:14.355  RX  INFO   #1002  ts=4294967265    中文测试 xSerial 100%
 14:20:14.360  RX  WARNING #1003  ts=4294967266    sample warning
 14:20:14.365  RX  ERROR  #1004  ts=4294967267    sample error
 14:20:14.370  RX  INFO   #1005  ts=4294967268    escapes: \"quote\" \ tab\tend\n
@@ -2881,7 +2881,7 @@
 14:20:14.400  RX  INFO   #1011  ts=4294967274    left=[42    ] right=[    42] sign=+42
 14:20:14.405  RX  INFO   #1012  ts=4294967275    float=3.125 sci=-1.25e+01
 14:20:14.410  RX  INFO   #1013  ts=4294967276    double=3.141592654
-14:20:14.415  RX  INFO   #1014  ts=4294967277    runtime=H750
+14:20:14.415  RX  INFO   #1014  ts=4294967277    runtime=DEMO
 14:20:14.420  RX  INFO   #1015  ts=4294967278    slice=1234
 14:20:14.425  RX  INFO   #1016  ts=4294967279    00 01 7F 80 FF FF FF 00 
 14:20:14.430  RX  INFO   #1017  ts=4294967280    0000 1234 ABCD FFFF 
@@ -3642,7 +3642,7 @@
 14:20:18.205  RX  INFO   #1036  ts=       731    burst 2255
 14:20:18.210  RX  ━━  DOUBLE-TCOBS    /    协议与格式    ·    252 条
 14:20:18.215  RX  DEBUG  #1001  ts=4294967264    Trice test begin
-14:20:18.220  RX  INFO   #1002  ts=4294967265    中文测试 STM32H7 100%
+14:20:18.220  RX  INFO   #1002  ts=4294967265    中文测试 xSerial 100%
 14:20:18.225  RX  WARNING #1003  ts=4294967266    sample warning
 14:20:18.230  RX  ERROR  #1004  ts=4294967267    sample error
 14:20:18.235  RX  INFO   #1005  ts=4294967268    escapes: \"quote\" \ tab\tend\n
@@ -3654,7 +3654,7 @@
 14:20:18.265  RX  INFO   #1011  ts=4294967274    left=[42    ] right=[    42] sign=+42
 14:20:18.270  RX  INFO   #1012  ts=4294967275    float=3.125 sci=-1.25e+01
 14:20:18.275  RX  INFO   #1013  ts=4294967276    double=3.141592654
-14:20:18.280  RX  INFO   #1014  ts=4294967277    runtime=H750
+14:20:18.280  RX  INFO   #1014  ts=4294967277    runtime=DEMO
 14:20:18.285  RX  INFO   #1015  ts=4294967278    slice=1234
 14:20:18.290  RX  INFO   #1016  ts=4294967279    00 01 7F 80 FF FF FF 00 
 14:20:18.295  RX  INFO   #1017  ts=4294967280    0000 1234 ABCD FFFF 
@@ -3901,7 +3901,7 @@
 14:20:19.500  RX  INFO   #1036  ts=       219    burst 9999
 14:20:19.505  RX  ━━  RING-COBS    /    协议与格式    ·    252 条
 14:20:19.510  RX  DEBUG  #1001  ts=4294967264    Trice test begin
-14:20:19.515  RX  INFO   #1002  ts=4294967265    中文测试 STM32H7 100%
+14:20:19.515  RX  INFO   #1002  ts=4294967265    中文测试 xSerial 100%
 14:20:19.520  RX  WARNING #1003  ts=4294967266    sample warning
 14:20:19.525  RX  ERROR  #1004  ts=4294967267    sample error
 14:20:19.530  RX  INFO   #1005  ts=4294967268    escapes: \"quote\" \ tab\tend\n
@@ -3913,7 +3913,7 @@
 14:20:19.560  RX  INFO   #1011  ts=4294967274    left=[42    ] right=[    42] sign=+42
 14:20:19.565  RX  INFO   #1012  ts=4294967275    float=3.125 sci=-1.25e+01
 14:20:19.570  RX  INFO   #1013  ts=4294967276    double=3.141592654
-14:20:19.575  RX  INFO   #1014  ts=4294967277    runtime=H750
+14:20:19.575  RX  INFO   #1014  ts=4294967277    runtime=DEMO
 14:20:19.580  RX  INFO   #1015  ts=4294967278    slice=1234
 14:20:19.585  RX  INFO   #1016  ts=4294967279    00 01 7F 80 FF FF FF 00 
 14:20:19.590  RX  INFO   #1017  ts=4294967280    0000 1234 ABCD FFFF 
@@ -4160,7 +4160,7 @@
 14:20:20.795  RX  INFO   #1036  ts=       219    burst 9999
 14:20:20.800  RX  ━━  SEQ    /    协议与格式    ·    10253 条
 14:20:20.805  RX  DEBUG  #1001  ts=4294967264    Trice test begin
-14:20:20.810  RX  INFO   #1002  ts=4294967265    中文测试 STM32H7 100%
+14:20:20.810  RX  INFO   #1002  ts=4294967265    中文测试 xSerial 100%
 14:20:20.815  RX  WARNING #1003  ts=4294967266    sample warning
 14:20:20.820  RX  ERROR  #1004  ts=4294967267    sample error
 14:20:20.825  RX  INFO   #1005  ts=4294967268    escapes: \"quote\" \ tab\tend\n
@@ -4172,7 +4172,7 @@
 14:20:20.855  RX  INFO   #1011  ts=4294967274    left=[42    ] right=[    42] sign=+42
 14:20:20.860  RX  INFO   #1012  ts=4294967275    float=3.125 sci=-1.25e+01
 14:20:20.865  RX  INFO   #1013  ts=4294967276    double=3.141592654
-14:20:20.870  RX  INFO   #1014  ts=4294967277    runtime=H750
+14:20:20.870  RX  INFO   #1014  ts=4294967277    runtime=DEMO
 14:20:20.875  RX  INFO   #1015  ts=4294967278    slice=1234
 14:20:20.880  RX  INFO   #1016  ts=4294967279    00 01 7F 80 FF FF FF 00 
 14:20:20.885  RX  INFO   #1017  ts=4294967280    0000 1234 ABCD FFFF 
@@ -14934,7 +14934,7 @@
 14:21:14.665  RX  INFO   #1036  ts=     10732    burst 2255
 14:21:14.670  RX  ━━  DOUBLE-COBS    /    协议与格式    ·    252 条
 14:21:14.675  RX  DEBUG  #1001  ts=4294967264    Trice test begin
-14:21:14.680  RX  INFO   #1002  ts=4294967265    中文测试 STM32H7 100%
+14:21:14.680  RX  INFO   #1002  ts=4294967265    中文测试 xSerial 100%
 14:21:14.685  RX  WARNING #1003  ts=4294967266    sample warning
 14:21:14.690  RX  ERROR  #1004  ts=4294967267    sample error
 14:21:14.695  RX  INFO   #1005  ts=4294967268    escapes: \"quote\" \ tab\tend\n
@@ -14946,7 +14946,7 @@
 14:21:14.725  RX  INFO   #1011  ts=4294967274    left=[42    ] right=[    42] sign=+42
 14:21:14.730  RX  INFO   #1012  ts=4294967275    float=3.125 sci=-1.25e+01
 14:21:14.735  RX  INFO   #1013  ts=4294967276    double=3.141592654
-14:21:14.740  RX  INFO   #1014  ts=4294967277    runtime=H750
+14:21:14.740  RX  INFO   #1014  ts=4294967277    runtime=DEMO
 14:21:14.745  RX  INFO   #1015  ts=4294967278    slice=1234
 14:21:14.750  RX  INFO   #1016  ts=4294967279    00 01 7F 80 FF FF FF 00 
 14:21:14.755  RX  INFO   #1017  ts=4294967280    0000 1234 ABCD FFFF 
@@ -15193,7 +15193,7 @@
 14:21:15.960  RX  INFO   #1036  ts=       219    burst 9999
 14:21:15.965  RX  ━━  DOUBLE-NONE    /    协议与格式    ·    252 条
 14:21:15.970  RX  DEBUG  #1001  ts=4294967264    Trice test begin
-14:21:15.975  RX  INFO   #1002  ts=4294967265    中文测试 STM32H7 100%
+14:21:15.975  RX  INFO   #1002  ts=4294967265    中文测试 xSerial 100%
 14:21:15.980  RX  WARNING #1003  ts=4294967266    sample warning
 14:21:15.985  RX  ERROR  #1004  ts=4294967267    sample error
 14:21:15.990  RX  INFO   #1005  ts=4294967268    escapes: \"quote\" \ tab\tend\n
@@ -15205,7 +15205,7 @@
 14:21:16.020  RX  INFO   #1011  ts=4294967274    left=[42    ] right=[    42] sign=+42
 14:21:16.025  RX  INFO   #1012  ts=4294967275    float=3.125 sci=-1.25e+01
 14:21:16.030  RX  INFO   #1013  ts=4294967276    double=3.141592654
-14:21:16.035  RX  INFO   #1014  ts=4294967277    runtime=H750
+14:21:16.035  RX  INFO   #1014  ts=4294967277    runtime=DEMO
 14:21:16.040  RX  INFO   #1015  ts=4294967278    slice=1234
 14:21:16.045  RX  INFO   #1016  ts=4294967279    00 01 7F 80 FF FF FF 00 
 14:21:16.050  RX  INFO   #1017  ts=4294967280    0000 1234 ABCD FFFF 
@@ -15452,7 +15452,7 @@
 14:21:17.255  RX  INFO   #1036  ts=       219    burst 9999
 14:21:17.260  RX  ━━  RING-NONE    /    协议与格式    ·    252 条
 14:21:17.265  RX  DEBUG  #1001  ts=4294967264    Trice test begin
-14:21:17.270  RX  INFO   #1002  ts=4294967265    中文测试 STM32H7 100%
+14:21:17.270  RX  INFO   #1002  ts=4294967265    中文测试 xSerial 100%
 14:21:17.275  RX  WARNING #1003  ts=4294967266    sample warning
 14:21:17.280  RX  ERROR  #1004  ts=4294967267    sample error
 14:21:17.285  RX  INFO   #1005  ts=4294967268    escapes: \"quote\" \ tab\tend\n
@@ -15464,7 +15464,7 @@
 14:21:17.315  RX  INFO   #1011  ts=4294967274    left=[42    ] right=[    42] sign=+42
 14:21:17.320  RX  INFO   #1012  ts=4294967275    float=3.125 sci=-1.25e+01
 14:21:17.325  RX  INFO   #1013  ts=4294967276    double=3.141592654
-14:21:17.330  RX  INFO   #1014  ts=4294967277    runtime=H750
+14:21:17.330  RX  INFO   #1014  ts=4294967277    runtime=DEMO
 14:21:17.335  RX  INFO   #1015  ts=4294967278    slice=1234
 14:21:17.340  RX  INFO   #1016  ts=4294967279    00 01 7F 80 FF FF FF 00 
 14:21:17.345  RX  INFO   #1017  ts=4294967280    0000 1234 ABCD FFFF 
@@ -15711,7 +15711,7 @@
 14:21:18.550  RX  INFO   #1036  ts=       219    burst 9999
 14:21:18.555  RX  ━━  RING-TCOBS    /    协议与格式    ·    252 条
 14:21:18.560  RX  DEBUG  #1001  ts=4294967264    Trice test begin
-14:21:18.565  RX  INFO   #1002  ts=4294967265    中文测试 STM32H7 100%
+14:21:18.565  RX  INFO   #1002  ts=4294967265    中文测试 xSerial 100%
 14:21:18.570  RX  WARNING #1003  ts=4294967266    sample warning
 14:21:18.575  RX  ERROR  #1004  ts=4294967267    sample error
 14:21:18.580  RX  INFO   #1005  ts=4294967268    escapes: \"quote\" \ tab\tend\n
@@ -15723,7 +15723,7 @@
 14:21:18.610  RX  INFO   #1011  ts=4294967274    left=[42    ] right=[    42] sign=+42
 14:21:18.615  RX  INFO   #1012  ts=4294967275    float=3.125 sci=-1.25e+01
 14:21:18.620  RX  INFO   #1013  ts=4294967276    double=3.141592654
-14:21:18.625  RX  INFO   #1014  ts=4294967277    runtime=H750
+14:21:18.625  RX  INFO   #1014  ts=4294967277    runtime=DEMO
 14:21:18.630  RX  INFO   #1015  ts=4294967278    slice=1234
 14:21:18.635  RX  INFO   #1016  ts=4294967279    00 01 7F 80 FF FF FF 00 
 14:21:18.640  RX  INFO   #1017  ts=4294967280    0000 1234 ABCD FFFF 
@@ -15970,7 +15970,7 @@
 14:21:19.845  RX  INFO   #1036  ts=       219    burst 9999
 14:21:19.850  RX  ━━  STACK-COBS    /    协议与格式    ·    252 条
 14:21:19.855  RX  DEBUG  #1001  ts=4294967264    Trice test begin
-14:21:19.860  RX  INFO   #1002  ts=4294967265    中文测试 STM32H7 100%
+14:21:19.860  RX  INFO   #1002  ts=4294967265    中文测试 xSerial 100%
 14:21:19.865  RX  WARNING #1003  ts=4294967266    sample warning
 14:21:19.870  RX  ERROR  #1004  ts=4294967267    sample error
 14:21:19.875  RX  INFO   #1005  ts=4294967268    escapes: \"quote\" \ tab\tend\n
@@ -15982,7 +15982,7 @@
 14:21:19.905  RX  INFO   #1011  ts=4294967274    left=[42    ] right=[    42] sign=+42
 14:21:19.910  RX  INFO   #1012  ts=4294967275    float=3.125 sci=-1.25e+01
 14:21:19.915  RX  INFO   #1013  ts=4294967276    double=3.141592654
-14:21:19.920  RX  INFO   #1014  ts=4294967277    runtime=H750
+14:21:19.920  RX  INFO   #1014  ts=4294967277    runtime=DEMO
 14:21:19.925  RX  INFO   #1015  ts=4294967278    slice=1234
 14:21:19.930  RX  INFO   #1016  ts=4294967279    00 01 7F 80 FF FF FF 00 
 14:21:19.935  RX  INFO   #1017  ts=4294967280    0000 1234 ABCD FFFF 
@@ -16743,7 +16743,7 @@
 14:21:23.710  RX  INFO   #1036  ts=       731    burst 2255
 14:21:23.715  RX  ━━  STACK-NONE    /    协议与格式    ·    252 条
 14:21:23.720  RX  DEBUG  #1001  ts=4294967264    Trice test begin
-14:21:23.725  RX  INFO   #1002  ts=4294967265    中文测试 STM32H7 100%
+14:21:23.725  RX  INFO   #1002  ts=4294967265    中文测试 xSerial 100%
 14:21:23.730  RX  WARNING #1003  ts=4294967266    sample warning
 14:21:23.735  RX  ERROR  #1004  ts=4294967267    sample error
 14:21:23.740  RX  INFO   #1005  ts=4294967268    escapes: \"quote\" \ tab\tend\n
@@ -16755,7 +16755,7 @@
 14:21:23.770  RX  INFO   #1011  ts=4294967274    left=[42    ] right=[    42] sign=+42
 14:21:23.775  RX  INFO   #1012  ts=4294967275    float=3.125 sci=-1.25e+01
 14:21:23.780  RX  INFO   #1013  ts=4294967276    double=3.141592654
-14:21:23.785  RX  INFO   #1014  ts=4294967277    runtime=H750
+14:21:23.785  RX  INFO   #1014  ts=4294967277    runtime=DEMO
 14:21:23.790  RX  INFO   #1015  ts=4294967278    slice=1234
 14:21:23.795  RX  INFO   #1016  ts=4294967279    00 01 7F 80 FF FF FF 00 
 14:21:23.800  RX  INFO   #1017  ts=4294967280    0000 1234 ABCD FFFF 
@@ -17516,7 +17516,7 @@
 14:21:27.575  RX  INFO   #1036  ts=       731    burst 2255
 14:21:27.580  RX  ━━  STACK-TCOBS    /    协议与格式    ·    252 条
 14:21:27.585  RX  DEBUG  #1001  ts=4294967264    Trice test begin
-14:21:27.590  RX  INFO   #1002  ts=4294967265    中文测试 STM32H7 100%
+14:21:27.590  RX  INFO   #1002  ts=4294967265    中文测试 xSerial 100%
 14:21:27.595  RX  WARNING #1003  ts=4294967266    sample warning
 14:21:27.600  RX  ERROR  #1004  ts=4294967267    sample error
 14:21:27.605  RX  INFO   #1005  ts=4294967268    escapes: \"quote\" \ tab\tend\n
@@ -17528,7 +17528,7 @@
 14:21:27.635  RX  INFO   #1011  ts=4294967274    left=[42    ] right=[    42] sign=+42
 14:21:27.640  RX  INFO   #1012  ts=4294967275    float=3.125 sci=-1.25e+01
 14:21:27.645  RX  INFO   #1013  ts=4294967276    double=3.141592654
-14:21:27.650  RX  INFO   #1014  ts=4294967277    runtime=H750
+14:21:27.650  RX  INFO   #1014  ts=4294967277    runtime=DEMO
 14:21:27.655  RX  INFO   #1015  ts=4294967278    slice=1234
 14:21:27.660  RX  INFO   #1016  ts=4294967279    00 01 7F 80 FF FF FF 00 
 14:21:27.665  RX  INFO   #1017  ts=4294967280    0000 1234 ABCD FFFF 
@@ -18289,7 +18289,7 @@
 14:21:31.440  RX  INFO   #1036  ts=       731    burst 2255
 14:21:31.445  RX  ━━  STATIC-COBS    /    协议与格式    ·    252 条
 14:21:31.450  RX  DEBUG  #1001  ts=4294967264    Trice test begin
-14:21:31.455  RX  INFO   #1002  ts=4294967265    中文测试 STM32H7 100%
+14:21:31.455  RX  INFO   #1002  ts=4294967265    中文测试 xSerial 100%
 14:21:31.460  RX  WARNING #1003  ts=4294967266    sample warning
 14:21:31.465  RX  ERROR  #1004  ts=4294967267    sample error
 14:21:31.470  RX  INFO   #1005  ts=4294967268    escapes: \"quote\" \ tab\tend\n
@@ -18301,7 +18301,7 @@
 14:21:31.500  RX  INFO   #1011  ts=4294967274    left=[42    ] right=[    42] sign=+42
 14:21:31.505  RX  INFO   #1012  ts=4294967275    float=3.125 sci=-1.25e+01
 14:21:31.510  RX  INFO   #1013  ts=4294967276    double=3.141592654
-14:21:31.515  RX  INFO   #1014  ts=4294967277    runtime=H750
+14:21:31.515  RX  INFO   #1014  ts=4294967277    runtime=DEMO
 14:21:31.520  RX  INFO   #1015  ts=4294967278    slice=1234
 14:21:31.525  RX  INFO   #1016  ts=4294967279    00 01 7F 80 FF FF FF 00 
 14:21:31.530  RX  INFO   #1017  ts=4294967280    0000 1234 ABCD FFFF 
@@ -19062,7 +19062,7 @@
 14:21:35.305  RX  INFO   #1036  ts=       731    burst 2255
 14:21:35.310  RX  ━━  STATIC-NONE    /    协议与格式    ·    252 条
 14:21:35.315  RX  DEBUG  #1001  ts=4294967264    Trice test begin
-14:21:35.320  RX  INFO   #1002  ts=4294967265    中文测试 STM32H7 100%
+14:21:35.320  RX  INFO   #1002  ts=4294967265    中文测试 xSerial 100%
 14:21:35.325  RX  WARNING #1003  ts=4294967266    sample warning
 14:21:35.330  RX  ERROR  #1004  ts=4294967267    sample error
 14:21:35.335  RX  INFO   #1005  ts=4294967268    escapes: \"quote\" \ tab\tend\n
@@ -19074,7 +19074,7 @@
 14:21:35.365  RX  INFO   #1011  ts=4294967274    left=[42    ] right=[    42] sign=+42
 14:21:35.370  RX  INFO   #1012  ts=4294967275    float=3.125 sci=-1.25e+01
 14:21:35.375  RX  INFO   #1013  ts=4294967276    double=3.141592654
-14:21:35.380  RX  INFO   #1014  ts=4294967277    runtime=H750
+14:21:35.380  RX  INFO   #1014  ts=4294967277    runtime=DEMO
 14:21:35.385  RX  INFO   #1015  ts=4294967278    slice=1234
 14:21:35.390  RX  INFO   #1016  ts=4294967279    00 01 7F 80 FF FF FF 00 
 14:21:35.395  RX  INFO   #1017  ts=4294967280    0000 1234 ABCD FFFF 

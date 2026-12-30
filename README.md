@@ -79,8 +79,8 @@
 # 2. 启动虚拟对连 + 三路实时数值趋势曲线演示（电压 / 电流 / 温度）
 .\xserial.exe --virtual-pair --trend-demo
 
-# 3. 启动内置 STM32H7 Trice 实时解码样例（自动识别 TCOBSv1-d16 封帧并展示多等级日志）
-.\xserial.exe --virtual-pair --trice-h7
+# 3. 启动内置 Trice 实时解码样例（自动识别 TCOBSv1-d16 封帧并展示多等级日志）
+.\xserial.exe --virtual-pair --trice-demo
 ```
 
 ### 方式 B：常见实机调试工作流

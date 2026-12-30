@@ -9,7 +9,7 @@
 
 // -defaultStampSize 32
 #define TRICE_BIND_SITE_K4FE0333D9CB1B8E4_L27  TRICE_BIND_AUTO, iD(1001u) // trice("dbg:Trice test begin");
-#define TRICE_BIND_SITE_K4FE0333D9CB1B8E4_L28  TRICE_BIND_AUTO, iD(1002u) // trice("info:中文测试 STM32H7 100%%");
+#define TRICE_BIND_SITE_K4FE0333D9CB1B8E4_L28  TRICE_BIND_AUTO, iD(1002u) // trice("info:中文测试 xSerial 100%%");
 #define TRICE_BIND_SITE_K4FE0333D9CB1B8E4_L29  TRICE_BIND_AUTO, iD(1003u) // trice("wrn:sample warning");
 #define TRICE_BIND_SITE_K4FE0333D9CB1B8E4_L30  TRICE_BIND_AUTO, iD(1004u) // trice("err:sample error");
 #define TRICE_BIND_SITE_K4FE0333D9CB1B8E4_L31  TRICE_BIND_AUTO, iD(1005u) // trice("escapes: \"quote\" \\ tab\tend\n");

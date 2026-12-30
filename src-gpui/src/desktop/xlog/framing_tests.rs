@@ -1536,17 +1536,17 @@ fn late_d16_after_restart_in_second_record_of_packet() {
 }
 
 #[test]
-fn h7_auto_virtual_capture() {
+fn demo_auto_virtual_capture() {
     let tmp = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
-    let p = h7_profile().unwrap();
+    let p = demo_profile().unwrap();
     let (tx, rx) = transport::virtual_pair().unwrap();
     assert!(matches!(next(&tx), transport::Event::Open));
     assert!(matches!(next(&rx), transport::Event::Open));
     for (expected, data) in [
-        (Framing::Tcobs16, &include_bytes!("h7/STATIC-TCOBS.bin")[..]),
-        (Framing::Cobs16, include_bytes!("h7/STATIC-COBS.bin")),
-        (None16, include_bytes!("h7/STATIC-NONE.bin")),
-        (Tcobs, include_bytes!("h7/DOUBLE-TCOBS.bin")),
+        (Framing::Tcobs16, &include_bytes!("demo-data/STATIC-TCOBS.bin")[..]),
+        (Framing::Cobs16, include_bytes!("demo-data/STATIC-COBS.bin")),
+        (None16, include_bytes!("demo-data/STATIC-NONE.bin")),
+        (Tcobs, include_bytes!("demo-data/DOUBLE-TCOBS.bin")),
     ] {
         let mut live = Live::default();
         live.start();

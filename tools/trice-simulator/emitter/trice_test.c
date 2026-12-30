@@ -25,7 +25,7 @@ static bool waitForOutput(void)
 static void printScalars(void)
 {
     trice("dbg:Trice test begin");
-    trice("info:中文测试 STM32H7 100%%");
+    trice("info:中文测试 xSerial 100%%");
     trice("wrn:sample warning");
     trice("err:sample error");
     trice("escapes: \"quote\" \\ tab\tend\n");
@@ -45,7 +45,7 @@ static void printBuffers(void)
     static const uint16_t words[] = {0, 0x1234, 0xabcd, 0xffff};
     static const uint32_t values[] = {0x12345678, 0x89abcdef};
     static const uint64_t wide[] = {UINT64_C(0x0123456789abcdef)};
-    const char *name = HAL_GetTick() ? "H750" : "BOOT";
+    const char *name = HAL_GetTick() ? "DEMO" : "BOOT";
 
     TRICE_S("runtime=%s", name);
     TRICE_N("slice=%s", "12345678", 4);

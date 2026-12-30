@@ -29,7 +29,7 @@ def timestamp(value, bits):
 
 def known_message(id_, go, rust):
     if id_ == 1002:
-        return go == "中文测试 STM32H7 100%%" and rust == "中文测试 STM32H7 100%"
+        return go == "中文测试 xSerial 100%%" and rust == "中文测试 xSerial 100%"
     if id_ == 1005:
         return (go == 'escapes: \\"quote\\" \\ tab\tend\n'
                 and rust == 'escapes: "quote" \\ tab\tend\n')
@@ -80,7 +80,7 @@ def compare(official, native, locations):
 
 
 def validate(profile, stream, events):
-    """Independent H7 checks catch omissions even if both decoders agree."""
+    """Independent fixture checks catch omissions even if both decoders agree."""
     ids = [e.get("id") for e in events]
     messages = [e["message"] for e in events]
     if stream == "threads":

@@ -1,4 +1,4 @@
-"""STM32H7X host scenarios. No access to an MCU project or a serial driver."""
+"""Trice host scenarios. No access to an MCU project or a serial driver."""
 from dataclasses import dataclass
 from pathlib import Path
 import os

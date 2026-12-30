@@ -28,7 +28,7 @@ class RegressionTests(unittest.TestCase):
         self.assertTrue(compare([go], [dict(rust, ts16="12", ts32="12")], locations)[0])
 
     def test_known_message_does_not_hide_new_errors(self):
-        go = dict(id=1002, message="中文测试 STM32H7 100%%", level="INFO", fields={"x": 5})
+        go = dict(id=1002, message="中文测试 xSerial 100%%", level="INFO", fields={"x": 5})
         rust = dict(go, message=go["message"][:-1], fields={"x": 6}, level="ERROR")
         diff, _ = compare([go], [rust], {})
         self.assertEqual([(d["key"], d["known"]) for d in diff],

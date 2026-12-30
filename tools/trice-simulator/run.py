@@ -164,7 +164,7 @@ def run(options, report, out):
             print(f"{key:26} {item['status']:5} {item.get('rust_rows', '-')} {item.get('error','')}", flush=True)
     require(len(report["streams"]) == 42 and len(PROFILES) == 16, "incomplete matrix")
     report["extra_vectors"] = extra_vectors(tool, out)
-    # The original H7 dictionary has no named fields. Include the project's
+    # The simulator dictionary has no named fields. Include the project's
     # structured vectors and direct FILEBUFFER cross-checks as a separate gate.
     tests = cargo(["test", "--locked", "--offline", "--release", "-p", "trice-protocol",
                    "--", "--nocapture"], out / "protocol.log", tool, 300)
@@ -175,7 +175,7 @@ def run(options, report, out):
         tests = cargo(["test", "--locked", "--offline", "--release", "-p", "xserial-lab",
                        "--lib", "framing_tests", "--", "--nocapture"], out / "app.log", tool, 1200, base)
         require("simulator_auto_rebind_xlog_matrix ... ok" in tests, "missing XLOG matrix")
-        require("h7_auto_virtual_capture ... ok" in tests, "missing application replay test")
+        require("demo_auto_virtual_capture ... ok" in tests, "missing application replay test")
         replay = next((s.split("SIM_REPLAY ",1)[1] for s in tests.splitlines() if "SIM_REPLAY " in s), "")
         report["replay"] = {k: int(v) for k,v in (field.split("=") for field in replay.split())}
         require(report["replay"].get("rows") == sum(s.get("rust_rows", 0) for s in report["streams"]),

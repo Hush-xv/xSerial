@@ -937,17 +937,17 @@ impl Console {
             if std::env::args_os().any(|a| a == "--monitor") {
                 this.pane = Some(Pane::Stats);
             }
-            if std::env::args_os().any(|a| a == "--trice-h7")
+            if std::env::args_os().any(|a| a == "--trice-demo")
                 && this.tabs.len() == 2
                 && this.tabs.iter().all(|t| t.serial.kind == ports::Kind::Pair)
             {
                 this.pane = Some(Pane::Trice);
                 let live = &mut this.tabs[0].trice;
                 live.start();
-                if let Err(e) = xlog::h7_profile().and_then(|p| live.select(Some(p))) {
+                if let Err(e) = xlog::demo_profile().and_then(|p| live.select(Some(p))) {
                     this.offline.notice = e.to_string();
                 } else if !this.tabs[1].serial.link.as_ref().is_some_and(|link|
-                    link.send(include_bytes!("xlog/h7/STATIC-TCOBS.bin").to_vec()))
+                    link.send(include_bytes!("xlog/demo-data/STATIC-TCOBS.bin").to_vec()))
                 {
                     this.offline.notice = "虚拟样例发送失败".into();
                 }

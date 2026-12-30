@@ -31,8 +31,8 @@ use std::{
     sync::Arc,
 };
 
-pub(super) fn h7_profile() -> Result<Arc<Profile>> {
-    let til = include_bytes!("xlog/h7/til.json");
+pub(super) fn demo_profile() -> Result<Arc<Profile>> {
+    let til = include_bytes!("xlog/demo-data/til.json");
     Ok(Arc::new(Profile::from_parts(til.to_vec(), b"{}".to_vec(), &dictionary::hash(til))?))
 }
 

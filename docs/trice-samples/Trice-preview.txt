@@ -3,7 +3,7 @@
 14:20:00.010  RX  【启动示例】 INFO  #1000  System start    ·    模拟补入
 14:20:00.015  RX  ━━  STATIC-TCOBS    /    协议与格式    ·    252 条，节选
 14:20:00.020  RX  DEBUG  #1001  ts=4294967264    Trice test begin
-14:20:00.025  RX  INFO   #1002  ts=4294967265    中文测试 STM32H7 100%
+14:20:00.025  RX  INFO   #1002  ts=4294967265    中文测试 xSerial 100%
 14:20:00.030  RX  WARNING #1003  ts=4294967266    sample warning
 14:20:00.035  RX  ERROR  #1004  ts=4294967267    sample error
 14:20:00.040  RX  INFO   #1005  ts=4294967268    escapes: \"quote\" \ tab\tend\n
@@ -15,7 +15,7 @@
 14:20:00.070  RX  INFO   #1011  ts=4294967274    left=[42    ] right=[    42] sign=+42
 14:20:00.075  RX  INFO   #1012  ts=4294967275    float=3.125 sci=-1.25e+01
 14:20:00.080  RX  INFO   #1013  ts=4294967276    double=3.141592654
-14:20:00.085  RX  INFO   #1014  ts=4294967277    runtime=H750
+14:20:00.085  RX  INFO   #1014  ts=4294967277    runtime=DEMO
 14:20:00.090  RX  INFO   #1015  ts=4294967278    slice=1234
 14:20:00.095  RX  INFO   #1016  ts=4294967279    00 01 7F 80 FF FF FF 00 
 14:20:00.100  RX  INFO   #1017  ts=4294967280    0000 1234 ABCD FFFF 

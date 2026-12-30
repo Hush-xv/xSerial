@@ -156,7 +156,7 @@
 
 - 「Trice 设置 → 日志分行」默认按记录显示，每条保留独立等级、ID 和接收时间。记录内部的换行、制表符显示为 `\n`、`\t`。选中行可查看 MCU 的 16 或 32 位时间戳原值，单位由固件决定。
 - 需要将分段打印拼成一行时选择「换行拼接」。复制跟随当前显示，导出和 XLOG 按原始记录保留各自的 ID、等级与时间。分行方式不改变录制内容。
-- 构建 Release 后，在项目目录运行 `.\target\release\xserial.exe --virtual-pair --trice-h7`。VIRT2 将 STM32H7X 的 STATIC-TCOBS 样例发送至 VIRT1。预期自动识别 TCOBSv1-d16，按记录显示 252 条，#1021 为 stamp16，#1022 为 stamp32。样例来自 STM32H7X 的 `Tools/Trice/Matrix/fixtures`，使用主机生成的字节流，突发数量不代表板端 DMA 吞吐量。
+- 构建 Release 后，在项目目录运行 `.\target\release\xserial.exe --virtual-pair --trice-demo`。VIRT2 将内置的 STATIC-TCOBS 样例发送至 VIRT1。预期自动识别 TCOBSv1-d16，按记录显示 252 条，#1021 为 stamp16，#1022 为 stamp32。字节流由主机模拟器生成，突发数量不代表板端 DMA 吞吐量。
 - `cargo test --offline --locked --release -p xserial-lab --lib framing_tests` 覆盖虚拟对连、先接收后绑定字典、四组样例、两种 XLOG 保存方式及 TXT、CSV、BIN 导出。
 
 ## V7.10 Trice 封帧
