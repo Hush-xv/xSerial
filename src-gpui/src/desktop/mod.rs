@@ -1510,14 +1510,26 @@ impl Console {
                 });
             }
             1 => {
-                // 波形监控：自动展开已有数值趋势，让位给日志 + 波形
-                self.log().update(cx, |l, _| {
-                    let t = &mut l.sim_mut().watch.trend;
-                    t.focus = false;
-                    if !t.channels.is_empty() {
-                        t.open = true;
+                // 波形监控：适配普通数值趋势与 Trice 波形，无波形时给明确引导
+                if self.decoded_text(cx) {
+                    if let Some(q) = self.tabs[self.active].trice.scope.as_mut() {
+                        q.view.focus = false;
+                    } else {
+                        self.log().update(cx, |l, _| {
+                            l.status = "当前未打开 Trice 波形 · 选中含数值行点「添加到波形」".into();
+                        });
                     }
-                });
+                } else {
+                    self.log().update(cx, |l, _| {
+                        let t = &mut l.sim_mut().watch.trend;
+                        t.focus = false;
+                        if !t.channels.is_empty() {
+                            t.open = true;
+                        } else {
+                            l.status = "当前无数值波形通道 · 可在右侧「日志观察」添加".into();
+                        }
+                    });
+                }
             }
             2 => {
                 // 协议排查：确保右侧面板打开以便过滤/高亮或协议检查

@@ -448,11 +448,21 @@ pub fn compute_fft(
             0.0
         };
         let freq_hz = ((k as f64) + delta).max(0.0) * df_hz;
-        let amp = amplitudes[k];
+        // Compensate Hann scalloping loss (up to -1.42 dB at half-bin) using the
+        // exact analytical Hann mainlobe kernel W(δ) = sin(πδ) / (πδ(1 - δ²));
+        // Flat-top already has < 0.1% scalloping error.
+        let (amp, peak_db) = if window == WindowKind::Hann && delta.abs() > 1e-6 {
+            let x = PI * delta;
+            let w_hann = x.sin() / (x * (1.0 - delta * delta));
+            let compensated = amplitudes[k] / w_hann.clamp(0.8, 1.0);
+            (compensated, 20.0 * compensated.max(1e-12).log10())
+        } else {
+            (amplitudes[k], a_c)
+        };
         peaks.push(SpectrumPeak {
             freq_hz,
             amplitude: amp,
-            db: a_c,
+            db: peak_db,
         });
         if peaks.len() == 3 {
             break;
@@ -861,6 +871,12 @@ mod tests {
             (sp_hann.peaks[1].freq_hz - 123.5).abs() < 0.5,
             "got {:.3} Hz",
             sp_hann.peaks[1].freq_hz
+        );
+        // Parabolic log-magnitude vertex reduces off-bin Hann scalloping error to < 2%.
+        assert!(
+            (sp_hann.peaks[1].amplitude - 0.25).abs() < 0.005,
+            "hann interpolated amp got {:.4}",
+            sp_hann.peaks[1].amplitude
         );
 
         let sp_ft = compute_fft(&s, range, WindowKind::FlatTop).expect("flattop spectrum");

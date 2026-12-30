@@ -299,7 +299,7 @@ impl Session {
                     .channels
                     .iter()
                     .find(|c| c.map.id == bid)
-                    .map(|c| (c.map.id, c.map.name.clone()))
+                    .map(|c| (c.map.id, c.map.name.clone(), c.map.unit.clone()))
                     .ok_or("源通道 B 不存在")?,
             )
         } else {
@@ -311,30 +311,43 @@ impl Session {
                     .map_err(|e| e.to_string())?,
             );
         }
-        self.next += 1;
+        let max_id = self
+            .trend
+            .channels
+            .iter()
+            .map(|c| c.map.id)
+            .chain(self.rules.iter().map(|r| r.id))
+            .max()
+            .unwrap_or(0);
+        self.next = self.next.max(max_id) + 1;
         let id = self.next;
         let tag = op.short_tag();
-        let name = if let Some((_, b_name)) = &ch_b {
-            format!("{a_name}{tag}{b_name}")
+        let (name, group_label) = if let Some((_, b_name, _)) = &ch_b {
+            (
+                format!("{a_name}{tag}{b_name}"),
+                format!("衍生 · {a_name}{tag}{b_name}"),
+            )
         } else {
-            format!("{a_name} · {tag}")
+            (
+                format!("{a_name} · {tag}"),
+                format!("衍生 · {tag}({a_name})"),
+            )
         };
         let trimmed_unit = unit_override.trim();
         let unit = if !trimmed_unit.is_empty() {
             trimmed_unit.chars().take(12).collect()
-        } else if !matches!(
-            op,
-            serial_core::dsp::DerivedOp::Mul | serial_core::dsp::DerivedOp::Div
-        ) {
-            a_unit
         } else {
-            String::new()
+            infer_derived_unit(
+                op,
+                &a_unit,
+                ch_b.as_ref().map(|(_, _, u)| u.as_str()),
+            )
         };
         let spec = serial_core::dsp::DerivedSpec {
             id,
             op,
             src_a,
-            src_b: ch_b.as_ref().map(|(bid, _)| *bid),
+            src_b: ch_b.as_ref().map(|(bid, _, _)| *bid),
             name: name.clone(),
             unit: unit.clone(),
         };
@@ -343,7 +356,7 @@ impl Session {
             codec: 0,
             map: serial_core::numeric::Mapping {
                 id,
-                group: format!("derived_{id}"),
+                group: group_label,
                 name,
                 unit,
                 scale: 1.0,
@@ -352,12 +365,52 @@ impl Session {
             tx: a_tx,
             visible: true,
         });
+        // If the viewport is currently frozen, backfill the frozen snapshot immediately
+        // so the newly added derived curve renders without requiring resume.
+        if let Some(frozen) = &mut self.trend.frozen {
+            let limit = [65536, 4096, 262144, 131072, self.trend.custom_limit][self.trend.capacity];
+            let mut tmp = serial_core::dsp::DerivedChannel::new(spec.clone(), limit);
+            if let Some(sa) = frozen.iter().find(|(cid, _)| *cid == src_a).map(|(_, s)| s) {
+                let sb = spec
+                    .src_b
+                    .and_then(|bid| frozen.iter().find(|(cid, _)| *cid == bid).map(|(_, s)| s));
+                tmp.backfill(sa, sb);
+            }
+            frozen.retain(|(cid, _)| *cid != id);
+            frozen.push((id, tmp.series));
+        }
         self.derived.push(spec.clone());
         self.send(Action::AddDerived(spec));
         self.poll_at = None;
         self.message = "已添加无损衍生通道（原始通道数值不受影响）".into();
         Ok(id)
     }
+}
+
+fn infer_derived_unit(
+    op: serial_core::dsp::DerivedOp,
+    a_unit: &str,
+    b_unit: Option<&str>,
+) -> String {
+    let a = a_unit.trim();
+    let b = b_unit.map(str::trim).unwrap_or("");
+    match op {
+        serial_core::dsp::DerivedOp::Mul => match (a, b) {
+            ("V", "A") | ("A", "V") => "W".into(),
+            ("V", "mA") | ("mA", "V") | ("mV", "A") | ("A", "mV") => "mW".into(),
+            ("mV", "mA") | ("mA", "mV") => "uW".into(),
+            _ => String::new(),
+        },
+        serial_core::dsp::DerivedOp::Div => match (a, b) {
+            ("V", "A") | ("mV", "mA") => "Ω".into(),
+            ("V", "mA") => "kΩ".into(),
+            _ => String::new(),
+        },
+        _ => a.to_owned(),
+    }
+}
+
+impl Session {
     pub fn observe(
         &mut self,
         re: regex::Regex,

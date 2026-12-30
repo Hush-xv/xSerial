@@ -912,12 +912,52 @@ mod p0_2_browse_tests {
         assert_eq!(m.count, 2);
         assert!((m.ac_rms - 0.5).abs() < 1e-6);
 
-        // Derived channel registration & source-removal cascade keep session & UI in sync.
+        // Derived channel registration, smart unit inference, frozen immediate backfill & cascade remove.
+        let mut ext_i = Extractor::new(
+            compile("I=", true).unwrap(),
+            false,
+            0,
+            vec![Mapping {
+                id: 2,
+                group: "value".into(),
+                name: "I".into(),
+                unit: "A".into(),
+                scale: 1.0,
+                offset: 0.0,
+            }],
+        );
+        ext_i.feed(
+            Batch { at: t0, ms: 0, start: 0, tx: false, frame: true },
+            b"I=2.0\n",
+            0,
+        );
+        ext_i.feed(
+            Batch { at: t1, ms: 1000, start: 6, tx: false, frame: true },
+            b"I=3.0\n",
+            6,
+        );
+        let amp_map = ext_i.channels[0].0.clone();
+        let amp_series = ext_i.channels[0].1.clone();
+        session.trend.channels.push(Channel {
+            source: "I=".into(),
+            codec: 0,
+            map: amp_map,
+            tx: false,
+            visible: true,
+        });
+        session.trend.frozen.as_mut().unwrap().push((2, amp_series));
         let did = session
-            .add_derived(serial_core::dsp::DerivedOp::Median3, 1, None, String::new())
-            .expect("derived channel added");
-        assert!(session.trend.channels.iter().any(|c| c.map.id == did));
-        assert_eq!(session.derived.len(), 1);
+            .add_derived(serial_core::dsp::DerivedOp::Mul, 1, Some(2), String::new())
+            .expect("derived power channel added");
+        let dch = session.trend.channels.iter().find(|c| c.map.id == did).unwrap();
+        assert_eq!(dch.map.unit, "W");
+        assert!(!dch.map.group.starts_with("derived_"));
+        // Frozen snapshot immediately includes the backfilled derived series (1*2=2, 2*3=6).
+        let frozen_pow = session.series(did).expect("frozen derived series");
+        assert_eq!(frozen_pow.points.len(), 2);
+        assert!((frozen_pow.points[0].value - 2.0).abs() < 1e-9);
+        assert!((frozen_pow.points[1].value - 6.0).abs() < 1e-9);
+
         session.remove(1);
         assert!(!session.trend.channels.iter().any(|c| c.map.id == did));
         assert!(session.derived.is_empty());

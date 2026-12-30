@@ -788,6 +788,68 @@ fn normalized(v: f64, lo: f64, hi: f64) -> f32 {
         0.08 + 0.84 * ((v - lo) / (hi - lo)) as f32
     }
 }
+fn append_extended_metrics(
+    mut d: Div,
+    ext: serial_core::dsp::IntervalMetrics,
+    unit: &str,
+    p: Palette,
+) -> Div {
+    d = d
+        .child(rule(p))
+        .child(
+            row()
+                .h_7()
+                .gap_2()
+                .child("交流有效值 (AC RMS)")
+                .child(spacer())
+                .child(
+                    mono(format!("{} {unit}", num(ext.ac_rms)))
+                        .font_weight(FontWeight::SEMIBOLD),
+                ),
+        )
+        .child(
+            row()
+                .h_7()
+                .gap_2()
+                .child("分位数 P5 / P50")
+                .child(spacer())
+                .child(mono(format!("{} / {}", num(ext.p5), num(ext.p50)))),
+        )
+        .child(
+            row()
+                .h_7()
+                .gap_2()
+                .child("分位数 P95 / P99")
+                .child(spacer())
+                .child(mono(format!("{} / {}", num(ext.p95), num(ext.p99)))),
+        );
+    if let Some(hz) = ext.zero_cross_hz {
+        let duty_text = ext
+            .duty_cycle
+            .map(|dc| format!(" · 占空比 {:.1}%", dc * 100.0))
+            .unwrap_or_default();
+        d = d.child(
+            row()
+                .h_7()
+                .gap_2()
+                .child("过零主频")
+                .child(spacer())
+                .child(mono(format!("{hz:.2} Hz{duty_text}"))),
+        );
+    }
+    if let Some(os) = ext.overshoot_pct {
+        d = d.child(
+            row()
+                .h_7()
+                .gap_2()
+                .child("阶跃超调")
+                .child(spacer())
+                .child(mono(format!("{os:.1}%")).text_color(p.tx)),
+        );
+    }
+    d
+}
+
 pub(super) fn plot(
     chart_id: u64,
     series: &Series,
@@ -2260,6 +2322,7 @@ impl Console {
         )
     }
     fn point_at(&self, id: u64, (at, tol, limits): ChartHit, down: bool, cx: &mut Context<Self>) {
+        let prev_sel = self.tab().log.read(cx).sim().watch.trend.selected;
         let a = &self.tab().log.read(cx).sim().watch;
         let t = &a.trend;
         if (t.drag.is_some() || (t.pair.is_some() && t.cursor.is_some())) && t.active() != Some(id)
@@ -2329,11 +2392,21 @@ impl Console {
                 let y = pt.hit.time;
                 t.range = Some((x.min(y), x.max(y)))
             }
-        })
+        });
+        if down && prev_sel != Some(id) && self.tab().log.read(cx).sim().watch.trend.fft_open {
+            self.compute_fft_async(cx);
+        }
     }
     fn finish_brush(&self, cx: &mut Context<Self>) {
+        let need_fft = {
+            let t = &self.tab().log.read(cx).sim().watch.trend;
+            t.drag.is_some() && t.fft_open
+        };
         if self.tab().log.read(cx).sim().watch.trend.drag.is_some() {
-            self.watch_change(cx, |a| a.trend.drag = None)
+            self.watch_change(cx, |a| a.trend.drag = None);
+            if need_fft {
+                self.compute_fft_async(cx);
+            }
         }
     }
     pub(in crate::desktop) fn trend_resume(&self, cx: &mut Context<Self>) {
@@ -2578,6 +2651,12 @@ impl Console {
                             cx.listener(move |s, _, _, cx| s.save_measurement(csv.clone(), cx)),
                         )),
                 );
+                if let Some(c) = t.channels.iter().find(|c| Some(c.map.id) == t.active())
+                    && let Some(series) = a.series(c.map.id)
+                    && let Some(ext) = interval_metrics(series, scope)
+                {
+                    d = append_extended_metrics(d, ext, &c.map.unit, p);
+                }
             } else {
                 return d;
             }
@@ -2703,59 +2782,7 @@ impl Console {
                         d = d.child(r)
                     }
                     if let Some(ext) = interval_metrics(series, scope) {
-                        d = d
-                            .child(rule(p))
-                            .child(
-                                row()
-                                    .h_7()
-                                    .gap_2()
-                                    .child("交流有效值 (AC RMS)")
-                                    .child(spacer())
-                                    .child(
-                                        mono(format!("{} {}", num(ext.ac_rms), c.map.unit))
-                                            .font_weight(FontWeight::SEMIBOLD),
-                                    ),
-                            )
-                            .child(
-                                row()
-                                    .h_7()
-                                    .gap_2()
-                                    .child("分位数 P5 / P50")
-                                    .child(spacer())
-                                    .child(mono(format!("{} / {}", num(ext.p5), num(ext.p50)))),
-                            )
-                            .child(
-                                row()
-                                    .h_7()
-                                    .gap_2()
-                                    .child("分位数 P95 / P99")
-                                    .child(spacer())
-                                    .child(mono(format!("{} / {}", num(ext.p95), num(ext.p99)))),
-                            );
-                        if let Some(hz) = ext.zero_cross_hz {
-                            let duty_text = ext
-                                .duty_cycle
-                                .map(|dc| format!(" · 占空比 {:.1}%", dc * 100.0))
-                                .unwrap_or_default();
-                            d = d.child(
-                                row()
-                                    .h_7()
-                                    .gap_2()
-                                    .child("过零主频")
-                                    .child(spacer())
-                                    .child(mono(format!("{hz:.2} Hz{duty_text}"))),
-                            );
-                        }
-                        if let Some(os) = ext.overshoot_pct {
-                            d = d.child(
-                                row()
-                                    .h_7()
-                                    .gap_2()
-                                    .child("阶跃超调")
-                                    .child(spacer())
-                                    .child(mono(format!("{os:.1}%")).text_color(p.tx)),
-                            );
-                        }
+                        d = append_extended_metrics(d, ext, &c.map.unit, p);
                     }
                 }
             } else if let Some(c) = t.cursor {
@@ -2940,6 +2967,44 @@ impl Console {
                                 })),
                         )
                         .child(spacer())
+                        .when_some(t.fft_result.clone(), |r, sp_copy| {
+                            let ch_name = active_ch
+                                .map(|c| c.map.name.clone())
+                                .unwrap_or_else(|| "通道".into());
+                            let unit = active_ch
+                                .map(|c| c.map.unit.clone())
+                                .unwrap_or_default();
+                            r.child(
+                                btn("nfft-copy", "复制")
+                                    .tooltip("复制 FFT 参数与 Top-3 频峰摘要")
+                                    .on_click(move |_, _, cx| {
+                                        let mut out = format!(
+                                            "{ch_name} · FFT N={} · {} · fs={:.2} Hz ({})\n",
+                                            sp_copy.n,
+                                            serial_core::dsp::WindowKind::NAMES[usize::from(
+                                                sp_copy.window
+                                                    == serial_core::dsp::WindowKind::FlatTop
+                                            )],
+                                            sp_copy.basis.fs_hz(),
+                                            if sp_copy.basis.is_device() {
+                                                "设备时钟"
+                                            } else {
+                                                "主机时间戳估算"
+                                            }
+                                        );
+                                        for (idx, pk) in sp_copy.peaks.iter().enumerate() {
+                                            out.push_str(&format!(
+                                                "#{} {:.2} Hz · {} {unit} ({:.1} dB)\n",
+                                                idx + 1,
+                                                pk.freq_hz,
+                                                num(pk.amplitude),
+                                                pk.db
+                                            ));
+                                        }
+                                        cx.write_to_clipboard(ClipboardItem::new_string(out));
+                                    }),
+                            )
+                        })
                         .child(
                             mark(
                                 btn("nfft-refresh", if t.fft_busy { "计算中…" } else { "刷新" }),
@@ -3027,6 +3092,14 @@ impl Console {
                                             let span_y = (hi - lo).max(1e-9);
                                             let cols = (bw as usize).clamp(1, 256);
                                             let col_w = bw / cols as f32;
+                                            let top_bin = sp_draw.peaks.first().and_then(|pk| {
+                                                if sp_draw.df_hz > 0.0 {
+                                                    ((pk.freq_hz / sp_draw.df_hz).round() as usize)
+                                                        .checked_sub(1)
+                                                } else {
+                                                    None
+                                                }
+                                            });
                                             for col in 0..cols {
                                                 let i0 = col * data.len() / cols;
                                                 let i1 = ((col + 1) * data.len() / cols)
@@ -3040,12 +3113,18 @@ impl Console {
                                                 let bar_h = (norm * (bh - 6.)).max(1.);
                                                 let bx = bounds.origin.x + px(col as f32 * col_w);
                                                 let by = bounds.bottom() - px(bar_h);
+                                                let is_top =
+                                                    top_bin.is_some_and(|tb| tb >= i0 && tb < i1);
                                                 w.paint_quad(fill(
                                                     Bounds::new(
                                                         point(bx, by),
                                                         size(px(col_w.max(1.2)), px(bar_h)),
                                                     ),
-                                                    p.accent.opacity(0.85),
+                                                    if is_top {
+                                                        p.tx
+                                                    } else {
+                                                        p.accent.opacity(0.82)
+                                                    },
                                                 ));
                                             }
                                         },
