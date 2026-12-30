@@ -1588,7 +1588,10 @@ impl Console {
                             let parsed = {
                                 let l = s.tab().log.read(cx);
                                 let tr = &l.sim().watch.trend;
-                                let cid = tr.trigger_channel.or_else(|| tr.active());
+                                let cid = tr
+                                    .trigger_channel
+                                    .filter(|id| tr.channels.iter().any(|c| c.map.id == *id))
+                                    .or_else(|| tr.active());
                                 tr.trigger_inputs.as_ref().zip(cid).and_then(|(inp, cid)| {
                                     let val = inp[0].read(cx).value().trim().parse::<f64>().ok().filter(|v| v.is_finite())?;
                                     let hyst = inp[1].read(cx).value().trim().parse::<f64>().ok().filter(|v| v.is_finite() && *v >= 0.0).unwrap_or(0.0);
@@ -1749,15 +1752,21 @@ impl Console {
                             let op = serial_core::dsp::DerivedOp::from_index(op_i, param);
                             let a_id = tr
                                 .derived_a
+                                .filter(|id| tr.channels.iter().any(|c| c.map.id == *id))
                                 .or_else(|| tr.channels.first().map(|c| c.map.id));
-                            let b_id = op.is_binary().then(|| {
-                                tr.derived_b.or_else(|| {
-                                    tr.channels
-                                        .get(1)
-                                        .or_else(|| tr.channels.first())
-                                        .map(|c| c.map.id)
+                            let b_id = op
+                                .is_binary()
+                                .then(|| {
+                                    tr.derived_b
+                                        .filter(|id| tr.channels.iter().any(|c| c.map.id == *id))
+                                        .or_else(|| {
+                                            tr.channels
+                                                .get(1)
+                                                .or_else(|| tr.channels.first())
+                                                .map(|c| c.map.id)
+                                        })
                                 })
-                            }).flatten();
+                                .flatten();
                             a_id.map(|a_id| (op, a_id, b_id, unit))
                         };
                         s.watch_change(cx, |a| {
@@ -1779,14 +1788,7 @@ impl Console {
                     .child("每通道")
                     .child(choices(
                         self.log(),
-                        btn(
-                            "history",
-                            if t.capacity == 4 {
-                                format!("{} 点", t.custom_limit)
-                            } else {
-                                ["64 K", "4 K", "256 K", "128 K"][t.capacity].into()
-                            },
-                        ),
+                        btn("history", capacity_label(t.capacity, t.custom_limit)),
                         ["4 K", "64 K", "128 K", "256 K", "自定义"]
                             .map(str::to_string)
                             .to_vec(),
@@ -1802,9 +1804,10 @@ impl Console {
                                 a.trend.edit_limit = None;
                                 a.trend.capacity = i;
                                 if let Some(w) = &mut a.worker {
-                                    w.send(serial_app::watch::Action::Capacity(
-                                        [4096, 65536, 131072, 262144][i],
-                                    ))
+                                    w.send(serial_app::watch::Action::Capacity(capacity_limit(
+                                        i,
+                                        a.trend.custom_limit,
+                                    )))
                                 }
                             })
                         },

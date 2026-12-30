@@ -314,11 +314,39 @@ impl Default for Trend {
         }
     }
 }
+pub const CAPACITY_PRESETS: [usize; 4] = [4096, 65536, 131072, 262144];
+pub const CAPACITY_LABELS: [&str; 4] = ["4 K", "64 K", "128 K", "256 K"];
+
+pub fn capacity_limit(index: usize, custom: usize) -> usize {
+    if index == 4 {
+        custom.clamp(1024, 1_000_000)
+    } else {
+        CAPACITY_PRESETS.get(index).copied().unwrap_or(65536)
+    }
+}
+
+pub fn capacity_label(index: usize, custom: usize) -> String {
+    if index == 4 {
+        format!("{custom} 点")
+    } else {
+        CAPACITY_LABELS.get(index).copied().unwrap_or("64 K").into()
+    }
+}
+
 impl Trend {
     pub fn remove(&mut self, id: u64) {
         self.channels.retain(|c| c.map.id != id);
         if self.lanes.solo==Some(id){self.lanes.solo=None}
         if self.lanes.hover==Some(id){self.lanes.hover=None}
+        if self.trigger_channel == Some(id) {
+            self.trigger_channel = None;
+        }
+        if self.derived_a == Some(id) {
+            self.derived_a = None;
+        }
+        if self.derived_b == Some(id) {
+            self.derived_b = None;
+        }
         self.lanes.heights.remove(&id);
         self.delete = None;
         if self.channels.is_empty() {
@@ -958,8 +986,20 @@ mod p0_2_browse_tests {
         assert!((frozen_pow.points[0].value - 2.0).abs() < 1e-9);
         assert!((frozen_pow.points[1].value - 6.0).abs() < 1e-9);
 
+        // Capacity presets single source of truth matches ascending ["4 K", "64 K", "128 K", "256 K"].
+        assert_eq!(super::capacity_limit(0, 0), 4096);
+        assert_eq!(super::capacity_limit(1, 0), 65536);
+        assert_eq!(super::capacity_label(1, 0), "64 K");
+        assert_eq!(super::capacity_limit(4, 20000), 20000);
+
+        session.trend.trigger_channel = Some(1);
+        session.trend.derived_a = Some(1);
+        session.trend.derived_b = Some(2);
         session.remove(1);
         assert!(!session.trend.channels.iter().any(|c| c.map.id == did));
         assert!(session.derived.is_empty());
+        assert_eq!(session.trend.trigger_channel, None);
+        assert_eq!(session.trend.derived_a, None);
+        assert_eq!(session.trend.derived_b, Some(2));
     }
 }

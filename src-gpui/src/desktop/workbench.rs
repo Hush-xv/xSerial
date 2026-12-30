@@ -116,7 +116,7 @@ impl Chart {
             t.single = self.single;
             if let Some(w) = &mut a.worker {
                 w.send(serial_app::watch::Action::Capacity(
-                    [65536, 4096, 262144, 131072, self.custom][self.capacity],
+                    trend::capacity_limit(self.capacity, self.custom),
                 ));
             }
         }

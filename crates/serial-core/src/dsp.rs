@@ -85,6 +85,7 @@ pub fn analyze_interval(series: &Series, range: (Instant, Instant)) -> Option<In
     let base_host = samples[0].hit.time;
 
     // Zero-crossing frequency & duty cycle around midpoint with 8% hysteresis.
+    // Partition by contiguous non-gap segments so disconnects/drops never dilute frequency.
     let spread = p95 - p5;
     let (zero_cross_hz, duty_cycle) = if count >= 8 && spread > 1e-12 {
         let mid = 0.5 * (p5 + p95);
@@ -92,20 +93,41 @@ pub fn analyze_interval(series: &Series, range: (Instant, Instant)) -> Option<In
         let hi_th = mid + hyst;
         let lo_th = mid - hyst;
         let mut high = vals[0] >= mid;
-        let mut rising_times: Vec<f64> = Vec::new();
-        let mut high_time = 0.0f64;
-        let mut total_time = 0.0f64;
+        let mut cur_risings: Vec<f64> = Vec::new();
+        let mut cur_high_time = 0.0f64;
+        let mut cur_total_time = 0.0f64;
+        let mut best: (Vec<f64>, f64, f64) = (Vec::new(), 0.0, 0.0);
+        let flush_seg = |best: &mut (Vec<f64>, f64, f64),
+                         risings: &mut Vec<f64>,
+                         hi_t: &mut f64,
+                         tot_t: &mut f64| {
+            let better = risings.len() > best.0.len()
+                || (risings.len() == best.0.len() && *tot_t > best.2);
+            if better {
+                *best = (std::mem::take(risings), *hi_t, *tot_t);
+            } else {
+                risings.clear();
+            }
+            *hi_t = 0.0;
+            *tot_t = 0.0;
+        };
         for i in 1..samples.len() {
             if samples[i].gap || samples[i].segment != samples[i - 1].segment {
+                flush_seg(
+                    &mut best,
+                    &mut cur_risings,
+                    &mut cur_high_time,
+                    &mut cur_total_time,
+                );
                 high = vals[i] >= mid;
                 continue;
             }
             let t0 = sample_time_s(&samples[i - 1], base_dev, base_host);
             let t1 = sample_time_s(&samples[i], base_dev, base_host);
             let dt = (t1 - t0).max(0.0);
-            total_time += dt;
+            cur_total_time += dt;
             if high {
-                high_time += dt;
+                cur_high_time += dt;
             }
             if !high && vals[i] >= hi_th {
                 high = true;
@@ -116,11 +138,18 @@ pub fn analyze_interval(series: &Series, range: (Instant, Instant)) -> Option<In
                 } else {
                     0.5
                 };
-                rising_times.push(t0 + frac * dt);
+                cur_risings.push(t0 + frac * dt);
             } else if high && vals[i] <= lo_th {
                 high = false;
             }
         }
+        flush_seg(
+            &mut best,
+            &mut cur_risings,
+            &mut cur_high_time,
+            &mut cur_total_time,
+        );
+        let (rising_times, high_time, total_time) = best;
         let hz = if rising_times.len() >= 2 {
             let span = rising_times.last().unwrap() - rising_times[0];
             if span > 1e-9 {
@@ -141,7 +170,8 @@ pub fn analyze_interval(series: &Series, range: (Instant, Instant)) -> Option<In
         (None, None)
     };
 
-    // Step overshoot (%): requires clear steady start/end plateau difference.
+    // Step overshoot (%): requires clear steady start/end plateau difference and
+    // actual overshoot >= 0.5% so slow monotonic ramps do not report spurious 0.0%.
     let overshoot_pct = if count >= 12 {
         let edge = (count / 7).max(2);
         let mut head = vals[..edge].to_vec();
@@ -165,7 +195,8 @@ pub fn analyze_interval(series: &Series, range: (Instant, Instant)) -> Option<In
                 let trough = vals.iter().copied().fold(f64::INFINITY, f64::min);
                 (y1 - trough).max(0.0)
             };
-            Some((excess / step_abs) * 100.0)
+            let pct = (excess / step_abs) * 100.0;
+            (pct >= 0.5).then_some(pct)
         } else {
             None
         }
@@ -582,7 +613,6 @@ pub struct DerivedChannel {
     median_pos: usize,
     ema: Option<f64>,
     ma_buf: VecDeque<f64>,
-    ma_sum: f64,
     prev_val: Option<f64>,
     last_b: Option<Sample>,
 }
@@ -601,7 +631,6 @@ impl DerivedChannel {
             median_pos: 0,
             ema: None,
             ma_buf: VecDeque::new(),
-            ma_sum: 0.0,
             prev_val: None,
             last_b: None,
         }
@@ -616,7 +645,6 @@ impl DerivedChannel {
         self.median_pos = 0;
         self.ema = None;
         self.ma_buf.clear();
-        self.ma_sum = 0.0;
         self.prev_val = None;
         self.last_b = None;
     }
@@ -674,14 +702,11 @@ impl DerivedChannel {
             DerivedOp::MovingAvg { window } => {
                 let w = window.clamp(2, 64);
                 self.ma_buf.push_back(v);
-                self.ma_sum += v;
                 while self.ma_buf.len() > w {
-                    if let Some(old) = self.ma_buf.pop_front() {
-                        self.ma_sum -= old;
-                    }
+                    self.ma_buf.pop_front();
                 }
-                // Recompute sum periodically if non-finite drift ever occurs.
-                let avg = self.ma_sum / self.ma_buf.len() as f64;
+                // Direct sum over <= 64 samples avoids cumulative IEEE-754 drift after spikes.
+                let avg = self.ma_buf.iter().sum::<f64>() / self.ma_buf.len() as f64;
                 avg.is_finite().then_some(avg)
             }
             DerivedOp::Add | DerivedOp::Sub | DerivedOp::Mul | DerivedOp::Div => None,
@@ -978,5 +1003,73 @@ mod tests {
         assert_eq!(med.series.points.len(), 5);
         assert!(med.series.points.iter().all(|p| (p.value - 1.0).abs() < 1e-9));
         assert!((noisy.points[2].value - 99.0).abs() < 1e-9);
+
+        // MovingAvg has zero cumulative IEEE-754 drift after a 1e12 spike exits the window.
+        let (spiked, _) = make_series(&[1e12, 1.0, 1.0, 1.0, 1.0, 1.0], 100.0, true);
+        let mut ma = DerivedChannel::new(
+            DerivedSpec {
+                id: 103,
+                op: DerivedOp::MovingAvg { window: 4 },
+                src_a: 4,
+                src_b: None,
+                name: "MA4".into(),
+                unit: "V".into(),
+            },
+            1024,
+        );
+        ma.backfill(&spiked, None);
+        let tail_val = ma.series.points.back().unwrap().value;
+        assert!((tail_val - 1.0).abs() < 1e-12, "residual drift: {tail_val}");
+    }
+
+    #[test]
+    fn interval_frequency_ignores_disconnect_gaps_and_monotonic_ramp_has_no_overshoot() {
+        // Two 25 Hz bursts separated by a 2-second disconnect gap (segment 1 -> segment 2).
+        let fs = 1000.0;
+        let t0 = Instant::now();
+        let mut s = Series {
+            limit: 65536,
+            ..Default::default()
+        };
+        for seg in 0..2usize {
+            if seg == 1 {
+                s.pending |= crate::numeric::DISCONNECT;
+            }
+            let base_us = seg as u64 * 2_500_000;
+            for k in 0..200usize {
+                let us = base_us + k as u64 * 1000;
+                let v = (2.0 * PI * 25.0 * (k as f64 / fs)).sin();
+                s.push(Sample {
+                    document_end: (seg * 200 + k + 1) as u64 * 4,
+                    split_source: false,
+                    record: (seg * 200 + k) as u64 * 4,
+                    value: v,
+                    hit: Hit {
+                        time: t0 + Duration::from_micros(us),
+                        ms: us / 1000,
+                        end: (seg * 200 + k + 1) as u64 * 4,
+                        tx: false,
+                        delta: None,
+                        same: false,
+                    },
+                    device_us: Some(us),
+                    len: 4,
+                    gap: false,
+                    segment: seg + 1,
+                    reasons: 0,
+                });
+            }
+        }
+        let m = analyze_interval(&s, (t0, t0 + Duration::from_secs(5))).unwrap();
+        let hz = m.zero_cross_hz.expect("expected 25 Hz from contiguous segment");
+        assert!((hz - 25.0).abs() < 0.6, "gap corrupted frequency: {hz:.2} Hz");
+
+        // Monotonic step without overshoot must NOT report 0.0% overshoot.
+        let mut ramp = vec![0.0; 8];
+        ramp.extend_from_slice(&[2.0, 4.0, 6.0, 8.0]);
+        ramp.extend(std::iter::repeat_n(10.0, 8));
+        let (sr, t1) = make_series(&ramp, 100.0, true);
+        let mr = analyze_interval(&sr, (t1, t1 + Duration::from_secs(2))).unwrap();
+        assert!(mr.overshoot_pct.is_none());
     }
 }

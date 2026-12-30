@@ -98,6 +98,10 @@ impl Observations {
                 .trend
                 .channels
                 .iter()
+                .filter(|c| {
+                    !s.binary_ids.contains(&c.map.id)
+                        && !s.derived.iter().any(|d| d.id == c.map.id)
+                })
                 .map(|c| Number {
                     pattern: c.source.to_string(),
                     tx: c.tx,
@@ -758,5 +762,58 @@ mod trice_backup_tests {
             })
             .collect();
         assert!(too_many.validate().is_err());
+    }
+
+    #[test]
+    fn observations_read_excludes_derived_and_binary_channels_for_compile() {
+        use super::Observations;
+        use crate::desktop::{trend, watch};
+        use serial_core::dsp::DerivedOp;
+        use serial_core::numeric::Mapping;
+
+        let mut session = watch::Session::default();
+        session.trend.channels.push(trend::Channel {
+            source: std::sync::Arc::from(r"V=(?P<v>-?\d+(?:\.\d+)?)"),
+            tx: false,
+            codec: 0,
+            map: Mapping {
+                id: 1,
+                name: "电压".into(),
+                unit: "V".into(),
+                scale: 1.0,
+                offset: 0.0,
+                group: "v".into(),
+            },
+            visible: true,
+        });
+        // Add a binary-protocol channel (empty regex pattern, tracked in binary_ids)
+        session.binary_ids.push(2);
+        session.trend.channels.push(trend::Channel {
+            source: std::sync::Arc::from(""),
+            tx: false,
+            codec: 0,
+            map: Mapping {
+                id: 2,
+                name: "电流".into(),
+                unit: "A".into(),
+                scale: 1.0,
+                offset: 0.0,
+                group: "bin".into(),
+            },
+            visible: true,
+        });
+        // Add a derived channel (tracked in derived)
+        let derived_id = session
+            .add_derived(DerivedOp::Ema { alpha: 0.2 }, 1, None, String::new())
+            .unwrap();
+        assert_eq!(session.trend.channels.len(), 3);
+        assert!(session.derived.iter().any(|d| d.id == derived_id));
+
+        let obs = Observations::read(&session);
+        assert_eq!(obs.numeric.len(), 1);
+        assert_eq!(obs.numeric[0].name, "电压");
+        let json = serde_json::to_string(&obs).unwrap();
+        let roundtrip: Observations = serde_json::from_str(&json).unwrap();
+        assert!(roundtrip.compile().is_ok());
     }
 }

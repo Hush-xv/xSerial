@@ -368,7 +368,7 @@ impl Session {
         // If the viewport is currently frozen, backfill the frozen snapshot immediately
         // so the newly added derived curve renders without requiring resume.
         if let Some(frozen) = &mut self.trend.frozen {
-            let limit = [65536, 4096, 262144, 131072, self.trend.custom_limit][self.trend.capacity];
+            let limit = trend::capacity_limit(self.trend.capacity, self.trend.custom_limit);
             let mut tmp = serial_core::dsp::DerivedChannel::new(spec.clone(), limit);
             if let Some(sa) = frozen.iter().find(|(cid, _)| *cid == src_a).map(|(_, s)| s) {
                 let sb = spec
@@ -459,7 +459,10 @@ impl Session {
                 visible: true,
             });
         }
-        self.send(Action::Capacity([65536,4096,262144,131072,self.trend.custom_limit][self.trend.capacity]));
+        self.send(Action::Capacity(trend::capacity_limit(
+            self.trend.capacity,
+            self.trend.custom_limit,
+        )));
         self.send(Action::Observe(Box::new(make(fields))));
         self.message.clear();
         self.poll_at = None;
