@@ -187,11 +187,44 @@ struct TriceBackup {
     projects: Vec<PortableProject>,
 }
 
+fn safe_portable_path(path: &std::path::Path) -> bool {
+    let raw = path.to_string_lossy();
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.len() > 1024 || trimmed.chars().any(char::is_control) {
+        return false;
+    }
+    if trimmed.starts_with(r"\\") || trimmed.starts_with("//") {
+        return false;
+    }
+    for comp in path.components() {
+        match comp {
+            std::path::Component::ParentDir => return false,
+            std::path::Component::Prefix(p) => {
+                if !matches!(p.kind(), std::path::Prefix::Disk(_)) {
+                    return false;
+                }
+            }
+            _ => {}
+        }
+    }
+    true
+}
+
 impl TriceBackup {
     fn read(reg: &crate::desktop::xlog::projects::Registry) -> Self {
+        use crate::desktop::xlog::source_jump::{EditorConfig, EditorPreset};
+        // Security boundary: never export arbitrary custom executable commands.
+        let editor = if reg.editor.preset == EditorPreset::Custom {
+            EditorConfig::default()
+        } else {
+            EditorConfig {
+                preset: reg.editor.preset,
+                custom_command: String::new(),
+            }
+        };
         Self {
             active: reg.active.clone(),
-            editor: reg.editor.clone(),
+            editor,
             trigger: reg.trigger.clone(),
             projects: reg
                 .projects
@@ -209,19 +242,30 @@ impl TriceBackup {
     }
 
     fn validate(&self) -> Result<(), &'static str> {
+        use crate::desktop::xlog::source_jump::EditorPreset;
         if self.projects.len() > 64 {
             return Err("Trice 工程数量超过上限（64）");
+        }
+        if self.editor.preset == EditorPreset::Custom
+            || !self.editor.custom_command.trim().is_empty()
+        {
+            return Err("备份不支持导入自定义可执行编辑器命令");
         }
         for p in &self.projects {
             if crate::desktop::xlog::projects::validate_name(&p.name).is_err() {
                 return Err("Trice 工程名称无效");
             }
+            if !safe_portable_path(&p.til_path)
+                || p.li_path.as_deref().is_some_and(|lp| !safe_portable_path(lp))
+                || p.source_root
+                    .as_deref()
+                    .is_some_and(|sr| !safe_portable_path(sr))
+            {
+                return Err("Trice 工程路径包含不安全的前缀或上级穿越");
+            }
         }
-        if self.editor.custom_command.len() > 512
-            || self.trigger.keyword.len() > 256
-            || self.trigger.ids.len() > 256
-        {
-            return Err("Trice 编辑器或抓拍配置超长");
+        if self.trigger.keyword.len() > 256 || self.trigger.ids.len() > 256 {
+            return Err("Trice 抓拍配置超长");
         }
         Ok(())
     }
@@ -468,29 +512,44 @@ impl Backup {
         }
         if let Some(tp) = &t.after.trice_projects {
             use crate::desktop::xlog::projects::{self, ProjectEntry, SourceKind};
-            let reg = &mut s.project_watcher.registry;
-            reg.editor = tp.editor.clone();
-            reg.trigger = tp.trigger.clone();
-            for p in &tp.projects {
-                if reg.get(&p.name).is_none() {
-                    let _ = reg.upsert(ProjectEntry {
-                        name: p.name.clone(),
-                        til_path: p.til_path.clone(),
-                        li_path: p.li_path.clone(),
-                        source_root: p.source_root.clone(),
-                        auto_load: p.auto_load,
-                        watch: p.watch,
-                        source: SourceKind::Manual,
-                        last_build_sha: None,
-                        last_registered_ms: 0,
-                    });
+            use crate::desktop::xlog::source_jump::EditorPreset;
+            let tp_clone = tp.clone();
+            let apply_to = move |reg: &mut projects::Registry| {
+                // Never overwrite local custom editor commands from imported backups.
+                if tp_clone.editor.preset != EditorPreset::Custom {
+                    reg.editor.preset = tp_clone.editor.preset;
+                }
+                reg.trigger = tp_clone.trigger.clone();
+                for p in &tp_clone.projects {
+                    if reg.get(&p.name).is_none() {
+                        // Force passive defaults so imported paths never auto-poll disk/SMB.
+                        let _ = reg.upsert(ProjectEntry {
+                            name: p.name.clone(),
+                            til_path: p.til_path.clone(),
+                            li_path: p.li_path.clone(),
+                            source_root: p.source_root.clone(),
+                            auto_load: false,
+                            watch: false,
+                            source: SourceKind::Manual,
+                            last_build_sha: None,
+                            last_registered_ms: 0,
+                        });
+                    }
+                }
+                if reg.active.is_none() {
+                    reg.active = tp_clone.active.clone();
+                }
+                Ok(())
+            };
+            match projects::update_registry(apply_to) {
+                Ok(updated) => {
+                    s.project_watcher.registry = updated;
+                    s.project_watcher.mark_registry_saved();
+                }
+                Err(e) => {
+                    s.offline.notice = format!("保存导入的 Trice 工程清单失败 · {e:#}");
                 }
             }
-            if reg.active.is_none() {
-                reg.active = tp.active.clone();
-            }
-            let _ = projects::save_registry(reg);
-            s.project_watcher.mark_registry_saved();
             for tab in &mut s.tabs {
                 if !tab.trice.trigger.armed() {
                     tab.trice.trigger.config = tp.trigger.clone();
@@ -735,12 +794,34 @@ mod trice_backup_tests {
         .unwrap();
 
         let backup = TriceBackup::read(&reg);
+        // Custom command must be stripped on export for security.
+        assert_eq!(backup.editor.preset, EditorPreset::default());
+        assert_ne!(backup.editor.preset, EditorPreset::Custom);
+        assert!(backup.editor.custom_command.is_empty());
         assert!(backup.validate().is_ok());
         let json = serde_json::to_string(&backup).unwrap();
         let parsed: TriceBackup = serde_json::from_str(&json).unwrap();
         assert!(parsed == backup);
         assert_eq!(parsed.projects.len(), 1);
         assert_eq!(parsed.trigger.keyword, "HARDFAULT");
+
+        // Importing Custom editor preset or command must be rejected.
+        let mut bad_editor = backup.clone();
+        bad_editor.editor.preset = EditorPreset::Custom;
+        assert!(bad_editor.validate().is_err());
+
+        let mut bad_cmd = backup.clone();
+        bad_cmd.editor.custom_command = "cmd.exe /c calc".into();
+        assert!(bad_cmd.validate().is_err());
+
+        // UNC / traversal paths must be rejected.
+        let mut bad_unc = backup.clone();
+        bad_unc.projects[0].til_path = PathBuf::from(r"\\attacker\share\til.json");
+        assert!(bad_unc.validate().is_err());
+
+        let mut bad_trav = backup.clone();
+        bad_trav.projects[0].source_root = Some(PathBuf::from(r"C:\fw\..\secret"));
+        assert!(bad_trav.validate().is_err());
 
         let mut bad_name = backup.clone();
         bad_name.projects[0].name = "../escape".into();

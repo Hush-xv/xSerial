@@ -190,8 +190,11 @@ fn split(
         let n = record_len(payload, doubled, opt)?.context("TREX 头截断")?;
         let (row, rest) = payload.split_at_checked(n).context("TREX 负载截断")?;
         if opt.single {
+            let align = if opt.xtea.is_some() { 8 } else { 4 };
             ensure!(
-                rest.is_empty() || rest.len() == (4 - n % 4) % 4 && rest.iter().all(|&b| b == 0),
+                rest.is_empty()
+                    || (rest.len() == (align - n % align) % align
+                        && rest.iter().all(|&b| b == 0)),
                 "严格单记录包包含额外字节"
             );
         }

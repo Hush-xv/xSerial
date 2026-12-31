@@ -92,6 +92,17 @@ struct LogSnap {
     bookmarks: usize,
     tx_latency: bool,
     tx_timeout_ms: u64,
+    views_len: usize,
+    active_view: usize,
+    columns: [bool; 4],
+    delta: bool,
+    linked: bool,
+    fields: [bool; 4],
+    table_selected: Option<usize>,
+    case: bool,
+    regex: bool,
+    controls: bool,
+    codec: u8,
 }
 impl LogSnap {
     fn read(tab: &Tab, cx: &App) -> Self {
@@ -125,6 +136,17 @@ impl LogSnap {
             bookmarks: a.bookmarks.len(),
             tx_latency: a.tx_latency,
             tx_timeout_ms: a.tx_timeout_ms,
+            views_len: a.views.len(),
+            active_view: a.active,
+            columns: a.columns,
+            delta: a.delta,
+            linked: a.linked,
+            fields: a.fields,
+            table_selected: a.table_selected,
+            case: a.case,
+            regex: a.regex,
+            controls: sim.controls,
+            codec: sim.codec,
         }
     }
 }
@@ -231,6 +253,13 @@ impl Regions {
             || prev.hits != next.hits
             || prev.current != next.current
             || prev.searching != next.searching
+            || prev.views_len != next.views_len
+            || prev.active_view != next.active_view
+            || prev.linked != next.linked
+            || prev.fields != next.fields
+            || prev.table_selected != next.table_selected
+            || prev.case != next.case
+            || prev.regex != next.regex
             || (next.split && prev.selected != next.selected)
             || next.hex;
         let header_changed = prev.displayed != next.displayed
@@ -239,11 +268,17 @@ impl Regions {
             || prev.has_pan != next.has_pan
             || prev.bookmarks != next.bookmarks
             || prev.tx_latency != next.tx_latency
-            || prev.tx_timeout_ms != next.tx_timeout_ms;
+            || prev.tx_timeout_ms != next.tx_timeout_ms
+            || prev.columns != next.columns
+            || prev.delta != next.delta;
         let toolbar_changed = prev.follow != next.follow
             || prev.live != next.live
             || (prev.paused_bytes > 0) != (next.paused_bytes > 0)
-            || (!next.live && prev.paused_bytes != next.paused_bytes);
+            || (!next.live && prev.paused_bytes != next.paused_bytes)
+            || prev.columns != next.columns
+            || prev.delta != next.delta
+            || prev.controls != next.controls
+            || prev.codec != next.codec;
         let rail_changed = tab.serial.kind != ports::Kind::Physical
             && (prev.paused_bytes != next.paused_bytes || prev.lines != next.lines);
         self.refresh(&[Status], cx);

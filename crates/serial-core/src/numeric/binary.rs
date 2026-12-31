@@ -87,6 +87,8 @@ struct ClockTracker {
     sample_index: u64,
     last_raw: Option<u32>,
     accum_ticks: u64,
+    last_time: Option<Instant>,
+    last_ms: u64,
 }
 
 impl ClockTracker {
@@ -95,20 +97,36 @@ impl ClockTracker {
         self.sample_index = 0;
         self.last_raw = None;
         self.accum_ticks = 0;
+        // Intentionally preserve `last_time` / `last_ms` so post-reset timestamps
+        // remain monotonic for History::partition_point invariants.
+    }
+
+    fn clamp_monotonic(&mut self, time: Instant, ms: u64) -> (Instant, u64) {
+        let clamped_time = self.last_time.map_or(time, |prev| time.max(prev));
+        let clamped_ms = ms.max(self.last_ms);
+        self.last_time = Some(clamped_time);
+        self.last_ms = clamped_ms;
+        (clamped_time, clamped_ms)
     }
 
     /// Resolve sample timestamp `(time, ms, device_us, reset_gap)`.
     fn resolve(&mut self, mode: ClockMode, b: Batch, frame: &[u8]) -> (Instant, u64, Option<u64>, bool) {
         match mode {
-            ClockMode::Host => (b.at, b.ms, None, false),
+            ClockMode::Host => {
+                let (time, ms) = self.clamp_monotonic(b.at, b.ms);
+                (time, ms, None, false)
+            }
             ClockMode::FixedRate { hz } => {
-                let (anchor_at, anchor_ms) = *self.anchor.get_or_insert((b.at, b.ms));
+                let start_at = self.last_time.map_or(b.at, |prev| b.at.max(prev));
+                let start_ms = b.ms.max(self.last_ms);
+                let (anchor_at, anchor_ms) = *self.anchor.get_or_insert((start_at, start_ms));
                 let elapsed_us = ((self.sample_index as f64) * 1_000_000.0 / hz).round().max(0.0) as u64;
                 self.sample_index = self.sample_index.saturating_add(1);
-                let time = anchor_at
+                let raw_time = anchor_at
                     .checked_add(Duration::from_micros(elapsed_us))
-                    .unwrap_or(b.at);
-                let ms = anchor_ms.saturating_add(elapsed_us / 1000);
+                    .unwrap_or(start_at);
+                let raw_ms = anchor_ms.saturating_add(elapsed_us / 1000);
+                let (time, ms) = self.clamp_monotonic(raw_time, raw_ms);
                 (time, ms, Some(elapsed_us), false)
             }
             ClockMode::Counter {
@@ -118,7 +136,8 @@ impl ClockTracker {
                 tick_us,
             } => {
                 if offset + size > frame.len() {
-                    return (b.at, b.ms, None, false);
+                    let (time, ms) = self.clamp_monotonic(b.at, b.ms);
+                    return (time, ms, None, false);
                 }
                 let raw = match (size, big) {
                     (2, false) => u16::from_le_bytes([frame[offset], frame[offset + 1]]) as u32,
@@ -135,9 +154,14 @@ impl ClockTracker {
                         frame[offset + 2],
                         frame[offset + 3],
                     ]),
-                    _ => return (b.at, b.ms, None, false),
+                    _ => {
+                        let (time, ms) = self.clamp_monotonic(b.at, b.ms);
+                        return (time, ms, None, false);
+                    }
                 };
                 let mut reset_gap = false;
+                let base_at = self.last_time.map_or(b.at, |prev| b.at.max(prev));
+                let base_ms = b.ms.max(self.last_ms);
                 if let Some(prev) = self.last_raw {
                     let (delta, half) = if size == 2 {
                         (raw.wrapping_sub(prev) & 0xFFFF, 0x8000u32)
@@ -145,24 +169,26 @@ impl ClockTracker {
                         (raw.wrapping_sub(prev), 0x8000_0000u32)
                     };
                     if delta == 0 || delta >= half {
-                        // Backward jump or MCU reset: start a fresh monotonic segment.
-                        self.anchor = Some((b.at, b.ms));
+                        // Backward jump or MCU reset: start a fresh monotonic segment
+                        // anchored at `>= last_time` so History stays sorted.
+                        self.anchor = Some((base_at, base_ms));
                         self.accum_ticks = 0;
                         reset_gap = true;
                     } else {
                         self.accum_ticks = self.accum_ticks.saturating_add(delta as u64);
                     }
                 } else {
-                    self.anchor = Some((b.at, b.ms));
+                    self.anchor = Some((base_at, base_ms));
                     self.accum_ticks = 0;
                 }
                 self.last_raw = Some(raw);
-                let (anchor_at, anchor_ms) = self.anchor.unwrap_or((b.at, b.ms));
+                let (anchor_at, anchor_ms) = self.anchor.unwrap_or((base_at, base_ms));
                 let elapsed_us = ((self.accum_ticks as f64) * tick_us).round().max(0.0) as u64;
-                let time = anchor_at
+                let raw_time = anchor_at
                     .checked_add(Duration::from_micros(elapsed_us))
-                    .unwrap_or(b.at);
-                let ms = anchor_ms.saturating_add(elapsed_us / 1000);
+                    .unwrap_or(base_at);
+                let raw_ms = anchor_ms.saturating_add(elapsed_us / 1000);
+                let (time, ms) = self.clamp_monotonic(raw_time, raw_ms);
                 (time, ms, Some(elapsed_us), reset_gap)
             }
         }
@@ -1126,5 +1152,56 @@ mod tests {
         let series = &ext.channels[0].1;
         assert_eq!(series.points.len(), 1);
         assert!((series.points[0].value - 1337.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn clock_tracker_keeps_sample_times_monotonic_across_counter_reset() {
+        let make_pkt = |raw_val: u16, cnt: u16| {
+            let mut p = vec![0xAA, 0x55];
+            p.extend_from_slice(&raw_val.to_le_bytes());
+            p.extend_from_slice(&cnt.to_le_bytes());
+            let (s, _) = sum(&p, 3, false);
+            p.push(s[0]);
+            p
+        };
+        let (d, mut fields) = Decoder::parse(
+            vec![0xAA, 0x55],
+            "7",
+            "V 2 u16le 1 V",
+            3,
+            false,
+            0,
+            sum,
+        )
+        .unwrap();
+        let d = d
+            .with_clock(ClockMode::parse(2, "4 u16le 1000").unwrap())
+            .unwrap();
+        fields[0].id = 1;
+        let mut ext = Extractor::binary(d, fields);
+        ext.connect(Some(1));
+        // Send packets where counter advances by 200ms, then resets backward inside the same host Instant!
+        let wire = [
+            make_pkt(10, 100),
+            make_pkt(20, 300), // +200 ms relative to t0
+            make_pkt(30, 5),   // device counter reset while host `at` is still t0!
+            make_pkt(40, 15),  // +10 ms after reset
+        ]
+        .concat();
+        let t0 = Instant::now();
+        ext.feed(
+            Batch { tx: false, frame: true, ms: 1000, at: t0, start: 0 },
+            &wire,
+            0,
+        );
+        let pts = &ext.channels[0].1.points;
+        assert_eq!(pts.len(), 4);
+        assert!(pts[2].gap, "counter reset must flag gap");
+        for i in 1..pts.len() {
+            assert!(
+                pts[i].hit.time >= pts[i - 1].hit.time && pts[i].hit.ms >= pts[i - 1].hit.ms,
+                "sample timestamps must remain monotonic for binary search"
+            );
+        }
     }
 }

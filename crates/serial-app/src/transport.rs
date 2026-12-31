@@ -287,6 +287,13 @@ impl Link {
         }
         self.worker.unpark();
     }
+}
+impl Drop for Link {
+    fn drop(&mut self) {
+        self.close();
+    }
+}
+impl Link {
     #[cfg(test)]
     fn start<T: Read + Write + 'static>(
         open: impl FnOnce() -> io::Result<T> + Send + 'static,
@@ -1391,5 +1398,33 @@ mod tests {
         };
         assert!(msg.contains("部分写入 3/6 B"), "unexpected reason: {msg}");
         link.close();
+    }
+
+    #[test]
+    fn dropping_link_closes_worker_automatically() {
+        let (a, b) = virtual_pair().unwrap();
+        assert!(matches!(next(&a), Event::Open));
+        assert!(matches!(next(&b), Event::Open));
+        // Dropping `a` without calling `a.close()` must stop its worker and close the pipe.
+        drop(a);
+        // Writing to `b` after `a` dropped observes peer closure promptly.
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let mut saw_end = false;
+        while Instant::now() < deadline {
+            let _ = b.send(vec![0x55]);
+            match b.try_event() {
+                Ok(Event::End(_)) => {
+                    saw_end = true;
+                    break;
+                }
+                Ok(_) => {}
+                Err(TryRecvError::Empty) => thread::sleep(Duration::from_millis(10)),
+                Err(TryRecvError::Disconnected) => {
+                    saw_end = true;
+                    break;
+                }
+            }
+        }
+        assert!(saw_end, "peer must observe closure when Link is dropped");
     }
 }

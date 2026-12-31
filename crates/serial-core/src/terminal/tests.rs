@@ -183,3 +183,51 @@ fn dump_text_includes_scrollback_wide_chars_and_trims_trailing_blanks() {
         "line1\r\n中文测试\r\nline3\r\nline4\r\nline5\r\nline6"
     );
 }
+
+#[test]
+fn ich_and_dch_preserve_adjacent_wide_chars_and_clear_orphaned_continuations() {
+    let mut t = Terminal::new(20, MIN_ROWS);
+    let cfg = Config::default();
+    // Row 0: "中A文" -> cols 0..2 = '中', col 2 = 'A', cols 3..5 = '文'
+    t.feed("中A文".as_bytes(), 0, cfg);
+    // Move cursor to col 2 ('A') and delete 1 char (DCH) -> "中文" must stay intact!
+    t.feed(b"\x1b[1;3H\x1b[1P", 0, cfg);
+    let row0 = t.dump_text();
+    assert_eq!(row0, "中文");
+
+    // Insert 1 char at col 2 (left edge of '文') -> "中 文", neither wide char corrupted!
+    t.feed(b"\x1b[1;3H\x1b[1@", 0, cfg);
+    assert_eq!(t.dump_text(), "中 文");
+
+    // Splitting inside a wide char at col 1 (continuation cell of '中') clears orphan cleanly.
+    t.feed(b"\x1b[1;2H\x1b[1P", 0, cfg);
+    let cells = &t.row_at(0).unwrap().cells;
+    assert_ne!(cells[1].width, 0, "no orphaned continuation cell should remain");
+}
+
+#[test]
+fn response_queue_caps_at_16_and_clears_on_reset() {
+    let mut t = Terminal::new(40, MIN_ROWS);
+    let cfg = Config::default();
+    // Flood 40 DSR device-status queries (`CSI 5 n`).
+    let flood = b"\x1b[5n".repeat(40);
+    t.feed(&flood, 0, cfg);
+    let replies = t.take_responses();
+    assert_eq!(replies.len(), 16, "response queue must be capped at 16 entries");
+    assert!(t.take_responses().is_empty());
+
+    // RIS reset (`ESC c`) must drop pending unconsumed responses.
+    t.feed(b"\x1b[5n\x1b[5n", 0, cfg);
+    t.reset();
+    assert!(t.take_responses().is_empty());
+}
+
+#[test]
+fn cht_and_cbt_clamp_at_margins_with_huge_counts() {
+    let mut t = Terminal::new(40, MIN_ROWS);
+    let cfg = Config::default();
+    t.feed(b"\x1b[999999I", 0, cfg);
+    assert_eq!(t.cursor_pos(), (0, 39));
+    t.feed(b"\x1b[999999Z", 0, cfg);
+    assert_eq!(t.cursor_pos(), (0, 0));
+}

@@ -14,7 +14,12 @@ impl Capture {
             "请选择 .xlog 文件名"
         );
         ensure!(!path.try_exists()?, "文件已存在，请使用新文件名");
-        self.validate_cuts(self.blocks.iter().map(|b| b.data.len()).sum())?;
+        let total_raw: usize = self.blocks.iter().map(|b| b.data.len()).sum();
+        ensure!(
+            total_raw <= MAX_RAW && self.blocks.len() <= MAX_EVENTS,
+            "录制数据超过 16 MiB / 10 万块上限，无法保存为可复盘的 .xlog"
+        );
+        self.validate_cuts(total_raw)?;
         self.resolve();
         // Cache an immutable snapshot independently of the live preview or its filters.
         if self.framing != Framing::Auto

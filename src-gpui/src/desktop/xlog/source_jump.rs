@@ -151,10 +151,49 @@ fn path_matches_suffix(candidate: &Path, query_parts: &[String]) -> bool {
     tail == query_parts
 }
 
+const ALLOWED_SOURCE_EXTS: &[&str] = &[
+    "c", "h", "cpp", "cc", "cxx", "c++", "hpp", "hh", "hxx", "h++", "inc", "inl", "s", "asm",
+    "rs", "py", "txt", "md", "json", "toml", "yaml", "yml", "ini", "cfg", "ld", "cmake",
+];
+
+fn is_allowed_source_extension(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|ext| ALLOWED_SOURCE_EXTS.iter().any(|ok| ext.eq_ignore_ascii_case(ok)))
+}
+
+fn is_reparse_or_symlink(meta: &fs::Metadata) -> bool {
+    if meta.file_type().is_symlink() {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+        if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return true;
+        }
+    }
+    false
+}
+
+fn verified_inside_root(candidate: &Path, canonical_root: &Path) -> Option<PathBuf> {
+    let meta = fs::symlink_metadata(candidate).ok()?;
+    if !meta.is_file() || is_reparse_or_symlink(&meta) {
+        return None;
+    }
+    let canon = candidate.canonicalize().ok()?;
+    if !canon.starts_with(canonical_root) {
+        return None;
+    }
+    Some(projects::strip_verbatim_prefix(canon))
+}
+
 fn search_in_root(root: &Path, rel_norm: &str) -> Option<PathBuf> {
+    let canonical_root = root.canonicalize().ok()?;
     let direct = root.join(rel_norm);
-    if direct.is_file() {
-        return Some(projects::normalize_path(direct));
+    if let Some(hit) = verified_inside_root(&direct, &canonical_root) {
+        return Some(hit);
     }
     let query_parts: Vec<String> = Path::new(rel_norm)
         .components()
@@ -185,20 +224,20 @@ fn search_in_root(root: &Path, rel_norm: &str) -> Option<PathBuf> {
             if visited > MAX_SCAN_ENTRIES {
                 break;
             }
-            let Ok(ft) = entry.file_type() else {
+            let path = entry.path();
+            let Ok(meta) = fs::symlink_metadata(&path) else {
                 continue;
             };
-            if ft.is_symlink() {
+            if is_reparse_or_symlink(&meta) {
                 continue;
             }
             let name = entry.file_name();
             let name_str = name.to_string_lossy();
-            let path = entry.path();
-            if ft.is_dir() {
+            if meta.is_dir() {
                 if depth < MAX_SCAN_DEPTH && !should_skip_dir(&name_str) {
                     queue.push_back((path, depth + 1));
                 }
-            } else if ft.is_file()
+            } else if meta.is_file()
                 && name_str.eq_ignore_ascii_case(target_file)
                 && path_matches_suffix(&path, &query_parts)
             {
@@ -209,10 +248,10 @@ fn search_in_root(root: &Path, rel_norm: &str) -> Option<PathBuf> {
             }
         }
     }
-    best.map(|(_, p)| projects::normalize_path(p))
+    best.and_then(|(_, p)| verified_inside_root(&p, &canonical_root))
 }
 
-/// Resolves a `li.json` `file` field to a concrete local file path.
+/// Resolves a `li.json` `file` field to a concrete local file path inside `source_root`.
 pub(in crate::desktop) fn resolve_source_file(
     file_ref: &str,
     source_root: Option<&Path>,
@@ -225,18 +264,21 @@ pub(in crate::desktop) fn resolve_source_file(
         !trimmed.chars().any(char::is_control),
         "源文件路径包含非法控制字符"
     );
+    ensure!(
+        !trimmed.starts_with(r"\\") && !trimmed.starts_with("//"),
+        "拒绝网络共享或设备路径：{trimmed}"
+    );
 
     let normalized_ref = trimmed.replace('\\', "/");
     let rel_path = Path::new(&normalized_ref);
     for comp in rel_path.components() {
-        ensure!(
-            !matches!(comp, Component::ParentDir),
-            "拒绝包含上级穿越（..）的源文件路径：{trimmed}"
-        );
-    }
-
-    if rel_path.is_absolute() && rel_path.is_file() {
-        return Ok(projects::normalize_path(rel_path.to_path_buf()));
+        match comp {
+            Component::ParentDir => bail!("拒绝包含上级穿越（..）的源文件路径：{trimmed}"),
+            Component::RootDir | Component::Prefix(_) => {
+                bail!("拒绝绝对路径或根目录逃逸路径：{trimmed}")
+            }
+            _ => {}
+        }
     }
 
     let root = source_root
@@ -437,6 +479,11 @@ pub(in crate::desktop) fn open_in_editor(
     file: &Path,
     line: u32,
 ) -> Result<()> {
+    ensure!(
+        is_allowed_source_extension(file),
+        "拒绝打开非源码/文本类型文件：{}",
+        file.display()
+    );
     let (exe, args) = build_launch_command(config, file, line)?;
     #[cfg(windows)]
     let program: PathBuf = resolve_windows_executable(&exe).unwrap_or_else(|| PathBuf::from(&exe));
@@ -495,8 +542,18 @@ mod tests {
         let r2 = resolve_source_file("main.c", Some(&proj), None, &mut cache).unwrap();
         assert_eq!(r1, r2);
 
-        // Traversal must be rejected
+        // Traversal, root-dir escape, absolute, and UNC paths must be rejected
         assert!(resolve_source_file("../secret.c", Some(&proj), None, &mut cache).is_err());
+        assert!(resolve_source_file("/Windows/System32/cmd.exe", Some(&proj), None, &mut cache).is_err());
+        assert!(resolve_source_file(r"\\attacker\share\evil.c", Some(&proj), None, &mut cache).is_err());
+        assert!(resolve_source_file(real.to_str().unwrap(), Some(&proj), None, &mut cache).is_err());
+
+        // Executable extensions must be rejected by open_in_editor
+        assert!(is_allowed_source_extension(Path::new("main.c")));
+        assert!(!is_allowed_source_extension(Path::new("evil.exe")));
+        assert!(!is_allowed_source_extension(Path::new("run.bat")));
+        assert!(!is_allowed_source_extension(Path::new("drop.lnk")));
+        assert!(open_in_editor(&EditorConfig::default(), Path::new("evil.exe"), 1).is_err());
     }
 
     #[test]

@@ -991,7 +991,11 @@ log.record(52_332_142+i as u64*105,false,bytes);
             if smooth_tail && full && added > 0 {
                 let prev_top = self.flow.logical_scroll_top();
                 self.flow.scroll_to(prev_top);
-                let ix = self.wrap.item(first);
+                let ix = if self.filtered() {
+                    first
+                } else {
+                    self.wrap.item(first)
+                };
                 self.flow.splice(ix..ix, added);
                 self.flow_glide
                     .borrow_mut()
@@ -999,7 +1003,11 @@ log.record(52_332_142+i as u64*105,false,bytes);
             } else {
                 self.flow_glide.borrow_mut().cancel();
                 if first < count {
-                    let ix = self.wrap.item(first);
+                    let ix = if self.filtered() {
+                        first
+                    } else {
+                        self.wrap.item(first)
+                    };
                     self.flow.splice(ix..ix, added);
                 }
                 self.flow.scroll_to_end();

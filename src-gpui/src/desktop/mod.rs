@@ -1973,10 +1973,15 @@ impl Console {
         cx.notify()
     }
     fn activate_tab(&mut self, i: usize) {
+        if i >= self.tabs.len() {
+            return;
+        }
         if self.active != i {
             self.previous = Some(self.log());
-            self.tabs[self.active].opts.confirm_close = false;
-            self.tabs[self.active].trice.confirm = false;
+            if let Some(prev) = self.tabs.get_mut(self.active) {
+                prev.opts.confirm_close = false;
+                prev.trice.confirm = false;
+            }
             self.prior_focus = None;
             self.active = i;
             self.tabs[i].opts.unread = false;

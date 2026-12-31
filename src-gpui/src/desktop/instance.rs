@@ -267,7 +267,7 @@ mod native {
         wparam: WPARAM,
         lparam: LPARAM,
     ) -> LRESULT {
-        let data = unsafe { GetWindowLongPtrW(window, GWLP_USERDATA) } as *mut Callback;
+        let data = unsafe { GetWindowLongPtrW(window, GWLP_USERDATA) } as *const Callback;
         if message == WM_COPYDATA && !data.is_null() && lparam.0 != 0 {
             let packet = unsafe { &*(lparam.0 as *const COPYDATASTRUCT) };
             if packet.dwData != MESSAGE
@@ -279,9 +279,13 @@ mod native {
             let bytes =
                 unsafe { std::slice::from_raw_parts(packet.lpData.cast(), packet.cbData as usize) };
             if let Some((cwd, args)) = decode(bytes) {
-                unsafe {
-                    (*data)(cwd, args);
-                }
+                // SAFETY: Pin an extra Rc reference before invoking `cb` so a
+                // re-entrant WM_NCDESTROY cannot free the closure mid-call.
+                let cb = unsafe {
+                    std::rc::Rc::increment_strong_count(data);
+                    std::rc::Rc::from_raw(data)
+                };
+                cb(cwd, args);
                 return LRESULT(1);
             }
             return LRESULT(0);
@@ -295,7 +299,7 @@ mod native {
         if message == WM_NCDESTROY && !data.is_null() {
             unsafe {
                 SetWindowLongPtrW(window, GWLP_USERDATA, 0);
-                drop(Box::from_raw(data));
+                drop(std::rc::Rc::from_raw(data));
             }
         }
         unsafe { DefWindowProcW(window, message, wparam, lparam) }
@@ -334,7 +338,7 @@ mod native {
             SetWindowLongPtrW(
                 window,
                 GWLP_USERDATA,
-                Box::into_raw(Box::new(callback)) as isize,
+                std::rc::Rc::into_raw(std::rc::Rc::new(callback)) as isize,
             );
         }
         // Best-effort UIPI allowance: same-integrity WM_COPYDATA works even in

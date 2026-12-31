@@ -231,6 +231,8 @@ pub(in crate::desktop) struct PendingConflict {
     pub diff: DictDiff,
 }
 
+const MAX_REGISTRY_BYTES: u64 = 256 * 1024;
+
 pub(in crate::desktop) fn validate_name(name: &str) -> Result<()> {
     let trimmed = name.trim();
     ensure!(!trimmed.is_empty(), "请输入工程名称");
@@ -240,8 +242,11 @@ pub(in crate::desktop) fn validate_name(name: &str) -> Result<()> {
         trimmed != "."
             && trimmed != ".."
             && !trimmed.contains("..")
-            && !trimmed.chars().any(|c| matches!(c, '/' | '\\' | ':')),
-        "工程名称不能包含路径分隔符或 .."
+            && !trimmed.chars().any(|c| matches!(
+                c,
+                '/' | '\\' | ':' | '"' | '%' | '!' | '^' | '&' | '|' | '$' | '#' | ';' | '`' | '<' | '>'
+            )),
+        "工程名称不能包含路径分隔符、.. 或命令行特殊字符"
     );
     Ok(())
 }
@@ -294,10 +299,19 @@ pub(in crate::desktop) fn load_registry() -> Result<Registry> {
 }
 
 pub(in crate::desktop) fn load_registry_at(path: &Path) -> Result<Registry> {
+    use std::io::Read;
     if !path.try_exists()? {
         return Ok(Registry::default());
     }
-    let data = fs::read(path).with_context(|| format!("无法读取 {}", path.display()))?;
+    let file = fs::File::open(path).with_context(|| format!("无法读取 {}", path.display()))?;
+    let mut data = Vec::new();
+    file.take(MAX_REGISTRY_BYTES + 1)
+        .read_to_end(&mut data)
+        .with_context(|| format!("无法读取 {}", path.display()))?;
+    ensure!(
+        (data.len() as u64) <= MAX_REGISTRY_BYTES,
+        "工程字典清单超过 256 KiB 上限"
+    );
     if data.is_empty() {
         return Ok(Registry::default());
     }
@@ -307,6 +321,29 @@ pub(in crate::desktop) fn load_registry_at(path: &Path) -> Result<Registry> {
 pub(in crate::desktop) fn save_registry(reg: &Registry) -> Result<()> {
     let path = registry_path()?;
     save_registry_at(&path, reg)
+}
+
+/// Atomically loads, mutates, and persists the project registry under `.projects.lock`
+/// so concurrent `xserial-trice register` or multi-window updates are never overwritten.
+pub(in crate::desktop) fn update_registry(
+    mutate: impl FnOnce(&mut Registry) -> Result<()>,
+) -> Result<Registry> {
+    let path = registry_path()?;
+    update_registry_at(&path, mutate)
+}
+
+pub(in crate::desktop) fn update_registry_at(
+    path: &Path,
+    mutate: impl FnOnce(&mut Registry) -> Result<()>,
+) -> Result<Registry> {
+    let dir = path.parent().context("无效工程字典目录")?;
+    fs::create_dir_all(dir)?;
+    let _lock = acquire_lock(dir)?;
+    let mut reg = load_registry_at(path)?;
+    mutate(&mut reg)?;
+    let data = serde_json::to_vec_pretty(&reg)?;
+    super::super::atomic_save(path, &data)?;
+    Ok(reg)
 }
 
 pub(in crate::desktop) fn save_registry_at(path: &Path, reg: &Registry) -> Result<()> {
@@ -324,12 +361,13 @@ fn acquire_lock(dir: &Path) -> Result<fs::File> {
         .create(true)
         .truncate(false)
         .open(dir.join(LOCK_FILE))?;
-    // Short bounded spin so concurrent Way B build hooks serialize cleanly.
-    for _ in 0..40 {
+    // Short bounded spin (240 ms) so concurrent Way B build hooks serialize cleanly
+    // without stalling the UI thread.
+    for _ in 0..16 {
         if lock.try_lock().is_ok() {
             return Ok(lock);
         }
-        std::thread::sleep(std::time::Duration::from_millis(25));
+        std::thread::sleep(std::time::Duration::from_millis(15));
     }
     bail!("工程字典清单正被其他进程写入，请稍后重试")
 }
@@ -567,18 +605,35 @@ pub(in crate::desktop) fn format_registered_time(ms: u64) -> String {
     )
 }
 
-pub(in crate::desktop) fn cli_register_command(entry: &ProjectEntry) -> String {
+fn validate_shell_arg(label: &str, value: &str) -> Result<()> {
+    ensure!(
+        !value.is_empty()
+            && !value.chars().any(char::is_control)
+            && !value.ends_with(['\\', '/'])
+            && !value.chars().any(|c| matches!(
+                c,
+                '"' | '%' | '!' | '^' | '&' | '|' | '$' | '#' | ';' | '`' | '<' | '>'
+            )),
+        "{label} 包含命令行危险字符或尾部斜杠，已拒绝生成脚本命令"
+    );
+    Ok(())
+}
+
+pub(in crate::desktop) fn cli_register_command(entry: &ProjectEntry) -> Result<String> {
     let exe = std::env::current_exe()
         .ok()
         .map(|p| strip_verbatim_prefix(p.with_file_name("xserial-trice.exe")))
         .map(|p| p.display().to_string())
         .unwrap_or_else(|| "xserial-trice.exe".into());
     let til = strip_verbatim_prefix(entry.til_path.clone());
-    format!(
-        "\"{exe}\" register --project \"{}\" --til \"{}\"",
-        entry.name,
-        til.display()
-    )
+    let til_str = til.display().to_string();
+    validate_shell_arg("工具路径", &exe)?;
+    validate_shell_arg("工程名称", &entry.name)?;
+    validate_shell_arg("字典路径", &til_str)?;
+    Ok(format!(
+        "\"{exe}\" register --project \"{}\" --til \"{til_str}\"",
+        entry.name
+    ))
 }
 
 #[cfg(test)]
@@ -767,5 +822,62 @@ mod tests {
             strip_verbatim_prefix(PathBuf::from(r"\\?\UNC\fileserver\share\til.json")),
             PathBuf::from(r"\\fileserver\share\til.json")
         );
+    }
+
+    #[test]
+    fn update_registry_at_preserves_disk_state_and_rejects_oversized_file() {
+        let dir = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
+        let reg_path = dir.path().join("projects.json");
+        let entry = |name: &str| ProjectEntry {
+            name: name.into(),
+            til_path: dir.path().join(format!("{name}.json")),
+            li_path: None,
+            source_root: None,
+            auto_load: true,
+            watch: false,
+            source: SourceKind::Manual,
+            last_build_sha: None,
+            last_registered_ms: 0,
+        };
+        update_registry_at(&reg_path, |r| r.upsert(entry("BoardA"))).unwrap();
+        update_registry_at(&reg_path, |r| r.upsert(entry("BoardB"))).unwrap();
+        let reloaded = load_registry_at(&reg_path).unwrap();
+        assert_eq!(reloaded.projects.len(), 2);
+
+        // Oversized registry (> 256 KiB) must be rejected cleanly before deserializing.
+        let huge = vec![b' '; (MAX_REGISTRY_BYTES + 1) as usize];
+        fs::write(&reg_path, huge).unwrap();
+        assert!(load_registry_at(&reg_path).is_err());
+    }
+
+    #[test]
+    fn cli_register_command_rejects_shell_metacharacters_and_trailing_slashes() {
+        let clean = ProjectEntry {
+            name: "DemoBoard".into(),
+            til_path: PathBuf::from(r"C:\work\DemoBoard\til.json"),
+            li_path: Some(PathBuf::from(r"C:\work\DemoBoard\li.json")),
+            source_root: Some(PathBuf::from(r"C:\work\DemoBoard")),
+            auto_load: true,
+            watch: true,
+            source: SourceKind::Manual,
+            last_build_sha: None,
+            last_registered_ms: 0,
+        };
+        let cmd = cli_register_command(&clean).expect("clean project entry should format");
+        assert!(cmd.contains("register --project \"DemoBoard\""));
+
+        for bad_path in [
+            r"C:\work\Demo&calc\til.json",
+            r"C:\work\Demo|pipe\til.json",
+            r"C:\work\DemoBoard\",
+            "C:\\work\\Demo\ncmd\\til.json",
+        ] {
+            let mut bad = clean.clone();
+            bad.til_path = PathBuf::from(bad_path);
+            assert!(
+                cli_register_command(&bad).is_err(),
+                "expected rejection for path: {bad_path}"
+            );
+        }
     }
 }

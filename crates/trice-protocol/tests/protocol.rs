@@ -1051,3 +1051,35 @@ fn auto_detection_fast_lock_mid_stream_and_nonzero_none() {
     assert_eq!(dec.mode, Framing::Cobs);
     assert_eq!(got, ["x=1", "x=2"]);
 }
+
+#[test]
+fn single_packet_mode_allows_8_byte_xtea_zero_padding() {
+    use trice_protocol::{Options, XteaKey};
+
+    let til = br#"{"1":{"Type":"TRICE0","Strg":"boot"}}"#;
+    let key = XteaKey::from_password("TestSingleXtea");
+    // 4-byte TRICE0 record + 4 trailing zero pad bytes to reach XTEA 8-byte block alignment.
+    let mut blk = vec![0x01, 0x40, 0xC0, 0x00, 0, 0, 0, 0];
+    key.encrypt_in_place(&mut blk).unwrap();
+    let wire = cobs_encode(&blk);
+
+    let dict = Dictionary::configured(
+        String::new(),
+        til,
+        b"{}",
+        Options {
+            single: true,
+            xtea: Some(key),
+            ..Options::default()
+        },
+    )
+    .unwrap();
+    let mut dec = Decoder::new(Framing::Cobs);
+    let mut msgs = Vec::new();
+    dec.feed(&wire, &dict, |e, _| {
+        msgs.push(e.message);
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(msgs, ["boot"]);
+}

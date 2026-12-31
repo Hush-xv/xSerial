@@ -307,9 +307,10 @@ pub struct Entry {
 }
 pub fn remove(entry: Entry) -> io::Result<()> {
     let p = &entry.path;
+    let is_closed = p.join("closed").is_file();
+    let is_interrupted = p.join("interrupted").is_file();
     check(
-        entry.closed
-            && p.join("closed").is_file()
+        ((entry.closed && is_closed) || (!entry.closed && is_interrupted))
             && fs::symlink_metadata(p)?.is_dir()
             && p.join("data.bin").metadata()?.len() == entry.bytes,
         "会话状态已变化",
@@ -328,6 +329,7 @@ pub fn remove(entry: Entry) -> io::Result<()> {
         "checkpoint-1.json",
         "manifest.json",
         "closed",
+        "interrupted",
         "active.lock",
     ];
     for f in fs::read_dir(p)? {
@@ -337,20 +339,20 @@ pub fn remove(entry: Entry) -> io::Result<()> {
             "含未知文件，保留原目录",
         )?
     }
-    let retired = p.with_file_name(format!(
-        ".removed-{}",
-        p.file_name().unwrap().to_string_lossy()
-    ));
-    fs::rename(p, &retired)?;
-    let p = &retired;
-    for name in known.iter().take(6) {
+    // Remove payload files while holding `active.lock`, then release `lease`
+    // before removing `active.lock` and the empty directory (Windows NTFS rejects
+    // directory renames/deletes while any child handle remains open).
+    for name in known.iter().take(7) {
         let f = p.join(name);
         if f.try_exists()? {
             fs::remove_file(f)?
         }
     }
     drop(lease);
-    fs::remove_file(p.join("active.lock"))?;
+    let lock_path = p.join("active.lock");
+    if lock_path.try_exists()? {
+        fs::remove_file(lock_path)?;
+    }
     fs::remove_dir(p)
 }
 pub fn list(all: bool, cfg: &Config) -> (Vec<Entry>, String) {
@@ -550,4 +552,54 @@ pub fn recover(p: &Path, dest: &Path) -> io::Result<String> {
         },
         size - pos
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn write_mock_session(dir: &Path, marker: &str, data_len: usize) -> Entry {
+        fs::create_dir_all(dir).unwrap();
+        fs::write(dir.join("data.bin"), vec![0xAAu8; data_len]).unwrap();
+        fs::write(dir.join("index.bin"), []).unwrap();
+        fs::write(
+            dir.join("manifest.json"),
+            r#"{"format":"XS1","name":"COM1"}"#,
+        )
+        .unwrap();
+        fs::write(dir.join("active.lock"), []).unwrap();
+        fs::write(dir.join(marker), b"0").unwrap();
+        Entry {
+            path: dir.to_path_buf(),
+            label: "COM1".into(),
+            closed: marker == "closed",
+            bytes: data_len as u64,
+        }
+    }
+
+    #[test]
+    fn remove_deletes_unclosed_interrupted_session_and_rejects_active_lock() {
+        let root = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
+        let interrupted_dir = root.path().join("session-interrupted");
+        let entry = write_mock_session(&interrupted_dir, "interrupted", 32);
+        // Active exclusive lock on active.lock must block removal.
+        let active_lease = File::options()
+            .read(true)
+            .write(true)
+            .open(interrupted_dir.join("active.lock"))
+            .unwrap();
+        active_lease.try_lock().unwrap();
+        assert!(remove(entry.clone()).is_err());
+        drop(active_lease);
+
+        // Once unlocked, interrupted session removes cleanly (including Windows NTFS lock file).
+        remove(entry).unwrap();
+        assert!(!interrupted_dir.exists());
+
+        // Closed session also removes cleanly.
+        let closed_dir = root.path().join("session-closed");
+        let closed = write_mock_session(&closed_dir, "closed", 16);
+        remove(closed).unwrap();
+        assert!(!closed_dir.exists());
+    }
 }

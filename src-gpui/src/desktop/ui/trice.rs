@@ -1691,7 +1691,7 @@ impl Console {
         let family = log_font().family;
         let pool = cell_pool(row_h);
         let list = uniform_list(
-            ("trice-lines", self.active),
+            ("trice-lines", self.log().entity_id()),
             t.visible.len(),
             move |range, _, cx| {
                 let Some(entity) = owner.upgrade() else {

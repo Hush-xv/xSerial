@@ -282,6 +282,12 @@ impl Sender {
             }
             self.can_count = 0;
 
+            // Ignore duplicate/late control bytes while a frame is queued or still
+            // transmitting on the wire so coalesced `[ACK, ACK]` cannot skip blocks.
+            if self.write_in_flight || self.tx_queued.is_some() {
+                continue;
+            }
+
             match self.state {
                 State::WaitHandshake => match self.mode {
                     Mode::Ymodem => {
@@ -305,7 +311,8 @@ impl Sender {
                     ACK => {
                         self.block_retries = 0;
                         self.state = State::WaitDataStart;
-                        self.deadline = now + PACKET_TIMEOUT;
+                        // Allow slower target bootloaders enough time to erase flash before `'C'`.
+                        self.deadline = now + HANDSHAKE_TIMEOUT;
                     }
                     NAK => self.retry_last_frame(now, "文件头 Block 0 重试超限"),
                     _ => {}
@@ -393,8 +400,13 @@ impl Sender {
                     "握手超时（30 s 未收到接收端 'C' 或 NAK）".into(),
                 ));
             }
-            State::WaitHeaderAck | State::WaitDataStart => {
+            State::WaitHeaderAck => {
                 self.retry_last_frame(now, "文件头 Block 0 应答超时");
+            }
+            State::WaitDataStart => {
+                self.finish(Outcome::Failed(
+                    "等待接收端数据起始 'C' 超时（请核对目标 Flash 擦除与连接）".into(),
+                ));
             }
             State::WaitDataAck => {
                 let blk = self.confirmed_blocks + 1;
@@ -702,5 +714,48 @@ mod tests {
         sender.on_rx(&[ACK], empty, now);
         assert_eq!(sender.outcome(), Some(&Outcome::Done));
         assert_eq!(sender.confirmed_bytes(), 0);
+    }
+
+    #[test]
+    fn rx_bytes_ignored_while_write_in_flight_or_queued_except_can() {
+        let now = Instant::now();
+        let data = vec![0x5Au8; 64];
+        let mut sender = Sender::new(Mode::Xmodem128, "fw.bin".into(), data.len(), now);
+        // Trigger block 1 queue; tx_queued is now Some(..) before take_tx.
+        sender.on_rx(&[CRC_REQ], &data, now);
+        // Premature ACK while packet is still queued must NOT advance or finish.
+        sender.on_rx(&[ACK], &data, now);
+        assert_eq!(sender.confirmed_bytes(), 0);
+        let pkt = sender.take_tx().expect("block 1 queued");
+        assert_eq!(pkt[0], SOH);
+        // Still write_in_flight == true before on_written: stale ACK must be ignored.
+        sender.on_rx(&[ACK], &data, now);
+        assert_eq!(sender.confirmed_bytes(), 0);
+        // Two CAN bytes must still abort even while write_in_flight.
+        sender.on_rx(&[CAN, CAN], &data, now);
+        assert!(matches!(sender.outcome(), Some(Outcome::Failed(_))));
+    }
+
+    #[test]
+    fn ymodem_wait_data_start_uses_handshake_timeout_and_does_not_resend_block0() {
+        let t0 = Instant::now();
+        let data = vec![0xABu8; 64];
+        let mut sender = Sender::new(Mode::Ymodem, "app.bin".into(), data.len(), t0);
+        sender.on_rx(&[CRC_REQ], &data, t0);
+        let hdr = sender.take_tx().unwrap();
+        assert_eq!(hdr[0], SOH);
+        assert_eq!(hdr[1], 0);
+        sender.on_written(true, t0);
+
+        // Receiver ACKs header (Block 0) and takes >10s (but <30s) to erase flash before sending 'C'.
+        sender.on_rx(&[ACK], &data, t0);
+        sender.tick(t0 + Duration::from_secs(15));
+        assert!(sender.outcome().is_none(), "must allow up to 30s erase wait after header ACK");
+        assert!(sender.take_tx().is_none(), "must not resend Block 0 during erase wait");
+
+        // After full 30s handshake timeout, fail cleanly without re-emitting Block 0.
+        sender.tick(t0 + HANDSHAKE_TIMEOUT + Duration::from_millis(10));
+        assert!(matches!(sender.outcome(), Some(Outcome::Failed(_))));
+        assert!(sender.take_tx().is_none());
     }
 }

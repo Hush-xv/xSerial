@@ -10,6 +10,7 @@ mod native {
     use gpui_kit::Window;
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     use std::cell::{Cell, RefCell};
+    use std::rc::Rc;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::time::{Duration, Instant};
@@ -113,8 +114,23 @@ mod native {
         opacity: Cell<u8>,
         shown: Cell<bool>,
         suppressed: Cell<bool>,
+        destroyed: Cell<bool>,
         ticker: RefCell<Option<Arc<Ticker>>>,
         changed: fn(HWND),
+    }
+
+    unsafe fn pin_motion(data: usize) -> Option<Rc<Motion>> {
+        let ptr = data as *const Motion;
+        if ptr.is_null() {
+            return None;
+        }
+        // SAFETY: `data` holds an `Rc<Motion>` installed by `install` and kept
+        // alive until `WM_NCDESTROY` removes the subclass. Incrementing the
+        // strong count pins `Motion` across any re-entrant Win32 dispatch.
+        unsafe {
+            Rc::increment_strong_count(ptr);
+            Some(Rc::from_raw(ptr))
+        }
     }
 
     impl Motion {
@@ -331,8 +347,11 @@ mod native {
     }
 
     fn install(hwnd: HWND, changed: fn(HWND)) {
+        if subclass::data(hwnd, Some(procedure), SUBCLASS).is_some() {
+            return;
+        }
         unsafe {
-            let motion = Box::into_raw(Box::new(Motion {
+            let motion = Rc::into_raw(Rc::new(Motion {
                 id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
                 enabled: Cell::new(ENABLED.load(Ordering::Relaxed)),
                 fade: Cell::new(None),
@@ -340,13 +359,14 @@ mod native {
                 opacity: Cell::new(255),
                 shown: Cell::new(shown(hwnd)),
                 suppressed: Cell::new(false),
+                destroyed: Cell::new(false),
                 ticker: RefCell::new(None),
                 changed,
             }));
             if !SetWindowSubclass(hwnd, Some(procedure), SUBCLASS, motion as usize).as_bool() {
-                drop(Box::from_raw(motion));
-            } else {
-                (*motion).sync_transitions(hwnd);
+                drop(Rc::from_raw(motion));
+            } else if let Some(pinned) = pin_motion(motion as usize) {
+                pinned.sync_transitions(hwnd);
             }
         }
     }
@@ -404,7 +424,8 @@ mod native {
 
     fn perform(hwnd: HWND, op: Op) {
         let motion = subclass::data(hwnd, Some(procedure), SUBCLASS)
-            .map(|data| unsafe { &*(data as *const Motion) });
+            .and_then(|data| unsafe { pin_motion(data) })
+            .filter(|m| !m.destroyed.get());
         match (motion, op) {
             (Some(motion), Op::Enable(enabled)) => {
                 motion.set_enabled(hwnd, enabled);
@@ -423,18 +444,36 @@ mod native {
         _id: usize,
         data: usize,
     ) -> LRESULT {
-        let motion = unsafe { &*(data as *const Motion) };
-        if msg == WM_STYLECHANGING && wparam.0 as i32 == GWL_EXSTYLE.0 && motion.layered.get() {
+        let Some(motion) = (unsafe { pin_motion(data) }) else {
+            return unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) };
+        };
+        if msg == WM_STYLECHANGING
+            && wparam.0 as i32 == GWL_EXSTYLE.0
+            && lparam.0 != 0
+            && motion.layered.get()
+        {
             let style = unsafe { &mut *(lparam.0 as *mut STYLESTRUCT) };
             style.styleNew |= WS_EX_LAYERED.0;
         }
         if msg == WM_NCDESTROY {
+            motion.destroyed.set(true);
             motion.stop_clock();
+            let _ = MAIN.compare_exchange(
+                hwnd.0 as usize,
+                0,
+                Ordering::Release,
+                Ordering::Relaxed,
+            );
             unsafe {
                 let _ = RemoveWindowSubclass(hwnd, Some(procedure), SUBCLASS);
-                drop(Box::from_raw(data as *mut Motion));
+                // Drop only the subclass's own Rc reference; `motion` pins
+                // this frame (and any outer re-entrant frame) until return.
+                drop(Rc::from_raw(data as *const Motion));
                 return DefSubclassProc(hwnd, msg, wparam, lparam);
             }
+        }
+        if motion.destroyed.get() {
+            return unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) };
         }
         if msg == REQUEST {
             if let Some(op) = Op::decode(wparam, lparam) {
@@ -488,6 +527,9 @@ mod native {
             }
         }
         let result = unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) };
+        if motion.destroyed.get() {
+            return result;
+        }
         if msg == WM_STYLECHANGED && wparam.0 as i32 == GWL_EXSTYLE.0 && motion.layered.get() {
             motion.alpha(hwnd, motion.opacity.get());
         }

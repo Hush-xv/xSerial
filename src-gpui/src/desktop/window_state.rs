@@ -60,7 +60,7 @@ mod native {
         Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM},
         UI::{
             HiDpi::GetDpiForWindow,
-            Shell::{DefSubclassProc, SetWindowSubclass},
+            Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass},
             WindowsAndMessaging::*,
         },
     };
@@ -201,6 +201,19 @@ mod native {
         if super::super::shell_options::message(hwnd,msg,lp){return LRESULT(0)}
         if matches!(msg, WM_WTSSESSION_CHANGE | WM_POWERBROADCAST | WM_NCDESTROY) {
             super::super::desktop_visibility::message(hwnd, msg, wp, lp);
+        }
+        if msg == WM_NCDESTROY {
+            let _ = WINDOW.compare_exchange(
+                hwnd.0 as isize,
+                0,
+                Ordering::Release,
+                Ordering::Relaxed,
+            );
+            unsafe {
+                let _ = KillTimer(Some(hwnd), TIMER);
+                let _ = RemoveWindowSubclass(hwnd, Some(window_proc), SUBCLASS);
+                return DefSubclassProc(hwnd, msg, wp, lp);
+            }
         }
         if matches!(msg, WM_CLOSE | WM_QUERYENDSESSION | WM_EXITSIZEMOVE) {
             flush();

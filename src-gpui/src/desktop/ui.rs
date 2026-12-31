@@ -984,18 +984,24 @@ impl Console {
             let connected = tab.log.read(cx).sim().connected;
             let owner = cx.weak_entity();
             let session = tab.log.clone();
+            let session_id = tab.log.entity_id();
+            let middle_session = session.clone();
+            let click_session = session.clone();
+            let close_session = session.clone();
             let target = session.clone();
             let preview = label.clone();
             let len = self.tabs.len();
-            bar = bar.child(shift::reorder(("session-flip",tab.log.entity_id()),idx,false,
+            bar = bar.child(shift::reorder(("session-flip",session_id),idx,false,
                 row()
-                    .id(("session", tab.log.entity_id()))
+                    .id(("session", session_id))
                     // Exclude interactive tabs from the native caption hit test.
                     .occlude()
                     .flex_shrink_0()
                     .on_mouse_down(MouseButton::Middle, cx.listener(move |s, _, w, cx| {
                         cx.stop_propagation();
-                        s.close_sessions(idx, 0, w, cx)
+                        if let Some(i) = s.tabs.iter().position(|t| t.log == middle_session) {
+                            s.close_sessions(i, 0, w, cx);
+                        }
                     }))
                     .drag_over::<TabDrag>(move |d, _, _, _| d.bg(p.selected))
                     .on_drop(cx.listener(move |s, drag: &TabDrag, _, cx| {
@@ -1013,11 +1019,11 @@ impl Console {
                     .px_1()
                     .when(on, |d| d.bg(p.bg))
                     .child(
-                        div().id(("session-drag", tab.log.entity_id()))
+                        div().id(("session-drag", session_id))
                             .on_drag(TabDrag(tab.log.clone()), move |_, _, _, cx| {
                                 cx.new(|_| TabPreview(preview.clone()))
                             })
-                            .child(Button::new(("tab", idx))
+                            .child(Button::new(("tab", session_id))
                             .when(tab.log.read(cx).sim().monitor.unread, |b| {
                                 b.child(div().text_color(p.bad).child("!"))
                             })
@@ -1097,15 +1103,18 @@ impl Console {
                                     }),
                             )
                             .on_click(cx.listener(move |s, _, w, cx| {
+                                let Some(i) = s.tabs.iter().position(|t| t.log == click_session) else {
+                                    return;
+                                };
                                 if s.offline.visible {
                                     s.offline.visible = false;
-                                    if s.active == idx {
+                                    if s.active == i {
                                         s.focus_workspace(w, cx);
                                         cx.notify();
                                         return;
                                     }
                                 }
-                                s.activate_tab(idx);
+                                s.activate_tab(i);
                                 s.focus_workspace(w, cx);
                                 s.search = false;
                                 s.table_only = false;
@@ -1114,7 +1123,7 @@ impl Console {
                             }))),
                     )
                     .child(
-                        Button::new(("close", idx))
+                        Button::new(("close", session_id))
                             .ghost()
                             .small()
                             .icon(icon(I::X))
@@ -1124,7 +1133,11 @@ impl Console {
                                 else if self.offline.busy_session.as_ref() == Some(&tab.log) { "请等待字典或采集操作完成" }
                                 else { "关闭会话 · Ctrl+W / 中键" })
                             .disabled(tab.opts.closing || self.offline.busy_session.as_ref() == Some(&tab.log))
-                            .on_click(cx.listener(move |s, _, w, cx| s.close_sessions(idx, 0, w, cx))),
+                            .on_click(cx.listener(move |s, _, w, cx| {
+                                if let Some(i) = s.tabs.iter().position(|t| t.log == close_session) {
+                                    s.close_sessions(i, 0, w, cx);
+                                }
+                            })),
                     )
                     .reason_context(move |mut menu, _, _| {
                         for (scope, name) in [settings::tr("关闭会话"), settings::tr("关闭其他会话"), settings::tr("关闭右侧会话")].into_iter().enumerate() {
@@ -3740,6 +3753,14 @@ struct PageLayout {
     left:f32,inspect:bool,inspector_width:f32,available:f32,
 }
 impl Console {
+    fn terminal_bar_height(&self) -> f32 {
+        let base = if self.prefs.borrow().terminal_quick_bar() {
+            68.
+        } else {
+            36.
+        };
+        base * settings::with_current(|a| a.scale())
+    }
     fn composer_height(&self,width:f32,extra:f32,cx:&Context<Self>)->f32 {
         let tab=self.tab();
         let scale=settings::with_current(|a| a.scale());
@@ -4513,7 +4534,7 @@ impl Render for Console {
             })
             .when(!self.zen && !focused, |d| {
                 if self.tab().term.active {
-                    let height = 36. * settings::with_current(|a| a.scale()).max(1.);
+                    let height = self.terminal_bar_height();
                     d.child(self.region(Part::Composer, band_style(height), cx, move |s, _, cx| {
                         s.terminal_bar(p, cx).into_any_element()
                     }))
@@ -4609,6 +4630,8 @@ impl Render for Console {
         ;
         let toast_bottom = if self.zen || focused {
             42.
+        } else if self.tab().term.active {
+            self.terminal_bar_height() + 26. * settings::with_current(|a| a.scale()) + 16.
         } else {
             self.composer_height(usable, extra, cx) + 60.
         };

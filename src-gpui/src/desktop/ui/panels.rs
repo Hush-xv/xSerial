@@ -118,19 +118,25 @@ impl Console {
                             .update(cx, |state, cx| state.set_value("", w, cx))
                     })),
                 );
-            for (i, (v, k)) in a.custom.iter().enumerate() {
+            for (v, k) in &a.custom {
+                let target = v.clone();
+                let id = SharedString::from(format!("unmark:{v}"));
                 list = list.child(
                     row()
                         .child(mono(v.clone()).truncate().flex_1().rounded(px(6.)).px_2().py_1().bg(colors[*k].opacity(0.15)).border_1().border_color(colors[*k].opacity(0.5)).text_color(p.ink))
                         .child(
-                            Button::new(("unmark", i))
+                            Button::new(id)
                                 .small()
                                 .ghost()
                                 .icon(icon(I::X))
                                 .on_click(cx.listener(move |s, _, _, cx| {
                                     s.log().update(cx, |l, cx| {
-                                        l.analysis_mut().custom.remove(i);
-                                        cx.notify()
+                                        let a = l.analysis_mut();
+                                        let before = a.custom.len();
+                                        a.custom.retain(|(val, _)| val != &target);
+                                        if a.custom.len() != before {
+                                            cx.notify();
+                                        }
                                     })
                                 })),
                         ),
@@ -173,6 +179,7 @@ impl Console {
                 |s, i, _, _| s.tabs[s.active].rules.invert = i == 1,
             )));
         for (i, term) in tab.terms.iter().enumerate() {
+            let target = term.entity_id();
             list = list.child(
                 row()
                     .child(
@@ -183,13 +190,19 @@ impl Console {
                     )
                     .when(i > 0, |d| {
                         d.child(
-                            Button::new(("rm-term", i))
+                            Button::new(("rm-term", target))
                                 .small()
                                 .ghost()
                                 .icon(icon(I::X))
                                 .on_click(cx.listener(move |s, _, _, cx| {
-                                    s.tabs[s.active].terms.remove(i);
-                                    cx.notify()
+                                    let terms = &mut s.tabs[s.active].terms;
+                                    if let Some(pos) =
+                                        terms.iter().position(|t| t.entity_id() == target)
+                                        && pos > 0
+                                    {
+                                        terms.remove(pos);
+                                        cx.notify();
+                                    }
                                 })),
                         )
                     }),

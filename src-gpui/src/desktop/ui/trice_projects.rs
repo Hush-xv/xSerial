@@ -340,6 +340,28 @@ impl Console {
         .detach();
     }
 
+    fn update_trice_registry(
+        &mut self,
+        mutate: impl FnOnce(&mut projects::Registry) -> anyhow::Result<()>,
+    ) -> Result<(), String> {
+        match projects::update_registry(mutate) {
+            Ok(updated) => {
+                self.project_watcher.registry = updated;
+                self.project_watcher.registry_stamp = projects::registry_stamp();
+                Ok(())
+            }
+            Err(e) => {
+                let msg = format!("保存 Trice 工程清单失败 · {e:#}");
+                if let Some(m) = &mut self.project_modal {
+                    m.note = msg.clone();
+                } else {
+                    self.offline.notice = msg.clone();
+                }
+                Err(msg)
+            }
+        }
+    }
+
     fn save_custom_editor_command(&mut self, cx: &mut Context<Self>) {
         let cmd = match self.project_modal.as_ref().map(|m| &m.mode) {
             Some(ProjectModalMode::Manager { custom_editor }) => {
@@ -347,10 +369,14 @@ impl Console {
             }
             _ => return,
         };
-        self.project_watcher.registry.editor.custom_command = cmd;
-        let _ = projects::save_registry(&self.project_watcher.registry);
-        self.project_watcher.registry_stamp = projects::registry_stamp();
-        if let Some(m) = &mut self.project_modal {
+        if self
+            .update_trice_registry(move |reg| {
+                reg.editor.custom_command = cmd;
+                Ok(())
+            })
+            .is_ok()
+            && let Some(m) = &mut self.project_modal
+        {
             m.note = "已保存自定义编辑器命令".into();
         }
         cx.notify();
@@ -542,9 +568,10 @@ impl Console {
 
     pub(super) fn select_trice_project(&mut self, name: Option<String>, cx: &mut Context<Self>) {
         let Some(name) = name else {
-            self.project_watcher.registry.active = None;
-            let _ = projects::save_registry(&self.project_watcher.registry);
-            self.project_watcher.registry_stamp = projects::registry_stamp();
+            let _ = self.update_trice_registry(|reg| {
+                reg.active = None;
+                Ok(())
+            });
             if let Err(e) = self.tabs[self.active].trice.clear_project() {
                 self.offline.notice = e.to_string();
             } else {
@@ -556,9 +583,11 @@ impl Console {
         let Some(entry) = self.project_watcher.registry.get(&name).cloned() else {
             return;
         };
-        self.project_watcher.registry.active = Some(entry.name.clone());
-        let _ = projects::save_registry(&self.project_watcher.registry);
-        self.project_watcher.registry_stamp = projects::registry_stamp();
+        let active_name = entry.name.clone();
+        let _ = self.update_trice_registry(move |reg| {
+            reg.active = Some(active_name);
+            Ok(())
+        });
         let target_log = self.log();
         let epoch = self.tab().trice.generation;
         cx.spawn(async move |weak, cx| {
@@ -599,15 +628,20 @@ impl Console {
         else {
             return;
         };
-        if let Some(entry) = self.project_watcher.registry.get_mut(&name) {
-            entry.watch = enabled;
-            let _ = projects::save_registry(&self.project_watcher.registry);
-            self.project_watcher.registry_stamp = projects::registry_stamp();
-            if !enabled {
-                self.project_watcher.pending_files.remove(&name);
-            }
-            cx.notify();
+        let target_name = name.clone();
+        if self
+            .update_trice_registry(move |reg| {
+                if let Some(entry) = reg.get_mut(&target_name) {
+                    entry.watch = enabled;
+                }
+                Ok(())
+            })
+            .is_ok()
+            && !enabled
+        {
+            self.project_watcher.pending_files.remove(&name);
         }
+        cx.notify();
     }
 
     pub(super) fn accept_trice_conflict(&mut self, cx: &mut Context<Self>) {
@@ -820,9 +854,10 @@ impl Console {
         if self.project_watcher.registry.trigger == cfg {
             return;
         }
-        self.project_watcher.registry.trigger = cfg;
-        let _ = projects::save_registry(&self.project_watcher.registry);
-        self.project_watcher.registry_stamp = projects::registry_stamp();
+        let _ = self.update_trice_registry(move |reg| {
+            reg.trigger = cfg;
+            Ok(())
+        });
     }
 
     /// Drives Trice post-trigger capture countdowns and dispatches background `.xlog` saves.
@@ -1077,11 +1112,20 @@ impl Console {
                                         .icon(icon(I::Copy))
                                         .tooltip("复制方式 B 编译自动注册命令")
                                         .on_click(cx.listener(move |s, _, _, cx| {
-                                            cx.write_to_clipboard(ClipboardItem::new_string(
-                                                cmd.clone(),
-                                            ));
-                                            if let Some(m) = &mut s.project_modal {
-                                                m.note = "已复制编译自动注册命令（支持 set PROJECT_NAME=...）".into();
+                                            match &cmd {
+                                                Ok(text) => {
+                                                    cx.write_to_clipboard(ClipboardItem::new_string(
+                                                        text.clone(),
+                                                    ));
+                                                    if let Some(m) = &mut s.project_modal {
+                                                        m.note = "已复制编译自动注册命令（支持 set PROJECT_NAME=...）".into();
+                                                    }
+                                                }
+                                                Err(err) => {
+                                                    if let Some(m) = &mut s.project_modal {
+                                                        m.note = format!("拒绝复制命令 · {err}");
+                                                    }
+                                                }
                                             }
                                             cx.notify();
                                         })),
@@ -1091,14 +1135,19 @@ impl Console {
                                         .icon(icon(I::Trash))
                                         .tooltip("移除工程登记（不删磁盘文件）")
                                         .on_click(cx.listener(move |s, _, _, cx| {
-                                            s.project_watcher.registry.remove(&name_del);
-                                            let _ = projects::save_registry(&s.project_watcher.registry);
-                                            s.project_watcher.registry_stamp = projects::registry_stamp();
-                                            for tab in &mut s.tabs {
-                                                if tab.trice.project.as_ref().is_some_and(|p| {
-                                                    p.name.eq_ignore_ascii_case(&name_del)
-                                                }) {
-                                                    let _ = tab.trice.clear_project();
+                                            let del_key = name_del.clone();
+                                            if s.update_trice_registry(move |reg| {
+                                                reg.remove(&del_key);
+                                                Ok(())
+                                            })
+                                            .is_ok()
+                                            {
+                                                for tab in &mut s.tabs {
+                                                    if tab.trice.project.as_ref().is_some_and(|p| {
+                                                        p.name.eq_ignore_ascii_case(&name_del)
+                                                    }) {
+                                                        let _ = tab.trice.clear_project();
+                                                    }
                                                 }
                                             }
                                             cx.notify();
@@ -1201,10 +1250,11 @@ impl Console {
                                 reg.editor.preset.index(),
                                 cx,
                                 |s, i, _, cx| {
-                                    s.project_watcher.registry.editor.preset =
-                                        EditorPreset::from_index(i);
-                                    let _ = projects::save_registry(&s.project_watcher.registry);
-                                    s.project_watcher.registry_stamp = projects::registry_stamp();
+                                    let preset = EditorPreset::from_index(i);
+                                    let _ = s.update_trice_registry(move |reg| {
+                                        reg.editor.preset = preset;
+                                        Ok(())
+                                    });
                                     cx.notify();
                                 },
                             )),

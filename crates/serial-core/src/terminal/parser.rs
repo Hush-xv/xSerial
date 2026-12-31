@@ -564,7 +564,7 @@ impl Terminal {
                 && self.parser.intermediate.is_none()
                 && matches!(&self.parser.params[..self.parser.param_count], [] | [0])
             {
-                self.responses.push(b"\x1b[>0;10;1c".to_vec());
+                self.push_response(b"\x1b[>0;10;1c".to_vec());
             }
             return;
         }
@@ -738,7 +738,10 @@ impl Terminal {
                 let cr = s.cursor_row;
                 let cc = s.cursor_col;
                 let count = p1.min(s.cols - cc);
-                s.clear_wide_conflict(cr, cc, blank);
+                // Only split an existing wide character if the cursor sits on its trailing cell.
+                if s.grid[cr].cells[cc].width == 0 {
+                    s.clear_wide_conflict(cr, cc, blank);
+                }
                 let cells = &mut s.grid[cr].cells;
                 cells.splice(cc..cc, std::iter::repeat_n(blank, count));
                 cells.truncate(s.cols);
@@ -758,7 +761,8 @@ impl Terminal {
                 let cc = s.cursor_col;
                 let count = p1.min(s.cols - cc);
                 s.clear_wide_conflict(cr, cc, blank);
-                if cc + count < s.cols {
+                // Only clear at the right boundary when a wide char straddles the cut.
+                if cc + count < s.cols && s.grid[cr].cells[cc + count].width == 0 {
                     s.clear_wide_conflict(cr, cc + count, blank);
                 }
                 let cells = &mut s.grid[cr].cells;
@@ -853,18 +857,18 @@ impl Terminal {
             b'n' => {
                 // DSR: Device Status Report (used by Linux `resize` to auto-detect serial window size).
                 match p0_raw {
-                    5 => self.responses.push(b"\x1b[0n".to_vec()),
+                    5 => self.push_response(b"\x1b[0n".to_vec()),
                     6 => {
                         let s = self.active();
                         let reply = format!("\x1b[{};{}R", s.cursor_row + 1, s.cursor_col + 1);
-                        self.responses.push(reply.into_bytes());
+                        self.push_response(reply.into_bytes());
                     }
                     _ => {}
                 }
             }
             b'c' => {
                 if p0_raw == 0 {
-                    self.responses.push(b"\x1b[?62;c".to_vec());
+                    self.push_response(b"\x1b[?62;c".to_vec());
                 }
             }
             b'g' => {
@@ -889,14 +893,23 @@ impl Terminal {
                 }
             }
             b'I' => {
-                for _ in 0..p1 {
+                let limit = p1.min(self.active().cols);
+                for _ in 0..limit {
+                    let prev_col = self.active().cursor_col;
                     self.execute_c0(0x09, Config::default());
+                    if self.active().cursor_col == prev_col {
+                        break;
+                    }
                 }
             }
             b'Z' => {
                 let s = self.active_mut();
                 s.pending_wrap = false;
-                for _ in 0..p1 {
+                let limit = p1.min(s.cols);
+                for _ in 0..limit {
+                    if s.cursor_col == 0 {
+                        break;
+                    }
                     let mut prev = s.cursor_col;
                     while prev > 0 {
                         prev -= 1;

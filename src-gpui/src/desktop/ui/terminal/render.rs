@@ -1,17 +1,51 @@
 use super::*;
 
+pub(super) fn utf16_range_to_utf8(text: &str, range: Range<usize>) -> Range<usize> {
+    let start_u16 = range.start.min(range.end);
+    let end_u16 = range.start.max(range.end);
+    let mut u16_pos = 0usize;
+    let mut start_byte = None;
+    let mut end_byte = None;
+    for (byte_idx, ch) in text.char_indices() {
+        if start_byte.is_none() && u16_pos >= start_u16 {
+            start_byte = Some(byte_idx);
+        }
+        if end_byte.is_none() && u16_pos >= end_u16 {
+            end_byte = Some(byte_idx);
+            break;
+        }
+        let next_u16 = u16_pos + ch.len_utf16();
+        if start_byte.is_none() && next_u16 > start_u16 {
+            start_byte = Some(byte_idx);
+        }
+        if end_byte.is_none() && next_u16 > end_u16 {
+            end_byte = Some(byte_idx + ch.len_utf8());
+            break;
+        }
+        u16_pos = next_u16;
+    }
+    let len = text.len();
+    let lo = start_byte.unwrap_or(len);
+    if start_u16 == end_u16 {
+        return lo..lo;
+    }
+    let hi = end_byte.unwrap_or(len).max(lo);
+    lo..hi
+}
+
 impl EntityInputHandler for TerminalView {
     fn text_for_range(
         &mut self,
         range: Range<usize>,
-        _adjusted_range: &mut Option<Range<usize>>,
+        adjusted_range: &mut Option<Range<usize>>,
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<String> {
-        let len = self.ime_marked.len();
-        let lo = range.start.min(len);
-        let hi = range.end.min(len);
-        Some(self.ime_marked[lo..hi].to_owned())
+        let utf8 = utf16_range_to_utf8(&self.ime_marked, range);
+        let lo_u16 = self.ime_marked[..utf8.start].encode_utf16().count();
+        let hi_u16 = lo_u16 + self.ime_marked[utf8.clone()].encode_utf16().count();
+        *adjusted_range = Some(lo_u16..hi_u16);
+        Some(self.ime_marked[utf8].to_owned())
     }
 
     fn selected_text_range(
@@ -688,4 +722,26 @@ fn build_row_styled(
         text.push(' ');
     }
     (text, marks)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::utf16_range_to_utf8;
+
+    #[test]
+    fn utf16_range_to_utf8_handles_cjk_surrogates_inverted_and_oob() {
+        let s = "a你好😀b";
+        // UTF-16 offsets: 'a'=0, '你'=1, '好'=2, '😀'=3..5, 'b'=5..6
+        assert_eq!(&s[utf16_range_to_utf8(s, 0..1)], "a");
+        assert_eq!(&s[utf16_range_to_utf8(s, 1..3)], "你好");
+        assert_eq!(&s[utf16_range_to_utf8(s, 3..5)], "😀");
+        // Midpoint inside surrogate pair snaps cleanly to valid UTF-8 char boundaries.
+        assert_eq!(&s[utf16_range_to_utf8(s, 3..4)], "😀");
+        assert_eq!(&s[utf16_range_to_utf8(s, 4..5)], "😀");
+        assert_eq!(&s[utf16_range_to_utf8(s, 4..4)], "");
+        // Inverted and out-of-bounds ranges never panic.
+        assert_eq!(&s[utf16_range_to_utf8(s, 5..1)], "你好😀");
+        assert_eq!(&s[utf16_range_to_utf8(s, 0..999)], s);
+        assert_eq!(&s[utf16_range_to_utf8(s, 50..99)], "");
+    }
 }

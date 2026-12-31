@@ -787,9 +787,13 @@ impl Tab {
                         self.trice.disconnect();
                         self.flush_rx(l);
                         self.timer = None;
+                        let had_file_pending = self.opts.file.pending.take().is_some();
+                        self.opts.file.pending_frame = None;
+                        if had_file_pending {
+                            self.serial.reconnect = None;
+                        }
                         if self.opts.file.running {
-                            if self.opts.file.pending.take().is_some() {
-                                self.serial.reconnect = None;
+                            if had_file_pending {
                                 self.opts.file.finish("末包未确认 · 已停止");
                             } else {
                                 self.opts.file.finish("连接已断开");

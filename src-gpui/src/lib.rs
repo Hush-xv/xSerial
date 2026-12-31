@@ -353,7 +353,11 @@ impl Lab {
                 }
             }
             Mode::Flow => self.flow.scroll_to(ListOffset {
-                item_ix: self.wrap.item(i),
+                item_ix: if self.filtered() {
+                    i
+                } else {
+                    self.wrap.item(i)
+                },
                 offset_in_item: px(0.),
             }),
             Mode::C => {
@@ -491,16 +495,12 @@ impl Lab {
         self.copy_as(self.mode == Mode::Hex, cx)
     }
     pub(crate) fn copy_full(&mut self, cx: &mut Context<Self>) {
-        if self.mode == Mode::Hex {
-            self.copy_as(true, cx);
-            return;
-        }
         let r = self.selection.range();
         if r.is_empty() {
             return;
         }
         let Some(sim) = self.simulation.as_ref() else {
-            self.copy_as(false, cx);
+            self.copy_as(self.mode == Mode::Hex, cx);
             return;
         };
         let doc = self.doc.clone();
@@ -908,10 +908,16 @@ fn keyword_marks(text: &str, cx: &App) -> Vec<(std::ops::Range<usize>, Highlight
     marks
 }
 fn make_row(lab: &Lab, view: &Entity<Lab>, i: usize, cx: &App) -> AnyElement {
-    let i = lab.source(i);
-    let doc = &lab.doc;
     let mode = lab.mode;
     let hex = mode == Mode::Hex;
+    if !hex && i >= lab.displayed() {
+        return div().into_any_element();
+    }
+    let i = lab.source(i);
+    let doc = &lab.doc;
+    if !hex && i >= doc.lines() {
+        return div().into_any_element();
+    }
     let start = if hex {
         i * lab.hex_stride()
     } else {

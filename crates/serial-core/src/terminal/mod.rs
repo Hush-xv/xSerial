@@ -500,8 +500,17 @@ impl Terminal {
         self.last_graphic = None;
         self.title.clear();
         self.pending_bytes.clear();
+        self.responses.clear();
         self.parser = Parser::default();
         self.revision = self.revision.wrapping_add(1);
+    }
+
+    pub(super) fn push_response(&mut self, bytes: Vec<u8>) {
+        // Cap queued DSR/DA replies to prevent TX amplification floods from noisy/hostile RX.
+        const MAX_RESPONSES: usize = 16;
+        if self.responses.len() < MAX_RESPONSES {
+            self.responses.push(bytes);
+        }
     }
 
     /// Feeds raw serial RX bytes into the terminal state machine.

@@ -14,7 +14,7 @@ pub(super) struct Transfer {
     pub stopping: bool,
     pub(super) failure: Option<String>,
     pub pending: Option<usize>,
-    pending_frame: Option<Vec<u8>>,
+    pub(super) pending_frame: Option<Vec<u8>>,
     proto: Option<xmodem::Sender>,
     last_proto_tick: u64,
     pub note: String,
@@ -181,10 +181,12 @@ impl Transfer {
             let take = n.min(frame.len()).min(requested);
             return Some((frame[..take].to_vec(), n == requested));
         }
-        Some((
-            self.bytes[self.done..self.done + n.min(requested)].to_vec(),
-            n == requested,
-        ))
+        if !self.running {
+            return Some((Vec::new(), n == requested));
+        }
+        let start = self.done.min(self.bytes.len());
+        let end = start.saturating_add(n.min(requested)).min(self.bytes.len());
+        Some((self.bytes[start..end].to_vec(), n == requested))
     }
     pub(super) fn due_soon(&self, now: Instant) -> bool {
         if !self.running {
@@ -392,8 +394,12 @@ impl Tab {
             return;
         }
         if !self.log.read(cx).sim().connected || self.serial.stopping || self.opts.closing {
-            f.finish("已停止");
-            cx.notify();
+            // Wait for any in-flight write receipt or Event::End before clearing
+            // transfer state so `pending` cannot be stranded across disconnect/exit.
+            if f.pending.is_none() {
+                f.finish("已停止");
+                cx.notify();
+            }
             return;
         }
         if f.proto.is_some() {

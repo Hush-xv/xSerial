@@ -20,7 +20,10 @@ impl Console {
         self.tabs[self.active].naming = None;
         let draft = self.tab().draft_rules(cx);
         let log = self.log();
-        let v = log.update(cx, |l, cx| {
+        if index >= log.read(cx).analysis().views.len() {
+            return;
+        }
+        let Some(v) = log.update(cx, |l, cx| {
             let top = if l.mode == Mode::Flow {
                 l.flow_top()
             } else {
@@ -34,9 +37,13 @@ impl Console {
             let mode = l.mode;
             let selection = l.selection.clone();
             let a = l.analysis_mut();
-            let prev = &mut a.views[a.active];
+            if index >= a.views.len() {
+                return None;
+            }
+            let cur = a.active.min(a.views.len().saturating_sub(1));
+            let prev = &mut a.views[cur];
             prev.anchor = top;
-            if mode != Mode::Hex && a.active != 1 {
+            if mode != Mode::Hex && cur != 1 {
                 prev.mode = mode;
             }
             prev.draft = draft;
@@ -48,8 +55,10 @@ impl Console {
             l.mode = v.mode;
             l.prepare(w, cx);
             l.project(v.criteria.clone(), cx);
-            v
-        });
+            Some(v)
+        }) else {
+            return;
+        };
         self.table_only = false;
         let tab = &mut self.tabs[self.active];
         tab.wrap = v.mode == Mode::Flow;
@@ -634,7 +643,8 @@ impl Console {
                         l.clear_results();
                         l.focus.focus(w, cx);
                         cx.notify()
-                    })
+                    });
+                    cx.notify()
                 })),
             )
     }
@@ -831,16 +841,28 @@ impl Console {
                         .ghost()
                         .icon(icon(I::X))
                         .on_click(cx.listener(move |s, _, w, cx| {
-                            if s.tab().log.read(cx).analysis().active == i {
-                                s.change_view(0, w, cx)
+                            let (active, len) = {
+                                let a = s.tab().log.read(cx).analysis();
+                                (a.active, a.views.len())
+                            };
+                            if i < 4 || i >= len {
+                                return;
+                            }
+                            if active == i {
+                                s.change_view(0, w, cx);
                             }
                             s.log().update(cx, |l, cx| {
                                 let a = l.analysis_mut();
-                                a.views.remove(i);
-                                if a.active > i {
-                                    a.active -= 1
-                                };
-                                cx.notify()
+                                if i >= 4 && i < a.views.len() {
+                                    a.views.remove(i);
+                                    if a.active > i {
+                                        a.active -= 1;
+                                    }
+                                    if a.active >= a.views.len() {
+                                        a.active = 0;
+                                    }
+                                    cx.notify();
+                                }
                             })
                         })),
                 )

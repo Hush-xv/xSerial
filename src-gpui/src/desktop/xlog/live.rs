@@ -650,12 +650,19 @@ impl Live {
         self.bytes += data.len();
         self.ends.push(self.bytes);
         if self.recording() {
-            self.recording.bytes += data.len();
-            self.recording
-                .capture
-                .blocks
-                .push(self.blocks[self.blocks.len() - 1].clone());
-            self.sync_recording();
+            if self.recording.bytes + data.len() > MAX_RAW
+                || self.recording.capture.blocks.len() >= MAX_EVENTS
+            {
+                self.stop_recording();
+                self.stopped = "录制已达 16 MiB / 10 万块上限 · 已自动停止录制，请保存".into();
+            } else {
+                self.recording.bytes += data.len();
+                self.recording
+                    .capture
+                    .blocks
+                    .push(self.blocks[self.blocks.len() - 1].clone());
+                self.sync_recording();
+            }
         }
     }
     // Cloned snapshots share RX blocks. A fresh capture never reuses the first block,
@@ -1459,5 +1466,35 @@ mod file_filter_tests {
         assert!(u16_contains(0, "0"));
         assert!(u16_contains(65535, "553"));
         assert!(!u16_contains(1234, "5"));
+    }
+
+    #[test]
+    fn recording_cap_stops_capture_and_save_rejects_oversized_payload() {
+        let mut live = Live::default();
+        live.start();
+        live.start_recording();
+        assert!(live.recording());
+        // Feed 16 x 1 MiB = MAX_RAW bytes; next block must stop capture cleanly.
+        let chunk = vec![0x11u8; 1024 * 1024];
+        for i in 0..16u64 {
+            live.receive(1000 + i, &chunk);
+        }
+        assert_eq!(live.recorded(), MAX_RAW);
+        live.receive(2000, &[0x22]);
+        assert!(!live.recording(), "recording must stop when exceeding MAX_RAW");
+        assert!(!live.stopped.is_empty());
+
+        // Capture::save also enforces MAX_RAW / MAX_EVENTS directly.
+        let dir = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
+        let big_block = Block {
+            ns: 1_000_000,
+            data: Arc::from(vec![0u8; 1024 * 1024]),
+        };
+        let cap = Capture {
+            blocks: vec![big_block; 17],
+            ..Default::default()
+        };
+        let err = cap.save(dir.path().join("too-big.xlog"), true).unwrap_err();
+        assert!(err.to_string().contains("16 MiB"));
     }
 }

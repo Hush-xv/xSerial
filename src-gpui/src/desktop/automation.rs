@@ -375,11 +375,13 @@ struct Update {
     note: String,
     done: bool,
     next: Option<Instant>,
+    wait_rx: bool,
 }
 struct Worker {
     tx: mpsc::SyncSender<Input>,
     rx: mpsc::Receiver<Update>,
     next: Option<Instant>,
+    wait_rx: bool,
 }
 #[derive(Default)]
 pub(super) struct Session {
@@ -412,6 +414,7 @@ impl Session {
                         continue;
                     }
                     let done = matches!(engine.phase, Phase::End);
+                    let wait_rx = matches!(engine.phase, Phase::Wait(_));
                     let next = match engine.phase {
                         Phase::Wait(t) => Some(t + engine.plan.timeout + Duration::from_micros(1)),
                         Phase::Due(t) => Some(t),
@@ -432,6 +435,7 @@ impl Session {
                             note: std::mem::take(&mut engine.note),
                             done,
                             next,
+                            wait_rx,
                         })
                         .is_err()
                     {
@@ -448,6 +452,7 @@ impl Session {
             tx,
             rx,
             next: (!reply).then_some(first),
+            wait_rx: false,
         });
         self.results.clear();
         self.dispatched = None;
@@ -544,6 +549,7 @@ impl Tab {
             self.automation.stats = u.stats;
             self.automation.note = u.note;
             w.next = u.next;
+            w.wait_rx = u.wait_rx;
             cx.notify();
             if u.done {
                 self.automation.worker = None;
@@ -558,7 +564,7 @@ impl Tab {
         }
         if let Some(w) = &mut self.automation.worker
             && w.next.is_some_and(|at| Instant::now() >= at)
-            && self.serial.water().events == 0
+            && (!w.wait_rx || self.serial.water().events == 0)
         {
             w.next = None;
             self.automation.push(Input::Tick(Instant::now()));
