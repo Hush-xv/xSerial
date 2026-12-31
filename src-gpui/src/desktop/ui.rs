@@ -732,7 +732,7 @@ fn choice_menu<F: Fn(&mut Console, usize, &mut Window, &mut Context<Console>) + 
                     .checked(i == current)
                     .on_click(move |_, w, cx| {
                         let _ = owner.update(cx, |s, cx| {
-                            if s.log() == log {
+                            if s.log() == log || (s.offline.visible && s.trend_log() == log) {
                                 action(s, i, w, cx);
                                 cx.notify()
                             }
@@ -956,8 +956,7 @@ impl Console {
     }
 
     fn title(&self, p: Palette,chip:Option<Entity<prism::feedback::Chip>>, w: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
-        // The application name precedes the live tabs and optional offline tab.
-        let selected = if self.offline.visible { self.tabs.len() } else { self.active };
+        let selected = self.active;
         let mut bar = motion::track(row().gap_2(), "session-mark",
             selected + 1, motion::Mark::Tab, p).child(
             row()
@@ -980,7 +979,7 @@ impl Console {
         );
         for (idx, tab) in self.tabs.iter().enumerate() {
             let label = tab.target();
-            let on = idx == self.active && !self.offline.visible;
+            let on = idx == self.active;
             let connected = tab.log.read(cx).sim().connected;
             let owner = cx.weak_entity();
             let session = tab.log.clone();
@@ -1107,12 +1106,8 @@ impl Console {
                                     return;
                                 };
                                 if s.offline.visible {
-                                    s.offline.visible = false;
-                                    if s.active == i {
-                                        s.focus_workspace(w, cx);
-                                        cx.notify();
-                                        return;
-                                    }
+                                    s.return_to_live(w, cx);
+                                    if s.active == i { return; }
                                 }
                                 s.activate_tab(i);
                                 s.focus_workspace(w, cx);
@@ -1156,7 +1151,6 @@ impl Console {
                     }),
             ));
         }
-        bar = self.trace_tabs(bar, p, cx);
         let mut bar = row().flex_1().min_w_0().gap_1().child(
             div().id("session-scroll").min_w_0().h_10().flex().items_center()
                 .overflow_x_scroll().child(bar.flex_shrink_0())
@@ -4217,18 +4211,34 @@ impl Render for Console {
         let off=self.offline.visible;
         let wave=self.wave_ref(off).filter(|_|off||self.decoded_text(cx));
         let full = wave.is_some_and(|q| q.view.focus);
-        let side_open = wave
+        let replay = self.offline.view.as_ref().filter(|_|off && wave.is_none())
+            .filter(|v|v.trend_log.read(cx).sim().watch.trend.open);
+        let readings = replay.is_some_and(|v|v.readings);
+        let focused = replay.is_some_and(|v|v.trend_log.read(cx).sim().watch.trend.focus);
+        let plotting = replay.is_some();
+        let side_open = readings || wave
             .filter(|q| !q.view.folded && (off || full || self.pane.is_none()))
             .is_some();
-        let dock_side = full || width >= 1280. || (off && width >= 1150.);
+        let dock_side = full || if off { width - self.rail_width(width) >= 1150. } else { width >= 1280. };
         let side = side_open.then(|| {
             let panel = self.region(
-                Part::Channels,
+                if readings {Part::Details} else {Part::Channels},
                 StyleRefinement::default().w(px(310.)).h_full().flex_shrink_0(),
                 cx,
                 move |s, _, cx| {
-                    s.wave_ref(off)
-                        .map(|q| s.wave_side(q, off, p, cx))
+                    if readings {
+                        let close = tool("offline-readings-close", I::X, "关闭读数")
+                            .on_click(cx.listener(|s,_,_,cx| {
+                                if let Some(v) = &mut s.offline.view {v.readings=false;}
+                                cx.notify();
+                            }));
+                        let inner = s.trend_detail(div().flex().flex_col().gap_2().p_2(),p,cx);
+                        return div().size_full().flex().flex_col().bg(p.panel)
+                            .child(band(p,36.).child("测量读数").child(spacer()).child(close))
+                            .child(div().id("offline-readings").flex_1().min_h_0().overflow_y_scroll().child(inner))
+                            .into_any_element();
+                    }
+                        s.wave_ref(off).map(|q| s.wave_side(q, off, p, cx))
                         .unwrap_or_else(div)
                         .into_any_element()
                 },
@@ -4338,46 +4348,44 @@ impl Render for Console {
             })).children(side))
             ;return self.overlays(root,p,42.,12. + wave_width,w,cx);
         }
-        if self.offline.visible {
-            let offline_body = div()
-                .relative()
-                .flex()
-                .flex_1()
-                .min_h_0()
-                .bg(p.bg)
-                .child(self.region(Part::Offline,fill_style(),cx,move |s,_,cx|{
-                    div().size_full().flex().bg(p.bg).child(s.trace_body(p,width-wave_width,cx)).into_any_element()
-                }))
-                .children(side);
-            let offline_search = self.offline.search_composer(w);
-            let root=root
-                .children(offline_search)
-                .on_mouse_move(cx.listener(|s, e: &MouseMoveEvent, _, cx| s.drag_column(e, cx)))
-                .on_mouse_up(
-                    MouseButton::Left,
-                    cx.listener(|s, _, _, cx| {
-                        if s.column_start.take().is_some() {
-                            cx.notify();
-                        }
-                        if s.drag.take().is_some() {
-                            cx.notify()
-                        }
-                    }),
-                )
-                .child(div().flex().flex_1().min_h_0().child(fade::cross_fade(
-                    offline_body,
-                    "offline-view-fade",
-                    self.offline.fade_revision(),
-                    140,
-                    w,
-                    cx,
-                )))
-
-            ;return self.overlays(root,p,42.,12. + wave_width,w,cx);
+        if off {
+            let root = root.children(self.offline.search_composer(w));
+            let body = self.region(Part::Offline, fill_style(), cx, move |s, _, cx| {
+                if focused && let Some(v)=&s.offline.view {
+                    return div().w_full().track_focus(&s.offline.focus)
+                        .child(s.playback_bar(v,p,usable,cx)).into_any_element()
+                }
+                div().size_full().flex().bg(p.bg).child(s.trace_body(p, usable, cx)).into_any_element()
+            });
+            // Only the log source changes. Do not mount live send controls or
+            // the interactive terminal while the file owns the keyboard.
+            let mut center = div().flex().flex_col().flex_1().min_w_0().h_full()
+                .child(div().flex().when(!focused,|d|d.flex_1()).when(focused,|d|d.flex_shrink_0().h(px(if usable < 1030.*settings::with_current(|a|a.scale()) {64.} else {40.}))).min_h_0().child(fade::cross_fade(
+                    div().size_full().flex().child(body),
+                    "offline-view-fade", self.offline.fade_revision(), 140, w, cx,
+                )));
+            if plotting {
+                let style=if focused {fill_style()} else {band_style(self.trend_height(h,cx))};
+                center=center.child(self.region(Part::Trend,style,cx,move |s,_,cx| {
+                    div().size_full().flex().flex_col().track_focus(&s.rate_focus)
+                        .child(s.trend_view(p,usable,h,cx)).into_any_element()
+                }));
+            }
+            let root = self.log_workspace(root, center, side, p, w, cx)
+                .child(band(p, 28.)
+                    .child(mono(self.tab().target()))
+                    .child(sep(p))
+                    .child("文件回放 · 发送已禁用")
+                    .child(div().flex_1().min_w_0().truncate().text_color(p.sub)
+                        .when(usable < 1000., |d| d.child(self.offline.file_name().to_owned())))
+                    .child(btn("back-to-live", "返回实时")
+                        .icon(icon(I::ChevronLeft))
+                        .tooltip("返回串口会话，保留文件和阅读位置")
+                        .on_click(cx.listener(|s, _, w, cx| s.return_to_live(w, cx)))));
+            return self.overlays(root, p, 44., 12. + wave_width, w, cx);
         }
         let immediate = self.zen || self.drag.is_some();
         let progress = motion::reveal("drawer-right", right > 0., immediate, 180, 150, w, cx);
-        let rail_progress = motion::reveal("drawer-left", rail > 0., immediate, 180, 150, w, cx);
         let split = log.read(cx).analysis().split;
         let hex = log.read(cx).mode == Mode::Hex;
         let only = split && main < SPLIT_WIDTH && self.table_only;
@@ -4544,6 +4552,34 @@ impl Render for Console {
                         s.composer(p,usable,extra,scene.as_ref(),w,cx).into_any_element()))
                 }
             });
+        let root = self.log_workspace(root, center, side, p, w, cx)
+        .child(self.region(Part::Status,band_style(26.*settings::with_current(|a| a.scale())),cx,move |s,_,cx|s.footer(p,width,cx).into_any_element()))
+        ;
+        let toast_bottom = if self.zen || focused {
+            42.
+        } else if self.tab().term.active {
+            self.terminal_bar_height() + 26. * settings::with_current(|a| a.scale()) + 16.
+        } else {
+            self.composer_height(usable, extra, cx) + 60.
+        };
+        let toast_right = 12. + if right > 0. { right } else { wave_width };
+        let root = self.overlays(root, p, toast_bottom, toast_right, w, cx);
+        #[cfg(feature = "motion-bench")]
+        let root = root.child(canvas(|_,_,_| (), move |_,_,_,_| motion_bench::paint(begin, false)).absolute().size_0());
+        root
+    }
+}
+
+impl Console {
+    fn log_workspace(
+        &mut self, root: Div, center: Div, side: Option<AnyElement>, p: Palette,
+        w: &mut Window, cx: &mut Context<Self>,
+    ) -> Div {
+        let width = f32::from(w.viewport_size().width);
+        let h = f32::from(w.viewport_size().height);
+        let rail = self.rail_width(width);
+        let immediate = self.zen || self.drag.is_some();
+        let rail_progress = motion::reveal("drawer-left", rail > 0., immediate, 180, 150, w, cx);
         let workspace = div()
             .relative()
             .flex()
@@ -4565,7 +4601,7 @@ impl Render for Console {
                         .left(px(rail - GRIP / 2.)),
                 )
             });
-        let root = root.on_mouse_move(cx.listener(|s, e: &MouseMoveEvent, w, cx| {
+        root.on_mouse_move(cx.listener(|s, e: &MouseMoveEvent, w, cx| {
             if e.pressed_button != Some(MouseButton::Left) {
                 s.drag = None;
                 return;
@@ -4581,8 +4617,8 @@ impl Render for Console {
                         s.regions.scope_layout(cx);
                     }
                 }
-                Some(Resize::Lane(id,y,h))=>s.watch_change(cx,|a|{a.trend.lanes.heights.insert(id,(h+f32::from(e.position.y)-y).clamp(82.,800.));}),
-                Some(Resize::Trend(from,start))=>s.log().update(cx,|l,_|{
+                Some(Resize::Lane(id,y,h))=>s.trend_change(cx,|a|{a.trend.lanes.heights.insert(id,(h+f32::from(e.position.y)-y).clamp(82.,800.));}),
+                Some(Resize::Trend(from,start))=>s.trend_log().update(cx,|l,_|{
                     l.sim_mut().watch.trend.height=(start+from-f32::from(e.position.y)).max(180.);
                 }),
                 Some(Resize::Send(from, start)) => {
@@ -4626,24 +4662,8 @@ impl Render for Console {
             }),
         )
         .child(workspace)
-        .child(self.region(Part::Status,band_style(26.*settings::with_current(|a| a.scale())),cx,move |s,_,cx|s.footer(p,width,cx).into_any_element()))
-        ;
-        let toast_bottom = if self.zen || focused {
-            42.
-        } else if self.tab().term.active {
-            self.terminal_bar_height() + 26. * settings::with_current(|a| a.scale()) + 16.
-        } else {
-            self.composer_height(usable, extra, cx) + 60.
-        };
-        let toast_right = 12. + if right > 0. { right } else { wave_width };
-        let root = self.overlays(root, p, toast_bottom, toast_right, w, cx);
-        #[cfg(feature = "motion-bench")]
-        let root = root.child(canvas(|_,_,_| (), move |_,_,_,_| motion_bench::paint(begin, false)).absolute().size_0());
-        root
     }
-}
 
-impl Console {
     fn exit_overlay(&self, p: Palette, cx: &Context<Self>) -> Div {
         let dirty = self.tabs.iter().filter(|t| Self::protected(t)).collect::<Vec<_>>();
         let save = !dirty.is_empty();

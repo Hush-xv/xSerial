@@ -1,3 +1,5 @@
+pub(super) mod text;
+pub(super) mod timeline;
 use serial_core::Document;
 use std::{
     fs::File,
@@ -57,6 +59,7 @@ impl Record {
 }
 
 pub struct Trace {
+    pub text_encoding: Option<&'static str>,
     pub serial_csv: bool,
     pub(super) colors: std::collections::BTreeMap<usize, super::ansi::Runs>,
     pub csv_crc: u32,
@@ -235,6 +238,10 @@ impl Trace {
         self.source_rows.get(i).copied().unwrap_or(i + 1)
     }
     pub(super) fn load_csv(path: &Path) -> Result<Self, String> {
+        Self::csv_file(path, false)
+    }
+
+    fn csv_file(path: &Path, allow_text: bool) -> Result<Self, String> {
         let mut text = Vec::new();
         const MAX: u64 = 64 * 1024 * 1024;
         File::open(path)
@@ -254,7 +261,8 @@ impl Trace {
         let legacy=match header{
             super::archive::CSV_HEADER=>false,
             "time,direction,length,hex"=>true,
-            _=>return Err("需要 xSerial 串口 CSV，表头 time_ms,direction,length,hex 或 time,direction,length,hex".into())
+            _ if allow_text => return text::read_csv(&text),
+            _ => return Err("需要 xSerial 串口 CSV，表头 time_ms,direction,length,hex 或 time,direction,length,hex".into()),
         };
         let mut source_rows = Vec::new();
         let mut issues = Vec::new();
@@ -385,6 +393,7 @@ impl Trace {
             return Err(format!("CSV 无有效记录 {csv_warning}"));
         }
         Ok(Self {
+            text_encoding: None,
             serial_csv: true,
             colors: color_messages(&mut rows, &raw, true),
             csv_crc: crc32fast::hash(&text),
@@ -398,6 +407,9 @@ impl Trace {
     }
     pub fn load(path: &Path) -> Result<Self, String> {
         const LIMIT: u64 = 64 * 1024 * 1024;
+        if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("log") || e.eq_ignore_ascii_case("txt")) {
+            return text::load(path, LIMIT);
+        }
         if path
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("xlog"))
@@ -408,13 +420,13 @@ impl Trace {
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("csv"))
         {
-            return Self::load_csv(path);
+            return Self::csv_file(path, true);
         }
         if !path
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("trp"))
         {
-            return Err("请选择 .trp、.xlog 或 xSerial .csv 日志".into());
+            return Err("请选择 LOG、TXT、TRP、XLOG 或串口 CSV 日志".into());
         }
         let mut bytes = Vec::new();
         File::open(path)
@@ -443,6 +455,7 @@ impl Trace {
             return Err("记录数与文件长度不符".into());
         }
         Ok(Self {
+            text_encoding: None,
             serial_csv: false,
             colors: color_messages(&mut rows, &raw, false),
             csv_crc: 0,
@@ -523,6 +536,9 @@ impl Trace {
     ) -> std::io::Result<()> {
         if self.capture.is_some() {
             return super::xlog::export(self, out, format, indices);
+        }
+        if self.text_encoding.is_some() {
+            return text::export(self, out, format, indices);
         }
         if format == 1 {
             writeln!(out, "\u{feff}Row,Timestamp,Ticks,ID,Message,HEX")?;

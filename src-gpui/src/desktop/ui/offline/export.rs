@@ -329,7 +329,7 @@ impl Plan {
             let trace = part
                 .stamp
                 .ok_or_else(|| "文件不可用".to_string())
-                .and_then(|_| Trace::load(&part.path));
+                .and_then(|_| Trace::load_csv(&part.path));
             if part.path == plan.source && trace.as_ref().map_or(true, |data| data.csv_crc != crc) {
                 return Err(CHANGED.into());
             }
@@ -421,7 +421,7 @@ impl Plan {
             if part.rows == 0 {
                 continue;
             }
-            let data = Trace::load(&part.path).map_err(|e| format!("{CHANGED} · {e}"))?;
+            let data = Trace::load_csv(&part.path).map_err(|e| format!("{CHANGED} · {e}"))?;
             if Some(data.csv_crc) != part.crc {
                 return Err(CHANGED.into());
             }

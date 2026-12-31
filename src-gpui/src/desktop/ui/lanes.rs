@@ -241,7 +241,7 @@ impl Console {
     fn move_signal(&mut self, src: Source, id: u64, whole: bool, to: Drop, cx: &mut Context<Self>) {
         let mut ok = true;
         match src {
-            Source::Text => self.watch_change(cx, |a| {
+            Source::Text => self.trend_change(cx, |a| {
                 let t = &mut a.trend;
                 ok = t.lanes.change(&signals(t), id, whole, to);
                 if ok {
@@ -281,7 +281,7 @@ impl Console {
         p: Palette,
         cx: &Context<Self>,
     ) -> Div {
-        let log = self.log().entity_id();
+        let log = self.trend_log().entity_id();
         base.drag_over::<Lift>(move |d, l, _, _| {
             if l.0 != log || l.1 != src {
                 return d;
@@ -293,7 +293,7 @@ impl Console {
             }
         })
         .on_drop(cx.listener(move |s, l: &Lift, _, cx| {
-            if l.0 == s.log().entity_id() && l.1 == src {
+            if l.0 == s.trend_log().entity_id() && l.1 == src {
                 s.move_signal(src, l.2, l.3, to, cx)
             }
         }))
@@ -307,7 +307,7 @@ impl Console {
             .child("⠿")
             .tooltip(|w, cx| widgets::tooltip("拖动整条轨道排序", w, cx))
             .on_drag(
-                Lift(self.log().entity_id(), src, id, true),
+                Lift(self.trend_log().entity_id(), src, id, true),
                 |_, _, _, cx| cx.new(|_| TabPreview("移动轨道".into())),
             )
     }
@@ -323,7 +323,7 @@ impl Console {
         cx: &Context<Self>,
     ) -> impl IntoElement {
         let owner = cx.weak_entity();
-        let log = self.log().entity_id();
+        let log = self.trend_log().entity_id();
         let preview = label.clone();
         let tint = p.tint(col);
         let mut options = vec![("切换单独观察".to_string(), Drop::Solo)];
@@ -380,9 +380,9 @@ impl Console {
                     }
                 } else {
                     let next = on.then_some(id);
-                    let old = s.log().read(cx).sim().watch.trend.lanes.hover;
+                    let old = s.trend_log().read(cx).sim().watch.trend.lanes.hover;
                     if old != next && (*on || old == Some(id)) {
-                        s.watch_change(cx, |a| a.trend.lanes.hover = next)
+                        s.trend_change(cx, |a| a.trend.lanes.hover = next)
                     }
                 }
             }))
@@ -392,7 +392,7 @@ impl Console {
                     return;
                 }
                 match src {
-                    Source::Text => s.watch_change(cx, |a| a.trend.selected = Some(id)),
+                    Source::Text => s.trend_change(cx, |a| a.trend.selected = Some(id)),
                     Source::Scope(o) => {
                         if let Some(Some(q)) = s.scope_slot(o)
                             && let Some(i) =
@@ -412,7 +412,7 @@ impl Console {
                     let action = *action;
                     menu = menu.item(PopupMenuItem::new(name.clone()).on_click(move |_, _, cx| {
                         let _ = owner.update(cx, |s, cx| {
-                            if s.log().entity_id() == log {
+                            if s.trend_log().entity_id() == log {
                                 s.move_signal(src, id, false, action, cx)
                             }
                         });

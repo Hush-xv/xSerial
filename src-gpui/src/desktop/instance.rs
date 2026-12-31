@@ -3,7 +3,7 @@
 //! Single-instance ownership is a held Win32 mutex (`CreateMutexExW`), never
 //! merely the existence of its name. Secondary launches forward their working
 //! directory and command-line arguments over a bounded `WM_COPYDATA` protocol
-//! to bring the running window forward and open any `.trp`/`.xlog`/`.csv`
+//! to bring the running window forward and open any .log/.txt/`.trp`/`.xlog`/`.csv`
 //! trace path passed on launch.
 //!
 //! Passing `--new-window`, `--virtual-pair`, or `--motion-bench` bypasses
@@ -40,6 +40,8 @@ pub(super) fn traces_from_args(cwd: &str, args: &[String]) -> Vec<PathBuf> {
                 e.eq_ignore_ascii_case("trp")
                     || e.eq_ignore_ascii_case("xlog")
                     || e.eq_ignore_ascii_case("csv")
+                    || e.eq_ignore_ascii_case("log")
+                    || e.eq_ignore_ascii_case("txt")
             });
             if !supported {
                 return None;
@@ -602,9 +604,10 @@ mod common_tests {
             vec![
                 PathBuf::from("D:\\logs").join("a.trp"),
                 PathBuf::from("C:\\abs\\b.xlog"),
+                PathBuf::from("D:\\logs").join("notes.txt"),
                 PathBuf::from("D:\\logs").join("sub\\c.CSV"),
             ]
         );
-        assert!(traces_from_args("D:\\logs", &["--unknown".into(), "notes.txt".into()]).is_empty());
+        assert!(traces_from_args("D:\\logs", &["--unknown".into(), "notes.md".into()]).is_empty());
     }
 }

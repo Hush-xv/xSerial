@@ -1226,6 +1226,7 @@ fn a02_id_boundaries_and_x0_export_roundtrip() {
 
     // 3. Even if a synthetic Record carries id = 65535 with a non-extension Event, export must NEVER label it X0.
     let synthetic = Trace {
+        text_encoding: None,
         serial_csv: false,
         csv_crc: 0,
         csv_warning: String::new(),

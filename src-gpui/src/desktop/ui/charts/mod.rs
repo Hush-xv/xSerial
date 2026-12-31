@@ -8,6 +8,12 @@ pub(crate) use raster::{RasterInput, RasterLane};
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
+/// Divide the tint budget within a track, including the first trace.
+pub(super) fn waveform_fill(dark: bool, traces: usize) -> f32 {
+    let peak = if dark { 0.18 } else { 0.14 };
+    peak / traces.max(1) as f32
+}
+
 pub(crate) fn hash_id(tag: &str, id: u64) -> u64 {
     let mut h = DefaultHasher::new();
     tag.hash(&mut h);

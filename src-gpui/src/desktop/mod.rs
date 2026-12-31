@@ -1081,6 +1081,7 @@ impl Console {
                             .unwrap_or(next)
                             .min(next)
                             .min(paint)
+                            .min(s.offline.playback_deadline().unwrap_or(next))
                             .min(Instant::now() + Duration::from_millis(cadence))
                     })
                     .unwrap_or(next);
@@ -1112,6 +1113,7 @@ impl Console {
                 let Ok((continue_exit, refocus, drain_traces)) = weak
                     .update(cx, |this, cx| {
                         let now = Instant::now();
+                        this.advance_playback(now, cx);
                         let take_rate = now >= next_rate_sample;
                         if take_rate {
                             next_rate_sample += monitor::rates::PERIOD;
@@ -1165,7 +1167,8 @@ impl Console {
                                 cx.notify();
                             }
                             let received = tab.log.read(cx).sim().rx;
-                            let foreground = this.visible && !this.offline.visible && i == active;
+                            let workspace_visible = this.visible && i == active;
+                            let foreground = workspace_visible && !this.offline.visible;
                             let was_empty = foreground && tab.log.read(cx).sim().stored == 0;
                             let trace_empty = foreground && tab.trice.bytes == 0;
                             let linked = tab.serial.link.is_some();
@@ -1221,7 +1224,7 @@ impl Console {
                                 let moving = sim.monitor.live_rates.moving(now);
                                 tab.log.update(cx, |l, _| l.sim_mut().monitor.live_rates.sample(now, counts));
                                 let active = tab.log.read(cx).sim().monitor.live_rates.moving(now);
-                                if foreground && !this.zen && (active || moving) {
+                                if workspace_visible && !this.zen && (active || moving) {
                                     if this.collapsed {
                                         this.regions.rate_status(cx);
                                     }
@@ -1935,7 +1938,7 @@ impl Console {
         cx.notify()
     }
     fn send(&mut self, _w: &Window, cx: &mut Context<Self>) {
-        if self.zen {
+        if self.zen || self.offline.visible {
             return;
         }
         let tab = &mut self.tabs[self.active];
@@ -2138,11 +2141,13 @@ impl Console {
             w.prevent_default();
             return;
         }
-        if !self.offline.visible && !self.zen {
+        let file_trend = self.offline.visible && self.offline.view.as_ref().is_some_and(|v|
+            v.scope.is_none() && v.trend_log.read(cx).sim().watch.trend.open);
+        if file_trend || (!self.offline.visible && !self.zen) {
             let plain = e.keystroke.modifiers == Modifiers::default();
-            if plain && matches!(key, "escape" | "enter") && !self.decoded_text(cx) {
+            if plain && matches!(key, "escape" | "enter") && (file_trend || !self.decoded_text(cx)) {
                 let (open, has_inline, in_trig, in_derived) = {
-                    let t = &self.tab().log.read(cx).sim().watch.trend;
+                    let t = &self.trend_log().read(cx).sim().watch.trend;
                     let has_inline = t.edit_scale.is_some()
                         || t.edit_limit.is_some()
                         || t.trigger_open
@@ -2164,7 +2169,7 @@ impl Console {
                     (t.open, has_inline, in_trig, in_derived)
                 };
                 if open && key == "escape" && has_inline {
-                    self.log().update(cx, |l, cx| {
+                    self.trend_log().update(cx, |l, cx| {
                         l.sim_mut().watch.trend.dismiss_inline_bars();
                         cx.notify();
                     });
@@ -2187,26 +2192,26 @@ impl Console {
                     return;
                 }
             }
-            let t = &self.tab().log.read(cx).sim().watch.trend;
+            let t = &self.trend_log().read(cx).sim().watch.trend;
             let fast = matches!(key, "left" | "right")
                 && e.keystroke.modifiers == (Modifiers { shift: true, ..Default::default() });
             let action = matches!(key, "left" | "right" | "enter" | "escape" | "end" | "home")
                 || (t.pair.is_some() && matches!(key, "a" | "b" | "tab"));
-            if t.open && !self.decoded_text(cx) && (self.pane != Some(Pane::Stats) || self.tab().log.read(cx).sim().monitor.page == 2) && (plain || fast) && ((key == "escape" && t.focus)
+            if t.open && (file_trend || !self.decoded_text(cx)) && (file_trend || self.pane != Some(Pane::Stats) || self.trend_log().read(cx).sim().monitor.page == 2) && (plain || fast) && ((key == "escape" && t.focus)
                 || (self.rate_focus.is_focused(w) && action))
             {
                 match key {
                     "enter" => self.trend_jump(cx),
                     "end" => self.trend_resume(cx),
                     _ => {
-                        let refresh_fft = self.log().update(cx, |l, cx| {
+                        let refresh_fft = self.trend_log().update(cx, |l, cx| {
                             let a = &mut l.sim_mut().watch;
                             let mut stepped_ab = false;
                             match key {
                                 "escape" if a.trend.dismiss_inline_bars() => {}
                                 "escape" if a.trend.focus => a.trend.focus = false,
                                 "escape" => a.trend.reset(),
-                                "home" => a.trend.view = None,
+                                "home" => a.trend.view = a.replay.as_ref().map(|r|r.bounds),
                                 "tab" => {
                                     if let Some(pair) = a.trend.pair {
                                         a.trend.select_marker(1 - pair.active);
@@ -2225,6 +2230,7 @@ impl Console {
                             cx.notify();
                             stepped_ab
                         });
+                        self.regions.waveforms(cx);
                         if refresh_fft {
                             self.compute_fft_async(cx);
                         }
@@ -2454,12 +2460,6 @@ impl Console {
             }
             (true, "f") => self.find(w, cx),
             (true, "tab") => {
-                if self.active + 1 == self.tabs.len() && self.offline.view.is_some() {
-                    self.show_trace(w, cx);
-                    cx.stop_propagation();
-                    w.prevent_default();
-                    return;
-                }
                 self.tabs[self.active].opts.confirm_close = false;
                 self.tabs[self.active].trice.confirm = false;
                 self.activate_tab((self.active + 1) % self.tabs.len());

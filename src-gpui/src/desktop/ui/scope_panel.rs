@@ -682,7 +682,7 @@ impl Console {
         let groups = visible_groups(q, &items);
         let dock_height = dock_height(&groups);
         let count=groups.len().max(1);
-        let overlay=groups.iter().any(|g|g.len()>1);
+        let fills: Vec<_> = groups.iter().map(|g| charts::waveform_fill(p.dark, g.len())).collect();
         let mut slots=vec![];
         let mut edges=vec![0f32];
         for g in &groups{
@@ -870,7 +870,7 @@ impl Console {
                         let width = f32::from(r.size.width);
                         let height = f32::from(r.size.height);
                         let density = charts::raster_density(w, width, height);
-                        let rev = scope_revision(a,b,index,overlay,width,height,density,&traces,&slots,&paint_edges);
+                        let rev = scope_revision(a,b,index,&fills,width,height,density,&traces,&slots,&paint_edges);
                         let edges = paint_edges;
                         let chart_id = charts::hash_id("scope-main", u64::from(o));
                         charts::prepare_cached(chart_id, rev, r, w, cx, move || {
@@ -931,7 +931,7 @@ impl Console {
                                     pad_fraction: 0.13,
                                     color: *color,
                                     stroke: 1.6,
-                                    fill: if overlay { 0.0 } else { 0.07 },
+                                    fill: fills[slots[j]],
                                 });
                             }
                             charts::RasterInput {
@@ -1257,7 +1257,7 @@ fn scope_revision(
     a: f64,
     b: f64,
     index: bool,
-    overlay: bool,
+    fills: &[f32],
     width: f32,
     height: f32,
     density: f32,
@@ -1269,7 +1269,8 @@ fn scope_revision(
     a.to_bits().hash(&mut h);
     b.to_bits().hash(&mut h);
     index.hash(&mut h);
-    overlay.hash(&mut h);slots.hash(&mut h);for y in edges{y.to_bits().hash(&mut h)}
+    for fill in fills { fill.to_bits().hash(&mut h); }
+    slots.hash(&mut h);for y in edges{y.to_bits().hash(&mut h)}
     width.to_bits().hash(&mut h);
     height.to_bits().hash(&mut h);
     density.to_bits().hash(&mut h);

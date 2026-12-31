@@ -12,6 +12,26 @@ pub(super) struct Selection {
     end: Option<Pos>,
     dragging: bool,
     edge: AutoScroll,
+    pub(super) line: Option<Entity<DragLine>>,
+}
+
+// A horizontal drag changes just one line. Keep its cached view only for
+// the gesture, and keep the same row renderer and caret hit testing.
+pub(super) type DrawLine = Rc<dyn Fn(usize, Option<(Pos, Pos)>) -> Stateful<Div>>;
+#[derive(Default)]
+pub(super) struct DragLine {
+    pub(super) draw: std::cell::RefCell<Option<DrawLine>>,
+    pub(super) span: std::cell::Cell<Option<(Pos, Pos)>>,
+    pub(super) row: usize,
+}
+
+impl Render for DragLine {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        self.draw.get_mut().as_ref().map_or_else(
+            || div().into_any_element(),
+            |draw| draw(self.row, self.span.get()).into_any_element(),
+        )
+    }
 }
 
 impl Selection {
@@ -29,6 +49,7 @@ impl Selection {
             return;
         }
         self.dragging = false;
+        self.line = None;
         self.edge.stop();
     }
     pub(super) fn start(&mut self, pos: Pos, extend: bool) {
@@ -62,18 +83,18 @@ pub(super) fn metadata(data: &Trace, i: usize) -> [String; 5] {
         data.row_number(i).to_string(),
         r.time
             .get(11..)
-            .filter(|_| r.time.len() > 12)
+            .filter(|_| r.time.as_bytes().get(10) == Some(&b' '))
             .unwrap_or(&r.time)
             .to_owned(),
-        if data.serial_csv {
+        if data.serial_csv || data.text_encoding.is_some() {
             r.payload.len().to_string()
         } else {
             r.event
                 .as_ref()
                 .map_or_else(|| r.ticks.to_string(), |e| e.level.clone())
         },
-        if data.serial_csv {
-            if r.id == 1 { "TX".into() } else { "RX".into() }
+        if data.serial_csv || data.text_encoding.is_some() {
+            trp::text::direction(r.id).into()
         } else if r.event.is_some() {
             if r.is_extension() {
                 "X0".into()
@@ -83,7 +104,7 @@ pub(super) fn metadata(data: &Trace, i: usize) -> [String; 5] {
         } else {
             format!("{:02X}", r.id)
         },
-        if i == 0 {
+        if i == 0 || (data.text_encoding.is_some() && (r.time.is_empty() || data.rows[i-1].time.is_empty() || r.id == 2 || data.rows[i-1].id == 2)) {
             "—".into()
         } else {
             (r.millis - data.rows[i - 1].millis).to_string()
@@ -181,6 +202,25 @@ fn copy_full_rows(
     Some((text, count))
 }
 
+impl TraceView {
+    // A click has no character range. Copy the current message without
+    // turning the row highlight into a text selection or losing the anchor.
+    pub(super) fn copy_bounds(&self) -> Option<(Pos, Pos)> {
+        self.shown.get(self.selected)?;
+        Some(self.selection.span().unwrap_or((
+            Pos(self.selected, 5, 0),
+            Pos(self.selected, 5, usize::MAX),
+        )))
+    }
+
+    pub(super) fn select_all_rows(&mut self) {
+        if !self.shown.is_empty() {
+            self.player.last = None;
+            self.selection.all(self.shown.len());
+        }
+    }
+}
+
 impl Console {
     pub(super) fn copy_trace(&mut self, full: bool, cx: &mut Context<Self>) {
         let Some(grid) = self.offline.view.as_ref().map(TraceView::grid) else {
@@ -191,12 +231,9 @@ impl Console {
         let Some(v) = self.offline.view.as_mut() else {
             return;
         };
-        if v.shown.is_empty() {
-            return;
-        }
+        let Some(bounds) = v.copy_bounds() else { return };
+        v.player.last = None;
         v.selection.stop();
-        let Some(bounds) = v.selection.span() else { return; };
-        let span = Some(bounds);
         let data = v.data.clone();
         let shown = v.shown.clone();
         cx.spawn(async move |weak, cx| {
@@ -213,7 +250,7 @@ impl Console {
             let _ = weak.update(cx, |s, cx| {
                 if !s.offline.visible
                     || !s.offline.view.as_ref().is_some_and(|v| {
-                        Arc::ptr_eq(&v.shown, &shown) && v.selection.span() == span
+                        Arc::ptr_eq(&v.shown, &shown) && v.copy_bounds() == Some(bounds)
                     })
                 {
                     return;
@@ -241,7 +278,7 @@ impl Console {
         .detach()
     }
 
-    pub(super) fn trace_drag(&mut self, pos: Option<Pos>, y: Pixels, cx: &mut Context<Self>) {
+    pub(super) fn trace_drag(&mut self, pos: Option<Pos>, y: Pixels, w: &Window, cx: &mut Context<Self>) {
         let Some(v) = &mut self.offline.view else {
             return;
         };
@@ -252,11 +289,28 @@ impl Console {
             && Some(at) != v.selection.end
         {
             v.selection.end = Some(at);
-            v.selected = at.0;
-            cx.notify();
+            if let Some(line) = &v.selection.line
+                && at.0 == v.selected && line.read(cx).draw.borrow().is_some()
+            {
+                line.read(cx).span.set(v.selection.span());
+                w.request_isolated_view_redraw(line.entity_id());
+            } else {
+                v.selection.line = None;
+                if v.selected != at.0 {
+                    v.player.pause_at(at.0);
+                    v.selected = at.0;
+                }
+                self.regions.refresh(&[Part::Offline], cx);
+            }
         }
         let bounds = v.scroll.0.borrow().base_handle.bounds();
-        let delta = AutoScroll::compute_delta(y, bounds);
+        // Edge scrolling should not move the first/last visible row out
+        // from under a horizontal selection or spin at a document boundary.
+        let delta = AutoScroll::compute_delta(y, bounds).filter(|&dy| {
+            let outside = y < bounds.top() || y > bounds.bottom();
+            (outside || v.selection.anchor.map(|a| a.0) != Some(v.selected))
+                && if dy < px(0.) { v.selected > 0 } else { v.selected + 1 < v.shown.len() }
+        });
         v.selection.edge.set(delta, cx, |delta, s, cx| {
             let Some(v) = &mut s.offline.view else { return };
             if !s.offline.visible || !v.selection.dragging {
@@ -277,7 +331,9 @@ impl Console {
                 v.selection.edge.stop();
                 return;
             }
+            v.selection.line = None;
             v.selection.end = Some(Pos(next, col, byte));
+            v.player.pause_at(next);
             v.selected = next;
             v.scroll.scroll_to_item(
                 next,
@@ -287,7 +343,7 @@ impl Console {
                     ScrollStrategy::Top
                 },
             );
-            cx.notify()
+            s.regions.refresh(&[Part::Offline], cx);
         });
     }
 }
@@ -301,6 +357,7 @@ mod dual_copy_tests {
     #[test]
     fn offline_dual_copy_text_only_and_full_metadata() {
         let trace = Trace {
+            text_encoding: None,
             serial_csv: true,
             csv_crc: 0,
             csv_warning: String::new(),

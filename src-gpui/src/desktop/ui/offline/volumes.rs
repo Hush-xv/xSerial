@@ -120,7 +120,7 @@ impl Volumes {
         if !path.symlink_metadata().is_ok_and(|m| m.is_file()) {
             return Err("文件缺失或不是普通文件".into());
         }
-        Trace::load(path)
+        Trace::load_csv(path)
     }
     fn scan(&mut self, query: &Query, cancel: &AtomicBool) -> Result<(), String> {
         self.clear();
@@ -164,7 +164,7 @@ impl Query {
         keyword: String,
     ) -> Result<Self, String> {
         let mut hex = None;
-        if v.data.serial_csv
+        if (v.data.serial_csv || v.data.text_encoding.is_some())
             && let Some(text) = keyword
                 .get(..4)
                 .filter(|p| p.eq_ignore_ascii_case("hex:"))
@@ -277,7 +277,7 @@ impl Console {
                     let shown = query.project(&data);
                     let columns = message_columns(&data, &shown);
                     volumes.at = at;
-                    Ok((volumes, data, shown, columns))
+                    Ok((volumes, Timeline::build(&data, &shown), data, shown, columns))
                 })
                 .await;
             let _ = weak.update(cx, |s, cx| {
@@ -289,7 +289,7 @@ impl Console {
                     return;
                 }
                 match result {
-                    Ok((volumes, data, shown, columns)) => {
+                    Ok((volumes, timeline, data, shown, columns)) => {
                         o.notice.clear();
                         if let Some(v) = &mut o.view {
                             v.source = volumes.files[volumes.at].1.clone();
@@ -303,7 +303,8 @@ impl Console {
                             v.data = Arc::new(data);
                             v.measured.take();
                             v.reference = shown.first().copied().unwrap_or(0);
-                            v.apply_projection(shown, columns, keyword);
+                            v.apply_projection(shown, columns, keyword, timeline);
+                                v.rebuild_curves(cx);
                         }
                     }
                     Err(msg) => o.notice = msg,

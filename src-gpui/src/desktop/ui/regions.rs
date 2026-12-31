@@ -193,7 +193,7 @@ impl Regions {
         }
     }
 
-    pub(super) fn waveforms(&self, cx: &mut Context<Console>) {
+    pub(in crate::desktop) fn waveforms(&self, cx: &mut Context<Console>) {
         // A channel edit must invalidate both cached siblings even without incoming samples.
         self.refresh(&[Part::Trend,Part::Details],cx);
     }
@@ -465,7 +465,7 @@ impl Regions {
             cx,
         );
     }
-    fn refresh(&self, parts: &[Part], cx: &mut Context<Console>) {
+    pub(super) fn refresh(&self, parts: &[Part], cx: &mut Context<Console>) {
         if self.views.is_empty() {
             cx.notify();
             return;
@@ -500,7 +500,7 @@ impl Console {
     // Argus chart cadence: an unrelated invalidation may wake a vblank callback
     // early. Keep one outstanding callback and preserve the original deadline.
     fn rate_tick(&mut self, mut due: Instant, w: &mut Window, cx: &mut Context<Self>) {
-        if self.tabs.is_empty() || self.zen || !self.visible || self.offline.visible {
+        if self.tabs.is_empty() || self.zen || !self.visible {
             return;
         }
         let now = Instant::now();

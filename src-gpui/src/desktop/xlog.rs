@@ -510,6 +510,7 @@ impl Capture {
             ids.insert(r.id);
         }
         Ok(Trace {
+            text_encoding: None,
             serial_csv: false,
             csv_crc: 0,
             csv_warning: String::new(),

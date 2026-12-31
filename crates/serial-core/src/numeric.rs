@@ -210,22 +210,24 @@ static BYTES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::n
 const COST: usize = BLOCK * std::mem::size_of::<Sample>() + 8192;
 use std::sync::atomic::Ordering::Relaxed;
 struct Block {
+    budget: &'static std::sync::atomic::AtomicUsize,
     data: Vec<Sample>,
     groups: Vec<(usize, usize, bool)>,
 }
 impl Drop for Block {
     fn drop(&mut self) {
-        BYTES.fetch_sub(COST, Relaxed);
+        self.budget.fetch_sub(COST, Relaxed);
     }
 }
 impl Block {
-    fn allocate() -> Option<Self> {
-        BYTES
+    fn allocate(budget: &'static std::sync::atomic::AtomicUsize) -> Option<Self> {
+        budget
             .try_update(Relaxed, Relaxed, |v| {
                 (v + COST <= 256 * 1024 * 1024).then_some(v + COST)
             })
             .ok()?;
         Some(Self {
+            budget,
             data: Vec::with_capacity(BLOCK),
             groups: Vec::with_capacity(68),
         })
@@ -312,14 +314,14 @@ impl History {
     }
     fn append(&mut self, p: Sample) -> bool {
         if self.blocks.back().is_none_or(|b| b.data.len() == BLOCK) {
-            let Some(b) = Block::allocate() else {
+            let Some(b) = Block::allocate(&BYTES) else {
                 return false;
             };
             self.blocks.push_back(Arc::new(b))
         }
         let b = self.blocks.back_mut().unwrap();
         if Arc::get_mut(b).is_none() {
-            let Some(mut new) = Block::allocate() else {
+            let Some(mut new) = Block::allocate(&BYTES) else {
                 return false;
             };
             new.data.extend_from_slice(&b.data);
@@ -514,6 +516,23 @@ pub const INVALID: u8 = 32;
 pub const DECODE: u8 = 64;
 pub const UNMATCHED: u8 = 128;
 impl Series {
+    /// Immutable, ordered file samples use the same extrema index as live
+    /// channels, but never evict points or spend the receiver's memory budget.
+    pub fn from_replay(samples: impl IntoIterator<Item = Sample>) -> Result<Self, &'static str> {
+        static REPLAY_BYTES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let mut history = History::default();
+        let mut input = samples.into_iter().peekable();
+        while input.peek().is_some() {
+            let mut block = Block::allocate(&REPLAY_BYTES).ok_or("离线波形内存不足，请减少通道或筛选日志")?;
+            for point in input.by_ref().take(BLOCK) {
+                block.add(point);
+            }
+            history.len += block.data.len();
+            history.blocks.push_back(Arc::new(block));
+        }
+        Ok(Self { limit: history.len, points: Arc::new(history), ..Self::default() })
+    }
+
     /// Rebase a private offline BIN series before publishing. The horizontal
     /// axis is a byte offset. No elapsed time can be inferred from a raw file.
     pub fn index_by_record(&mut self, base: Instant) -> Result<(), String> {

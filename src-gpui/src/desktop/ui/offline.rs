@@ -1,4 +1,7 @@
 mod export;
+pub(super) mod player;
+use player::Player;
+use crate::desktop::trp::timeline::Timeline;
 mod selection;
 mod volumes;
 use super::*;
@@ -78,16 +81,19 @@ pub(in crate::desktop) struct Offline {
     feedback: Option<(String, Instant, usize, bool)>,
     queue: TraceQueue,
     query: Entity<InputState>,
-    focus: FocusHandle,
+    pub(super) focus: FocusHandle,
     cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
 }
 pub(in crate::desktop) struct TraceView {
-    pub(super) scope:Option<crate::desktop::scope::Scope>,
+    pub(in crate::desktop) scope:Option<crate::desktop::scope::Scope>,
+    player: Player,
+    pub(in crate::desktop) trend_log: Entity<Lab>,
+    pub(super) readings: bool,
     export: Option<export::Options>,
     name: String,
     source: PathBuf,
     volumes: Option<Volumes>,
-    data: Arc<Trace>,
+    pub(super) data: Arc<Trace>,
     shown: Arc<Vec<usize>>,
     keyword: String,
     level: usize,
@@ -138,6 +144,7 @@ impl TraceView {
     }
     pub(super) fn locate(&mut self,index:usize)->bool{
         let Ok(j)=self.shown.binary_search(&index) else{return false};
+        self.player.pause_at(j);
         self.selected=j;
         self.selection=Selection::default();
         if !paging::glide_to_row(&self.scroll, j, self.shown.len(), ScrollStrategy::Center) {
@@ -146,7 +153,7 @@ impl TraceView {
         true
     }
     pub(super) fn grid(&self) -> Grid {
-        if self.data.serial_csv {
+        if self.data.serial_csv || self.data.text_encoding.is_some() {
             Grid::Csv
         } else if self.data.capture.is_some() {
             Grid::Xlog
@@ -155,14 +162,16 @@ impl TraceView {
         }
     }
 
-    fn apply_projection(&mut self, shown: Vec<usize>, columns: usize, keyword: String) {
+    fn apply_projection(&mut self, shown: Vec<usize>, columns: usize, keyword: String, timeline: Timeline) {
+        self.selected = timeline.origin;
+        self.player.replace(timeline);
+        self.scope = None;
         self.export = None;
         self.shown = Arc::new(shown);
         self.columns = columns;
         self.pan.set(0.);
         self.keyword = keyword;
         self.selection = Selection::default();
-        self.selected = 0;
         self.scroll = UniformListScrollHandle::new();
     }
 }
@@ -226,6 +235,9 @@ impl Offline {
             view.selection.stop();
         }
     }
+    pub(super) fn file_name(&self) -> &str {
+        self.view.as_ref().map_or("", |view| view.name.as_str())
+    }
     pub(super) fn fade_revision(&self) -> usize {
         self.view
             .as_ref()
@@ -286,6 +298,15 @@ impl Console {
     }
 
     pub(in crate::desktop) fn show_trace(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.offline.view.is_none() {
+            return;
+        }
+        let t = self.tab();
+        if t.timer.is_some() || t.opts.file.running || t.automation.active() || !t.term.tx.is_empty() {
+            self.offline.report("当前会话正在发送，请先停止任务，再点打开日志旁的播放图标查看文件".into(), false);
+            cx.notify();
+            return;
+        }
         self.offline.visible = true;
         self.drag = None;
         self.offline.focus.focus(w, cx);
@@ -313,7 +334,7 @@ impl Console {
             files: true,
             directories: false,
             multiple: false,
-            prompt: Some("打开 TRP、XLOG 或串口 CSV 日志".into()),
+            prompt: Some("打开 LOG、TXT、串口 CSV、TRP 或 XLOG 日志".into()),
         });
         cx.spawn_in(w, async move |weak, cx| {
             let result = picker.await;
@@ -424,10 +445,12 @@ impl Console {
                                 })
                                 .collect::<std::collections::BTreeSet<_>>(),
                         );
+                        let volumes = if data.serial_csv { Volumes::discover(&path) } else { None };
                         (
+                            Timeline::build(&data, &shown),
                             data,
                             shown,
-                            Volumes::discover(&path),
+                            volumes,
                             path,
                             columns,
                             levels,
@@ -441,13 +464,18 @@ impl Console {
                 o.busy = false;
                 let trace_name = name.clone();
                 let outcome_err = match result {
-                    Ok((data, shown, volumes, source, columns, levels, files)) => {
+                    Ok((timeline, data, shown, volumes, source, columns, levels, files)) => {
                         let ts = w.text_system();
                         let advance = ts
                             .advance(ts.resolve_font(&log_font()), px(log_size()), '0')
                             .map_or(9., |a| f32::from(a.width));
+                        let reference = timeline.origin;
                         o.view = Some(TraceView {
                             measured: Default::default(),
+                            player: Player::new(timeline),
+                            // Detached plot owner. Never entered into the serial tab list.
+                            trend_log: cx.new(|cx| Lab::simulated(w,cx,0)),
+                            readings: false,
                             scope:None,
                             export: None,
                             volumes,
@@ -467,8 +495,8 @@ impl Console {
                             shown: Arc::new(shown),
                             keyword: String::new(),
                             id: 0,
-                            selected: 0,
-                            reference: 0,
+                            selected: reference,
+                            reference,
                             selection: Selection::default(),
                             scroll: UniformListScrollHandle::new(),
                         });
@@ -520,11 +548,11 @@ impl Console {
         o.notice = "正在筛选…".into();
         cx.notify();
         cx.spawn(async move |weak, cx| {
-            let (shown, keyword, columns) = cx
+            let (timeline, shown, keyword, columns) = cx
                 .background_spawn(async move {
                     let shown = query.project(&data);
                     let columns = message_columns(&data, &shown);
-                    (shown, keyword, columns)
+                    (Timeline::build(&data, &shown), shown, keyword, columns)
                 })
                 .await;
             let _ = weak.update(cx, |s, cx| {
@@ -537,7 +565,8 @@ impl Console {
                     if let Some(volumes) = &mut v.volumes {
                         volumes.clear()
                     }
-                    v.apply_projection(shown, columns, keyword);
+                    v.apply_projection(shown, columns, keyword, timeline);
+                    v.rebuild_curves(cx);
                 }
                 cx.notify()
             });
@@ -620,7 +649,10 @@ impl Console {
         }
         let data = v.data.clone();
         let indices = v.shown.clone();
-        let suggested = v.source.with_extension(trp::EXTENSIONS[format]);
+        let mut suggested = v.source.with_extension(trp::EXTENSIONS[format]);
+        if suggested == v.source {
+            suggested.set_file_name(format!("{}-export.{}",v.source.file_stem().unwrap_or_default().to_string_lossy(),trp::EXTENSIONS[format]));
+        }
         self.export_rows(suggested, move |path| data.export(path, format, &indices), cx)
     }
     pub(super) fn export_rows(&mut self, suggested: PathBuf,
@@ -680,11 +712,10 @@ impl Console {
         let key = e.keystroke.key.as_str();
         match (e.keystroke.modifiers.control, key) {
             (true, "o") => self.pick_trace(w, cx),
+            (true, "b") if !self.zen => self.toggle_rail(w, cx),
+            (true, "enter") => {}
             (true, "tab") => {
-                v.selection.stop();
-                o.visible = false;
-                self.active = 0;
-                self.focus_workspace(w, cx);
+                self.return_to_live(w, cx);
             }
             (true, "f") => o.query.update(cx, |q, cx| q.focus(w, cx)),
             (false, "escape") if o.cancel.is_some() => {
@@ -706,6 +737,14 @@ impl Console {
                 let keyword = q.value().to_string();
                 self.filter_trace(id, level, file, keyword, cx);
             }
+            (false, "space" | "left" | "right") if (o.focus.is_focused(w) || key=="space" && self.rate_focus.is_focused(w)) && !o.busy && !v.shown.is_empty() => {
+                v.follow_head(cx);
+                if key=="space" {
+                    if !e.is_held { v.toggle_playback(); }
+                } else {
+                    v.step_playback(key=="right");
+                }
+            }
             (false, "up" | "down" | "pageup" | "pagedown" | "home" | "end")
                 if o.focus.is_focused(w) && !v.shown.is_empty() =>
             {
@@ -719,13 +758,15 @@ impl Console {
                     "home" => 0,
                     _ => last,
                 };
+                v.follow_head(cx);
+                v.player.pause_at(v.selected);
                 if !paging::glide_to_row(&v.scroll, v.selected, v.shown.len(), ScrollStrategy::Nearest)
                 {
                     v.scroll.scroll_to_item(v.selected, ScrollStrategy::Center);
                 }
             }
             (true, "a") if o.focus.is_focused(w) && !v.shown.is_empty() => {
-                v.selection.all(v.shown.len())
+                v.select_all_rows()
             }
             (true, "c") if o.focus.is_focused(w) && !v.shown.is_empty() => {
                 self.copy_trace(e.keystroke.modifiers.shift, cx)
@@ -747,48 +788,24 @@ impl Console {
         self.offline.notice.clear();
         cx.notify()
     }
-    pub(super) fn trace_tabs(&self, mut bar: Div, p: Palette, cx: &Context<Self>) -> Div {
-        let o = &self.offline;
-        if let Some(v) = &o.view {
-            bar = bar.child(
-                row()
-                    .rounded_md()
-                    .flex_shrink_0()
-                    .occlude()
-                    .on_mouse_down(MouseButton::Middle, cx.listener(|s, _, w, cx| s.close_offline(w, cx)))
-                    .when(o.visible, |d| d.bg(p.bg))
-                    .child(
-                        btn(
-                            "trace-tab",
-                            if v.data.serial_csv {
-                                "CSV"
-                            } else if v.data.capture.is_some() {
-                                "XLOG"
-                            } else {
-                                "TRP"
-                            },
-                        )
-                        .tooltip(v.name.clone())
-                        .when(o.visible, |d| d.text_color(p.accent))
-                        .on_click(cx.listener(|s, _, w, cx| s.show_trace(w, cx))),
-                    )
-                    .child(
-                        tool("trace-close", I::X, "关闭离线日志 · Ctrl+W / 中键").size_6()
-                            .disabled(o.busy)
-                            .on_click(cx.listener(|s, _, w, cx| s.close_offline(w, cx))),
-                    ),
-            );
+    pub(super) fn return_to_live(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if let Some(v) = &mut self.offline.view {
+            v.selection.stop();
+            v.player.last = None;
         }
-        bar
+        self.offline.visible = false;
+        self.focus_workspace(w, cx);
+        cx.notify();
     }
-    pub(super) fn open_trace_button(&self, cx: &Context<Self>) -> Button {
-        tool(
-            "open-trace",
-            I::FolderOpen,
-            "打开 TRP / XLOG / CSV 日志 · Ctrl+O",
-        )
-        .disabled(self.offline.busy)
-        .on_click(cx.listener(|s, _, w, cx| s.pick_trace(w, cx)))
+    pub(super) fn open_trace_button(&self, cx: &Context<Self>) -> Div {
+        row().flex_shrink_0()
+            .when(!self.offline.visible && self.offline.view.is_some(), |d| {
+                d.child(tool("resume-replay", I::Play, "继续查看已打开的日志")
+                    .on_click(cx.listener(|s, _, w, cx| s.show_trace(w, cx))))
+            })
+            .child(tool("open-trace", I::FolderOpen, "打开 LOG / TXT / CSV / TRP / XLOG 日志 · Ctrl+O")
+                .disabled(self.offline.busy)
+                .on_click(cx.listener(|s, _, w, cx| s.pick_trace(w, cx))))
     }
     pub(super) fn trace_notice(&self, p: Palette, cx: &Context<Self>) -> Div {
         let feedback = self.offline.current_feedback();
@@ -824,7 +841,7 @@ impl Console {
         let Some(v) = o.view.as_ref() else {
             return div().child("请选择离线日志");
         };
-        let csv = v.data.serial_csv;
+        let csv = v.data.serial_csv || v.data.text_encoding.is_some();
         let mut notes = v.volumes.as_ref().map_or_else(Vec::new, Volumes::warnings);
         if !v.data.csv_warning.is_empty() {
             notes.push(v.data.csv_warning.clone())
@@ -834,7 +851,9 @@ impl Console {
         let is_xlog = v.data.capture.is_some();
         ids.extend(v.data.ids.iter().map(|b| {
             if csv {
-                if *b == 1 {
+                if *b >= 2 {
+                    trp::text::direction(*b).to_string()
+                } else if *b == 1 {
                     "↑ TX".to_string()
                 } else {
                     "↓ RX".to_string()
@@ -866,14 +885,16 @@ impl Console {
         let toolbar = self
             .fit_band(3, tier, band(p, 44.), cx)
             .when(tier < 2, |d| d.gap_1().px_1())
-            .when(tier > 0, |d| d.child(div().text_color(p.sub).child("离线")))
-            .child(
-                div()
-                    .flex_1()
-                    .truncate()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(v.name.clone()),
-            )
+            .when(self.collapsed && !self.zen, |d| {
+                d.child(tool("expand-ports", I::ChevronRight, "展开串口设置 · Ctrl+B")
+                    .on_click(cx.listener(|s, _, w, cx| s.toggle_rail(w, cx))))
+            })
+            .child(div().flex_shrink_0().text_color(p.sub).child(
+                v.data.text_encoding.filter(|_| tier > 0)
+                    .map_or_else(|| "回放".to_owned(), |enc| format!("回放 · {enc}"))
+            ))
+            .child(div().flex_1().min_w_0().truncate().font_weight(FontWeight::SEMIBOLD)
+                .when(width >= 1000., |d| d.child(v.name.clone())))
             .child(
                 div()
                     .w(px([116., 155., 198., 235.][tier]))
@@ -986,8 +1007,11 @@ impl Console {
                     })),
             )
             .child(sep(p))
+            .child(tool("trace-close", I::X, "关闭文件并返回实时日志 · Ctrl+W")
+                .disabled(o.busy)
+                .on_click(cx.listener(|s, _, w, cx| s.close_offline(w, cx))))
             .child(self.open_trace_button(cx))
-            .when(csv, |d| {
+            .when(v.data.serial_csv, |d| {
                 d.child(
                     mark(
                         tool("csv-save", I::Download, "导出日志 · 选择范围和格式"),
@@ -998,7 +1022,7 @@ impl Console {
                     .on_click(cx.listener(|s, _, _, cx| s.toggle_export(cx))),
                 )
             })
-            .when(!csv, |d| {
+            .when(!v.data.serial_csv, |d| {
                 d.child(choice_menu(
                     self.log(),
                     tool(
@@ -1051,7 +1075,7 @@ impl Console {
             });
         let grid = v.grid();
         let measured = *v.measured.get_or_init(|| {
-            let mut digits = [2,12,5,2,7];
+            let mut digits = [2,12,5,if csv {5} else {2},7];
             let n = v.data.rows.len();
             for k in 0..n.min(256) {
                 let i = k * (n-1) / n.min(256).saturating_sub(1).max(1);
@@ -1080,6 +1104,9 @@ impl Console {
             cx,
         );
         let mut body = div()
+            .min_w_0()
+            .w_full()
+            .overflow_hidden()
             .flex()
             .flex_col()
             .flex_1()
@@ -1101,7 +1128,7 @@ impl Console {
                     }
                 }),
             )
-            .on_mouse_move(cx.listener(|s, e: &MouseMoveEvent, _, cx| {
+            .on_mouse_move(cx.listener(|s, e: &MouseMoveEvent, w, cx| {
                 if let Some(v) = &mut s.offline.view {
                     if e.pressed_button != Some(MouseButton::Left) {
                         v.selection.stop();
@@ -1113,7 +1140,7 @@ impl Console {
                         .bounds()
                         .contains(&e.position)
                     {
-                        s.trace_drag(None, e.position.y, cx);
+                        s.trace_drag(None, e.position.y, w, cx);
                     }
                 }
             }))
@@ -1422,7 +1449,7 @@ impl Console {
             .when_some(v.volumes.as_ref(), |d, parts| {
                 d.child(self.volume_bar(parts, dirty, p, cx))
             })
-            .when(csv && v.volumes.is_none(), |d| {
+            .when(v.data.serial_csv && v.volumes.is_none(), |d| {
                 d.child(band(p, 26.).text_color(p.sub).child(
                     "串口 CSV · 搜索文本或 hex:00 55 AA FF · 长报文仅预览，CSV / BIN 保留全部字节",
                 ))
@@ -1448,6 +1475,7 @@ impl Console {
                     )
                 },
             )
+            .when(!v.shown.is_empty(), |d|d.child(self.playback_bar(v,p,width,cx)))
             .child(head);
         let Some(&index) = v.shown.get(v.selected) else {
             return body.child(
@@ -1477,9 +1505,8 @@ impl Console {
         v.pan.set(shift);
         let query = v.keyword.clone();
         let owner = cx.weak_entity();
-        let list = uniform_list("trace-list", shown.len(), move |range, _, _| {
-            range
-                .map(|j| {
+        let count = shown.len();
+        let draw: selection::DrawLine = Rc::new(move |j, span| {
                     let i = shown[j];
                     let owner = owner.clone();
                     let trace=data.clone();
@@ -1550,7 +1577,7 @@ impl Console {
                             line.child(cell.flex_1().min_w_0().overflow_hidden().child(
                                 div().relative().left(px(-shift)).w(px(content)).child(text),
                             ))
-                        } else if csv && col == 3 {
+                        } else if csv && col == 3 && data.rows[i].id < 2 {
                             line.child(cell.w(px(widths[col])).flex_shrink_0().overflow_hidden()
                                 .child(p.direction(data.rows[i].id == 1, text, j == selected, log_height())))
                         } else if col == 2 && data.rows[i].event.is_some() && !csv {
@@ -1568,7 +1595,10 @@ impl Console {
                         };
                     }
                     let hit = Rc::new(move |point: Point<Pixels>| {
-                        let mut boundary = layouts[0].1.bounds().left();
+                        // The first visible column may be an inset direction/level badge.
+                        // Use the unpanned message origin as the fixed column boundary.
+                        let Some((_, message)) = layouts.last() else { return Pos(j, 5, 0) };
+                        let mut boundary = message.bounds().left() + px(shift - widths.iter().sum::<f32>());
                         let (col, layout) = layouts
                             .iter()
                             .find(|(col, _)| {
@@ -1580,16 +1610,19 @@ impl Console {
                             })
                             .expect("message column always visible");
                         let col = order.iter().position(|v| v == col).unwrap_or(5);
-                        let mut point = point;
-                        point.y = layout.bounds().center().y;
-                        Pos(
-                            j,
-                            col,
-                            layout.index_for_position(point).unwrap_or_else(|i| i),
-                        )
+                        // Use the nearest caret, including the right half of the
+                        // last glyph. Shaped positions preserve UTF-8 byte boundaries.
+                        let byte = layout.line_layout_for_index(0).map_or(0, |line| {
+                            let origin = layout.position_for_index(0).unwrap_or(layout.bounds().origin);
+                            line.closest_index_for_position(
+                                gpui_kit::gpui::point(point.x - origin.x, px(0.)), px(log_height()),
+                            ).unwrap_or_else(|i| i)
+                        });
+                        Pos(j, col, byte)
                     });
                     let down = hit.clone();
                     let up = hit.clone();
+                    let context = owner.clone();
                     let finish = owner.clone();
                     let begin = owner.clone();
                     line.on_mouse_down(MouseButton::Left, move |e, w, cx| {
@@ -1597,11 +1630,35 @@ impl Console {
                             if let Some(v) = &mut s.offline.view
                                 && v.shown.get(j) == Some(&i)
                             {
+                                v.follow_head(cx); v.player.pause_at(j);
                                 v.selected = j;
                                 if let Some(q)=&mut v.scope { q.highlight(i..i+1); }
                                 v.selection.start(down(e.position), e.modifiers.shift);
+                                if !e.modifiers.shift {
+                                    v.selection.line = Some(cx.new(|_| selection::DragLine {
+                                        row: j,
+                                        ..Default::default()
+                                    }));
+                                }
                                 s.offline.focus.focus(w, cx);
                                 cx.notify()
+                            }
+                        });
+                    })
+                    .on_mouse_down(MouseButton::Right, move |_, w, cx| {
+                        let _ = context.update(cx, |s, cx| {
+                            if let Some(v) = &mut s.offline.view
+                                && v.shown.get(j) == Some(&i)
+                            {
+                                v.player.last = None;
+                                if !v.selection.span().is_some_and(|(a, b)| (a.0..=b.0).contains(&j)) {
+                                    v.selection = Selection::default();
+                                    v.follow_head(cx); v.player.pause_at(j);
+                                    v.selected = j;
+                                    if let Some(q) = &mut v.scope { q.highlight(i..i + 1); }
+                                }
+                                s.offline.focus.focus(w, cx);
+                                cx.notify();
                             }
                         });
                     })
@@ -1611,12 +1668,13 @@ impl Console {
                                 && v.shown.get(j) == Some(&i)
                                 && v.selection.finish(up(e.position))
                             {
+                                v.follow_head(cx); v.player.pause_at(j);
                                 v.selected = j;
                                 cx.notify();
                             }
                         });
                     })
-                    .on_mouse_move(move |e, _, cx| {
+                    .on_mouse_move(move |e, w, cx| {
                         if e.pressed_button == Some(MouseButton::Left) {
                             let _ = owner.update(cx, |s, cx| {
                                 if s.offline
@@ -1624,13 +1682,25 @@ impl Console {
                                     .as_ref()
                                     .is_some_and(|v| v.shown.get(j) == Some(&i))
                                 {
-                                    s.trace_drag(Some(hit(e.position)), e.position.y, cx);
+                                    s.trace_drag(Some(hit(e.position)), e.position.y, w, cx);
                                 }
                             });
                         }
                     })
-                })
-                .collect()
+        });
+        let active = v.selection.line.clone();
+        if let Some(line) = &active {
+            let state = line.read(cx);
+            state.span.set(span);
+            state.draw.replace(Some(draw.clone()));
+        }
+        let list = uniform_list("trace-list", count, move |range, _, _| {
+            range.map(|j| {
+                if j == selected && let Some(line) = &active {
+                    return line.clone().cached(band_style(log_height())).into_any_element();
+                }
+                draw(j, span).into_any_element()
+            }).collect()
         })
         .size_full()
         .track_scroll(&v.scroll);
@@ -1663,6 +1733,7 @@ impl Console {
                         };
                         let empty = v.shown.is_empty();
                         let busy = state.offline.busy;
+                        menu = v.curve_menu(menu, ctx_owner.clone(), busy,cx);
                         let jump_target = v
                             .shown
                             .get(v.selected)
@@ -1694,8 +1765,8 @@ impl Console {
                                 .separator();
                         }
                         for (idx, (label, sc, disabled)) in [
-                            ("复制文本", Some("Ctrl+C"), empty || v.selection.span().is_none()),
-                            ("复制完整行（含元信息）", Some("Ctrl+Shift+C"), empty || v.selection.span().is_none()),
+                            ("复制文本", Some("Ctrl+C"), v.copy_bounds().is_none()),
+                            ("复制完整行（含元信息）", Some("Ctrl+Shift+C"), v.copy_bounds().is_none()),
                             ("全选", Some("Ctrl+A"), empty),
                             ("查找…", Some("Ctrl+F"), busy),
                             ("导出 TXT…", None, empty || busy),
@@ -1721,10 +1792,9 @@ impl Console {
                                                 0 => s.copy_trace(false, cx),
                                                 1 => s.copy_trace(true, cx),
                                                 2 => {
-                                                    if let Some(v) = &mut s.offline.view
-                                                        && !v.shown.is_empty()
-                                                    {
-                                                        v.selection.all(v.shown.len());
+                                                    if let Some(v) = &mut s.offline.view {
+                                                        v.select_all_rows();
+                                                        s.offline.focus.focus(w, cx);
                                                     }
                                                 }
                                                 3 => s.offline.query.update(cx, |q, cx| q.focus(w, cx)),
@@ -1772,10 +1842,11 @@ impl Console {
                             .child(r.time.clone()),
                     )
                     .child(sep(p))
-                    .child(format!(
-                        "距第 {} 行  {delta:+} ms",
-                        v.data.row_number(v.reference)
-                    ))
+                    .child(if r.time.is_empty() || v.data.rows[v.reference].time.is_empty() {
+                        "无源时间戳".to_string()
+                    } else {
+                        format!("距第 {} 行  {delta:+} ms", v.data.row_number(v.reference))
+                    })
                     .child(btn("ref", "设为基准").on_click(cx.listener(|s, _, _, cx| {
                         if let Some(v) = &mut s.offline.view {
                             v.reference = v.shown[v.selected];
@@ -1814,6 +1885,7 @@ impl Console {
             .child(
                 div()
                     .id("trace-detail")
+                    .w_full().min_w_0().overflow_x_hidden()
                     .h(px(86.))
                     .overflow_y_scroll()
                     .px_4()

@@ -17,6 +17,7 @@ pub(super) struct Session {
     pub storage:session_cache::Config,
     pub storage_form:Option<[Entity<InputState>;4]>,
     pub trend: trend::Trend,
+    pub replay: Option<trend::Replay>,
     pub binary_ids: Vec<u64>,
     pub derived: Vec<serial_core::dsp::DerivedSpec>,
     pub worker: Option<Worker>,
@@ -236,6 +237,9 @@ impl Session {
         self.poll_at = None;
     }
     pub fn remove(&mut self, id: u64) {
+        if let Some(file) = &mut self.replay {
+            file.channels.retain(|(key, _)| *key != id);
+        }
         self.binary_ids.retain(|v| *v != id);
         let mut dropped = vec![id];
         let mut changed = true;

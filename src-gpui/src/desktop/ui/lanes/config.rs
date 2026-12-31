@@ -152,7 +152,7 @@ impl Console {
     ) {
         let Some(display) = w.display(cx) else { return };
         let p = Palette::get(cx);
-        let log = self.log();
+        let log = self.trend_log();
         let groups = match src {
             Source::Text => {
                 let t = &log.read(cx).sim().watch.trend;
@@ -218,7 +218,7 @@ impl Console {
             }
             let valid = owner
                 .update(cx, |s, cx| {
-                    if s.log().entity_id() != session {
+                    if s.trend_log().entity_id() != session {
                         return false;
                     }
                     let toggle = match event {
@@ -231,7 +231,7 @@ impl Console {
                     };
                     let mut applied = false;
                     match src {
-                        Source::Text => s.watch_change(cx, |a| {
+                        Source::Text => s.trend_change(cx, |a| {
                             let t = &mut a.trend;
                             if let Some((id, on)) = toggle {
                                 applied = t.set_channel_visible(id, on);

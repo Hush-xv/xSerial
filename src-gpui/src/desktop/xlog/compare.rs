@@ -355,6 +355,7 @@ mod tests {
             });
         }
         Trace {
+            text_encoding: None,
             serial_csv: false,
             colors: BTreeMap::new(),
             csv_crc: 0,

@@ -116,13 +116,17 @@ fn fill_starts(segments: &[Seg], pw: usize, height: u32) -> Vec<u16> {
     }).collect()
 }
 
+struct FillColumn {
+    start: u16,
+    scale: f32,
+}
+
 struct PreparedLane {
-    fill_starts: Vec<u16>,
+    fill_columns: Vec<FillColumn>,
     segments: Vec<Seg>,
     dots: Vec<(f32, f32)>,
     color: [u8; 4], // straight RGBA
     half_width: f32,
-    fill_alpha: f32,
     lane_top_px: f32,
     lane_bottom_px: f32,
 }
@@ -312,20 +316,35 @@ fn rasterize(
             }
         }
         if !segments.is_empty() || !dots.is_empty() {
-            let fill_starts = if lane.fill > 0. && !segments.is_empty() {
+            let color = hsla_to_rgba_u8(lane.color);
+            let bottom = lane.lane_bottom * density;
+            let peak = lane.fill.clamp(0., 1.) * (f32::from(color[3]) / 255.);
+            let fill_columns = if peak > 0. && !segments.is_empty() {
                 fill_starts(&segments, pixel_width as usize, pixel_height)
+                    .into_iter()
+                    .map(|start| {
+                        // Normalize once per column across all worker bands. Gaps keep
+                        // the height sentinel and never contribute coverage.
+                        let start = start.max((lane.lane_top * density).ceil() as u16);
+                        let scale = if fade_fill {
+                            peak / (bottom - f32::from(start)).max(1.)
+                        } else {
+                            peak
+                        };
+                        FillColumn { start, scale }
+                    })
+                    .collect()
             } else {
                 Vec::new()
             };
             prepared.push(PreparedLane {
-                fill_starts,
+                fill_columns,
                 segments,
                 dots,
-                color: hsla_to_rgba_u8(lane.color),
+                color,
                 half_width,
-                fill_alpha: lane.fill.clamp(0., 1.),
                 lane_top_px: lane.lane_top * density,
-                lane_bottom_px: lane.lane_bottom * density,
+                lane_bottom_px: bottom,
             });
         }
     }
@@ -354,7 +373,44 @@ fn rasterize(
         let band_top = first_y as f32;
         let band_bottom = (first_y + rows) as f32;
 
-        for (lane_index, lane) in prepared.iter().enumerate() {
+        // Fill all lanes before stroking to preserve trace contrast in overlays.
+        for lane in &prepared {
+            if cancelled.load(Ordering::Relaxed) {
+                return;
+            }
+            if lane.fill_columns.is_empty()
+                || lane.lane_bottom_px <= band_top || lane.lane_top_px >= band_bottom
+            {
+                continue;
+            }
+            let [r, g, b, _] = lane.color;
+            let end = (lane.lane_bottom_px.floor() as usize).min(first_y + rows);
+            for iy in first_y.max(lane.lane_top_px.ceil() as usize)..end {
+                let depth = if fade_fill { lane.lane_bottom_px - (iy as f32 + 0.5) } else { 1.0 };
+                let off = (iy - first_y) * row_bytes;
+                let row = &mut band[off..off + row_bytes];
+                let y = iy as u16;
+                if coverage_rgb.is_some() {
+                    let factor = depth * 255.;
+                    for (px, col) in row.iter_mut().zip(&lane.fill_columns) {
+                        if y >= col.start {
+                            *px = (*px).max((factor * col.scale + 0.5) as u8);
+                        }
+                    }
+                } else {
+                    for (px, col) in row.as_chunks_mut::<4>().0.iter_mut().zip(&lane.fill_columns) {
+                        if y >= col.start {
+                            let cov = depth * col.scale;
+                            if cov >= 0.5 / 255. {
+                                blend_pixel(px, 0, false, r, g, b, cov);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        for lane in &prepared {
             if cancelled.load(Ordering::Relaxed) {
                 return;
             }
@@ -369,76 +425,6 @@ fn rasterize(
             let r = lane.color[0];
             let g = lane.color[1];
             let b = lane.color[2];
-
-            // Optional subtle area fill underneath segments in this band.
-            // Collapse segments into one minimum top Y per pixel column so overlapping
-            // micro-segments never double-blend stripes and vertical segments leave no holes.
-            if lane.fill_alpha > 0.0 && !lane.segments.is_empty() {
-                let fill_base = lane.fill_alpha * alpha_scale;
-                let lane_span = (lane.lane_bottom_px - lane.lane_top_px).max(1.0);
-                let y_end_base = (lane.lane_bottom_px.floor() as isize)
-                    .clamp(first_y as isize, (first_y + rows) as isize)
-                    as usize;
-                for iy in first_y..y_end_base {
-                    let cy = iy as f32 + 0.5;
-                    let grad = if fade_fill {
-                        ((lane.lane_bottom_px - cy) / lane_span).clamp(0., 1.)
-                    } else {
-                        1.
-                    };
-                    let cov = (fill_base * grad).clamp(0., 1.);
-                    if cov <= 0.004 {
-                        continue;
-                    }
-                    let row_off = (iy - first_y) * row_bytes;
-                    if coverage_rgb.is_some() {
-                        let alpha = (cov * 255. + 0.5).clamp(0., 255.) as u8;
-                        let dst = &mut band[row_off..row_off + pw];
-                        let y = iy as u16;
-                        if lane_index == 0 {
-                            // The first lane has no previous coverage to blend.
-                            for (px, &start) in dst.iter_mut().zip(&lane.fill_starts) {
-                                *px = if y >= start { alpha } else { 0 };
-                            }
-                        } else {
-                            for (px, &start) in dst.iter_mut().zip(&lane.fill_starts) {
-                                if y >= start {
-                                    *px = (*px).max(alpha);
-                                }
-                            }
-                        }
-                    } else if lane_index == 0 {
-                        // Straight BGRA over a transparent row retains the source
-                        // RGB. Compute the gradient alpha just once per row.
-                        let pixel = [b, g, r, (cov * 255. + 0.5) as u8];
-                        let dst = &mut band[row_off..row_off + row_bytes];
-                        for (dst, &start) in dst.as_chunks_mut::<4>().0.iter_mut().zip(&lane.fill_starts) {
-                            if iy >= usize::from(start) {
-                                *dst = pixel;
-                            }
-                        }
-                    } else {
-                        // A gradient row has a constant source. Neighbouring
-                        // pixels often share the same background from earlier
-                        // lanes, so reuse that exact straight-alpha blend.
-                        let dst = &mut band[row_off..row_off + row_bytes];
-                        let mut previous = [0; 4];
-                        let mut blended = [b, g, r, (cov * 255. + 0.5) as u8];
-                        for (dst, &start) in dst.as_chunks_mut::<4>().0.iter_mut().zip(&lane.fill_starts) {
-                            if iy < usize::from(start) {
-                                continue;
-                            }
-                            if *dst == previous {
-                                *dst = blended;
-                            } else {
-                                previous = *dst;
-                                blend_pixel(dst, 0, false, r, g, b, cov);
-                                blended = *dst;
-                            }
-                        }
-                    }
-                }
-            }
 
             // Anti-aliased round-cap segments.
             for seg in &lane.segments {

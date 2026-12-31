@@ -543,11 +543,18 @@ impl Console {
         .detach()
     }
 }
+pub struct Replay {
+    pub channels: Vec<(u64, Series)>,
+    pub playhead: std::rc::Rc<std::cell::Cell<Instant>>,
+    pub bounds: (Instant, Instant),
+}
+
 impl watch::Session {
     pub fn reports(&self) -> &[(u64, Series)] {
         self.trend
             .frozen
             .as_deref()
+            .or_else(|| self.replay.as_ref().map(|r| r.channels.as_slice()))
             .or_else(|| self.worker.as_ref().map(|w| w.numeric.as_slice()))
             .unwrap_or_default()
     }
@@ -555,7 +562,7 @@ impl watch::Session {
         self.reports().iter().find(|v| v.0 == id).map(|v| &v.1)
     }
     pub fn hold(&mut self) {
-        if self.trend.frozen.is_none() {
+        if self.replay.is_none() && self.trend.frozen.is_none() {
             self.trend.frozen = Some(self.reports().to_vec())
         }
         self.trend.locked = true
@@ -578,6 +585,7 @@ impl watch::Session {
             .filter_map(|(_, s)| s.points.front().map(|p| p.hit.time))
             .min()
             .unwrap_or(end);
+        let (first, end) = self.replay.as_ref().map_or((first, end), |r| r.bounds);
         let max_span = end
             .saturating_duration_since(first)
             .max(Duration::from_millis(10));
@@ -598,6 +606,12 @@ impl watch::Session {
             return Some(v);
         }
         let span = Duration::from_secs(SPANS[self.trend.span]);
+        if let Some(file) = &self.replay {
+            let (start, end) = file.bounds;
+            let span = span.min(end - start);
+            let right = (file.playhead.get() + span / 2).clamp(start + span, end);
+            return Some((right - span, right));
+        }
         let end = self.end_point()?.hit.time;
         let end = if let Some(c) = self.trend.cursor.filter(|_| {
             self.trend.locked
@@ -627,6 +641,10 @@ impl watch::Session {
         };
         let Some(s) = self.series(id) else { return };
         let index = self.trend.cursor.and_then(|c| {
+            if self.replay.is_some() {
+                let i = s.points.partition_point(|p| p.record < c.record);
+                return (i < s.points.len()).then_some(i);
+            }
             s.points
                 .iter()
                 .position(|p| p.hit.end == c.hit.end && p.hit.tx == c.hit.tx)

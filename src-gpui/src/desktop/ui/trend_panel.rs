@@ -2,6 +2,11 @@ use super::super::trend::*;
 use super::*;
 use serial_core::numeric::{Sample, Series};
 use simulation::clock_text;
+
+fn trend_time(offline: bool, ms: u64) -> String {
+    if offline { offline::player::duration(ms as f64) } else { clock_text(ms) }
+}
+
 pub(super) fn color(p: Palette, group: &str) -> Hsla {
     let i = match group {
         "volt" => 0,
@@ -870,7 +875,7 @@ pub(super) fn plot(
     series: &Series,
     r: WindowRange,
     limits: Option<(f64, f64)>,
-    overlay: Option<(&Trend, u64, Option<(f64,f64)>,bool)>,
+    overlay: Option<(&Trend, u64, Option<(f64,f64)>, bool, usize)>,
     interval: Option<WindowRange>,
     sync_time: Option<Instant>,
     trigger_overlay: Option<(Option<f64>, Option<Instant>)>,
@@ -889,9 +894,10 @@ pub(super) fn plot(
     };
     let trend = overlay.map(|v| v.0);
     let (lo, hi) = overlay
-        .and_then(|(t,id,scale,_)|scale.or_else(||t.scales.get(&id).copied()))
+        .and_then(|(t,id,scale,..)|scale.or_else(||t.scales.get(&id).copied()))
         .unwrap_or(limits);
     let secondary=overlay.is_some_and(|v|v.3);
+    let fill_opacity = charts::waveform_fill(p.dark, overlay.map_or(1, |v| v.4));
     let points = &series.points;
     let evicted = series.evicted;
     let norm = move |v| normalized(v, lo, hi);
@@ -940,7 +946,7 @@ pub(super) fn plot(
                     width.to_bits().hash(&mut h);
                     height.to_bits().hash(&mut h);
                     density.to_bits().hash(&mut h);
-                    secondary.hash(&mut h);
+                    fill_opacity.to_bits().hash(&mut h);
                     small.hash(&mut h);
                     color.h.to_bits().hash(&mut h);
                     color.s.to_bits().hash(&mut h);
@@ -981,7 +987,7 @@ pub(super) fn plot(
                             pad_fraction: 0.08,
                             color,
                             stroke: 1.6,
-                            fill: if secondary {0.} else if small { 0.14 } else { 0.08 },
+                            fill: fill_opacity,
                         }]
                     } else {
                         Vec::new()
@@ -1245,13 +1251,40 @@ pub(super) fn plot(
 }
 
 impl Console {
+    pub(in crate::desktop) fn trend_log(&self) -> Entity<Lab> {
+        if self.offline.visible && let Some(v) = &self.offline.view {
+            return v.trend_log.clone();
+        }
+        self.log()
+    }
+
+    pub(in crate::desktop) fn trend_change(&self, cx:&mut Context<Self>, change:impl FnOnce(&mut watch::Session)) {
+        if !self.offline.visible {return self.watch_change(cx,change)}
+        if let Some(v)=&self.offline.view {
+            v.trend_log.update(cx, |l,cx| {
+                change(&mut l.sim_mut().watch);
+                cx.notify();
+            });
+            self.regions.waveforms(cx);
+            cx.notify();
+        }
+    }
+
+    fn trend_readings(&mut self, show:bool) {
+        if self.offline.visible {
+            if let Some(v)=&mut self.offline.view {v.readings=show;}
+        } else {
+            self.pane=show.then_some(Pane::Stats);
+        }
+    }
+
     pub(super) fn trend_height(&self,h:f32,cx:&App)->f32 {
-        let t=&self.tab().log.read(cx).sim().watch.trend;
-        let reserved = self.expanded + 340.;
+        let t=&self.trend_log().read(cx).sim().watch.trend;
+        let reserved = if self.offline.visible { 350. } else { self.expanded + 340. };
         safe_trend_height(t.height, h, reserved)
     }
     pub(super) fn trend_view(&self, p: Palette, width: f32, h: f32, cx: &Context<Self>) -> Div {
-        let l = self.tab().log.read(cx);
+        let l = self.trend_log().read(cx);
         let a = &l.sim().watch;
         let t = &a.trend;
         let sync_sample = l.analysis().selected.and_then(|row| {
@@ -1291,7 +1324,8 @@ impl Console {
                     })
             }
         });
-        let sync_time = sync_sample.map(|s| s.hit.time);
+        let offline = a.replay.is_some();
+        let sync_time = a.replay.as_ref().map(|file|file.playhead.get()).or_else(||sync_sample.map(|s|s.hit.time));
         let focus = t.focus;
         let mut body = div()
             .flex()
@@ -1334,7 +1368,7 @@ impl Console {
                 .child(sep(p))
         }
         bar = bar.child(choices(
-            self.log(),
+            self.trend_log(),
             btn(
                 "nspan",
                 t.view.map_or_else(
@@ -1346,7 +1380,7 @@ impl Console {
             t.span,
             cx,
             |s, i, _, cx| {
-                s.watch_change(cx, |a| {
+                s.trend_change(cx, |a| {
                     a.trend.span = i;
                     a.trend.view = None;
                     if a.trend.range_mode {
@@ -1357,14 +1391,14 @@ impl Console {
         ));
         bar = bar
             .child(choices(
-                self.log(),
+                self.trend_log(),
                 btn("ntrack", if t.single||t.lanes.solo.is_some() {"单通道"}else{"布局"}),
                 ["通道与排序…","全部独立","自动叠加（双轴）","按单位分组","恢复分组"].map(String::from).into_iter()
                  .chain(t.channels.iter().map(|c|format!("单独观察 · {}",c.map.name))).collect(),
                 t.channels.iter().position(|c|Some(c.map.id)==t.lanes.solo).map_or(usize::MAX,|j|j+5),
                 cx,|s,i,w,cx|{
                     let Some(i)=i.checked_sub(1) else{return s.track_config(lanes::Source::Text,w,cx)};
-                    s.watch_change(cx,|a|{
+                    s.trend_change(cx,|a|{
                     let t=&mut a.trend;t.single=false;
                     if i<3 {t.lanes.preset(&lanes::signals(t),i)}
                     t.lanes.solo=i.checked_sub(4).and_then(|j|t.channels.get(j)).map(|c|c.map.id);
@@ -1398,7 +1432,7 @@ impl Console {
                     .tooltip("将波形视口居中至当前日志选中行（不自动打断当前缩放）")
                     .on_click(cx.listener(move |s, _, w, cx| {
                         s.rate_focus.focus(w, cx);
-                        s.watch_change(cx, |a| {
+                        s.trend_change(cx, |a| {
                             let span = a
                                 .trend
                                 .view
@@ -1423,7 +1457,7 @@ impl Console {
                 .on_click(cx.listener(|s, _, _, cx| s.trend_resume(cx))),
             )
         } else if width > 820. {
-            bar = bar.child(div().text_color(p.good).child("实时跟随"))
+            bar = bar.child(div().text_color(p.good).child(if offline {"回放时间"} else {"实时跟随"}))
         }
         bar = bar
             .child(
@@ -1440,7 +1474,7 @@ impl Console {
                     p,
                 )
                 .on_click(cx.listener(|s, _, _, cx| {
-                    s.watch_change(cx, |a| {
+                    s.trend_change(cx, |a| {
                         a.trend.pair = None;
                         a.trend.range_mode = false;
                         a.trend.clear_markers()
@@ -1450,10 +1484,9 @@ impl Console {
             .child(
                 mark(btn("ninterval", "区间"), t.range_mode, p).on_click(cx.listener(
                     |s, _, w, cx| {
-                        s.pane =
-                            (f32::from(w.viewport_size().width) >= 1200.).then_some(Pane::Stats);
+                        s.trend_readings(f32::from(w.viewport_size().width)>=1200.);
                         s.rate_focus.focus(w, cx);
-                        s.log().update(cx, |l, cx| {
+                        s.trend_log().update(cx, |l, cx| {
                             let sim = l.sim_mut();
                             sim.monitor.page = 2;
                             sim.watch.trend.clear_markers();
@@ -1469,10 +1502,9 @@ impl Console {
             .child(
                 mark(btn("ndual", "A/B"), t.pair.is_some(), p).on_click(cx.listener(
                     |s, _, w, cx| {
-                        s.pane =
-                            (f32::from(w.viewport_size().width) >= 1200.).then_some(Pane::Stats);
+                        s.trend_readings(f32::from(w.viewport_size().width)>=1200.);
                         s.rate_focus.focus(w, cx);
-                        s.log().update(cx, |l, cx| {
+                        s.trend_log().update(cx, |l, cx| {
                             let sim = l.sim_mut();
                             sim.monitor.page = 2;
                             let t = &mut sim.watch.trend;
@@ -1485,6 +1517,7 @@ impl Console {
                     },
                 )),
             )
+            .when(!offline, |b| b
             .child(
                 mark(
                     btn(
@@ -1503,7 +1536,7 @@ impl Console {
                 )
                 .on_click(cx.listener(|s, _, w, cx| {
                     let seed = {
-                        let a = &s.tab().log.read(cx).sim().watch;
+                        let a = &s.trend_log().read(cx).sim().watch;
                         let t = &a.trend;
                         (!t.trigger_open && t.trigger_inputs.is_none()).then(|| {
                             t.trigger_channel
@@ -1521,7 +1554,7 @@ impl Console {
                             practical::field("32", w, cx),
                         ]
                     });
-                    s.log().update(cx, |l, cx| {
+                    s.trend_log().update(cx, |l, cx| {
                         let t = &mut l.sim_mut().watch.trend;
                         t.trigger_open ^= true;
                         t.trigger_note.clear();
@@ -1549,13 +1582,13 @@ impl Console {
                 )
                 .on_click(cx.listener(|s, _, w, cx| {
                     let need_inputs = {
-                        let t = &s.tab().log.read(cx).sim().watch.trend;
+                        let t = &s.trend_log().read(cx).sim().watch.trend;
                         !t.derived_open && t.derived_inputs.is_none()
                     };
                     let inputs = need_inputs.then(|| {
                         [practical::field("0.2", w, cx), practical::field("", w, cx)]
                     });
-                    s.log().update(cx, |l, cx| {
+                    s.trend_log().update(cx, |l, cx| {
                         let t = &mut l.sim_mut().watch.trend;
                         t.derived_open ^= true;
                         t.derived_note.clear();
@@ -1581,6 +1614,7 @@ impl Console {
                     cx.notify();
                 })),
             )
+            )
             .child(
                 btn(
                     "nfocus",
@@ -1592,10 +1626,9 @@ impl Console {
                 )
                 .on_click(cx.listener(
                     |s, _, w, cx| {
-                        s.pane =
-                            (f32::from(w.viewport_size().width) >= 1200.).then_some(Pane::Stats);
+                        s.trend_readings(f32::from(w.viewport_size().width)>=1200.);
                         s.rate_focus.focus(w, cx);
-                        s.log().update(cx, |l, cx| {
+                        s.trend_log().update(cx, |l, cx| {
                             let sim = l.sim_mut();
                             sim.monitor.page = 2;
                             sim.watch.trend.focus = !sim.watch.trend.focus;
@@ -1607,19 +1640,19 @@ impl Console {
             )
             .child(
                 tool("nclose", I::X, "收起曲线").on_click(cx.listener(|s, _, _, cx| {
-                    s.watch_change(cx, |a| {
+                    s.trend_change(cx, |a| {
                         a.trend.reset();
                         a.trend.open = false;
                         a.trend.focus = false
                     })
                 })),
             );
-        if self.pane != Some(Pane::Stats) {
+        if offline || self.pane != Some(Pane::Stats) {
             bar = bar.child(
                 btn("trend-readings", "读数").on_click(cx.listener(|s, _, w, cx| {
-                    s.pane = Some(Pane::Stats);
+                    s.trend_readings(true);
                     s.rate_focus.focus(w, cx);
-                    s.log().update(cx, |l, cx| {
+                    s.trend_log().update(cx, |l, cx| {
                         l.sim_mut().monitor.page = 2;
                         cx.notify()
                     });
@@ -1642,13 +1675,13 @@ impl Console {
             let mut trig_bar = band(p, 32.)
                 .gap_1()
                 .child(choices(
-                    self.log(),
+                    self.trend_log(),
                     btn("ntrig-ch", ch_label),
                     ch_names,
                     ch_idx,
                     cx,
                     |s, i, _, cx| {
-                        s.watch_change(cx, |a| {
+                        s.trend_change(cx, |a| {
                             if let Some(c) = a.trend.channels.get(i) {
                                 a.trend.trigger_channel = Some(c.map.id);
                             }
@@ -1656,13 +1689,13 @@ impl Console {
                     },
                 ))
                 .child(choices(
-                    self.log(),
+                    self.trend_log(),
                     btn("ntrig-kind", kinds[t.trigger_kind.min(2)]),
                     kinds.map(String::from).to_vec(),
                     t.trigger_kind.min(2),
                     cx,
                     |s, i, _, cx| {
-                        s.watch_change(cx, |a| a.trend.trigger_kind = i);
+                        s.trend_change(cx, |a| a.trend.trigger_kind = i);
                     },
                 ));
             if let Some(inputs) = &t.trigger_inputs {
@@ -1684,7 +1717,7 @@ impl Console {
                             .text_color(p.accent)
                             .tooltip("解除本次冻结并等待下一次异常命中")
                             .on_click(cx.listener(|s, _, _, cx| {
-                                s.watch_change(cx, |a| {
+                                s.trend_change(cx, |a| {
                                     a.trend.reset();
                                     let cfg = a.num_trigger;
                                     a.set_numeric_trigger(cfg);
@@ -1697,7 +1730,7 @@ impl Console {
                     btn("ntrig-stop", "停止触发")
                         .text_color(p.bad)
                         .on_click(cx.listener(|s, _, _, cx| {
-                            s.watch_change(cx, |a| a.set_numeric_trigger(None));
+                            s.trend_change(cx, |a| a.set_numeric_trigger(None));
                         })),
                 );
             } else {
@@ -1756,7 +1789,7 @@ impl Console {
             let mut d_bar = band(p, 32.)
                 .gap_1()
                 .child(choices(
-                    self.log(),
+                    self.trend_log(),
                     btn("nderived-op", serial_core::dsp::DerivedOp::NAMES[op_idx]),
                     serial_core::dsp::DerivedOp::NAMES
                         .map(String::from)
@@ -1764,7 +1797,7 @@ impl Console {
                     op_idx,
                     cx,
                     |s, i, w, cx| {
-                        s.log().update(cx, |l, cx| {
+                        s.trend_log().update(cx, |l, cx| {
                             let t = &mut l.sim_mut().watch.trend;
                             t.derived_op = i;
                             if let Some(inp) = &t.derived_inputs {
@@ -1780,13 +1813,13 @@ impl Console {
                 ))
                 .child(div().text_size(px(12.)).text_color(p.sub).child("A"))
                 .child(choices(
-                    self.log(),
+                    self.trend_log(),
                     btn("nderived-a", ch_names[idx_a].clone()),
                     ch_names.clone(),
                     idx_a,
                     cx,
                     |s, i, _, cx| {
-                        s.watch_change(cx, |a| {
+                        s.trend_change(cx, |a| {
                             if let Some(c) = a.trend.channels.get(i) {
                                 a.trend.derived_a = Some(c.map.id);
                             }
@@ -1797,13 +1830,13 @@ impl Console {
                 d_bar = d_bar
                     .child(div().text_size(px(12.)).text_color(p.sub).child("B"))
                     .child(choices(
-                        self.log(),
+                        self.trend_log(),
                         btn("nderived-b", ch_names[idx_b].clone()),
                         ch_names,
                         idx_b,
                         cx,
                         |s, i, _, cx| {
-                            s.watch_change(cx, |a| {
+                            s.trend_change(cx, |a| {
                                 if let Some(c) = a.trend.channels.get(i) {
                                     a.trend.derived_b = Some(c.map.id);
                                 }
@@ -1842,12 +1875,12 @@ impl Console {
             }
             body = body.child(d_bar);
         }
-        if focus {
+        if focus && !offline {
             body = body.child(
                 band(p, 30.)
                     .child("每通道")
                     .child(choices(
-                        self.log(),
+                        self.trend_log(),
                         btn("history", capacity_label(t.capacity, t.custom_limit)),
                         ["4 K", "64 K", "128 K", "256 K", "自定义"]
                             .map(str::to_string)
@@ -1857,10 +1890,10 @@ impl Console {
                         |s, i, w, cx| {
                             if i == 4 {
                                 let field = practical::field("65536", w, cx);
-                                s.watch_change(cx, |a| a.trend.edit_limit = Some(field));
+                                s.trend_change(cx, |a| a.trend.edit_limit = Some(field));
                                 return;
                             }
-                            s.watch_change(cx, |a| {
+                            s.trend_change(cx, |a| {
                                 a.trend.edit_limit = None;
                                 a.trend.capacity = i;
                                 if let Some(w) = &mut a.worker {
@@ -1885,7 +1918,7 @@ impl Console {
                             .child(btn("cap-apply", "应用").disabled(!ok).on_click(cx.listener(
                                 move |s, _, _, cx| {
                                     if ok {
-                                        s.watch_change(cx, |a| {
+                                        s.trend_change(cx, |a| {
                                             a.trend.custom_limit = limit;
                                             a.trend.capacity = 4;
                                             a.trend.edit_limit = None;
@@ -1897,7 +1930,7 @@ impl Console {
                                 },
                             )))
                             .child(btn("cap-cancel", "取消").on_click(cx.listener(
-                                |s, _, _, cx| s.watch_change(cx, |a| a.trend.edit_limit = None),
+                                |s, _, _, cx| s.trend_change(cx, |a| a.trend.edit_limit = None),
                             ))),
                     )
             }
@@ -1943,6 +1976,10 @@ impl Console {
             let Some(v) = a.series(id) else { continue };
             let selected = match t.cursor {
                 Some(c) => aligned(&v.points, c),
+                    None if offline => {
+                        let at = v.points.partition_point(|s| Some(s.hit.time) <= sync_time);
+                        at.checked_sub(1).and_then(|j| v.points.get(j)).copied().ok_or("尚无样本")
+                    }
                 None => v.points.back().copied().ok_or("无样本"),
             };
             let is_derived = a.derived.iter().any(|d| d.id == id);
@@ -2002,7 +2039,7 @@ impl Console {
                         Some(_) => 5,
                     };
                     label = label.child(choices(
-                        self.log(),
+                        self.trend_log(),
                         btn(
                             ("scale", id as usize),
                             if t.scales.contains_key(&id) {
@@ -2022,10 +2059,10 @@ impl Console {
                                     practical::field(&lo.to_string(), w, cx),
                                     practical::field(&hi.to_string(), w, cx),
                                 ];
-                                s.watch_change(cx, |a| a.trend.edit_scale = Some((id, fields)));
+                                s.trend_change(cx, |a| a.trend.edit_scale = Some((id, fields)));
                                 return;
                             }
-                            s.watch_change(cx, |a| {
+                            s.trend_change(cx, |a| {
                                 a.trend.edit_scale = None;
                                 if i == 0 {
                                     a.trend.scales.remove(&id);
@@ -2050,15 +2087,15 @@ impl Console {
                     ))
                     .text_color(p.sub),
                 )
-                .when(is_derived, |r| {
+                .when(is_derived || offline, |r| {
                     r.child(
                         Button::new(("ndrop-inline", id as usize))
                             .small()
                             .ghost()
                             .icon(icon(I::X))
-                            .tooltip("移除衍生通道")
+                            .tooltip(if offline {"移除通道"} else {"移除衍生通道"})
                             .on_click(cx.listener(move |s, _, _, cx| {
-                                s.watch_change(cx, |a| a.remove(id));
+                                s.trend_change(cx, |a| a.remove(id));
                             })),
                     )
                 })
@@ -2095,7 +2132,7 @@ impl Console {
                 None
             };
             if limits.is_some(){
-                stack=stack.child(plot(charts::hash_id("trend-lane",id),v,r,limits,Some((t,id,scale,j>0)),if id==chosen {t.range}else{None},sync_time,trigger_overlay,p,tone,false).absolute().inset_0());
+                stack=stack.child(plot(charts::hash_id("trend-lane",id),v,r,limits,Some((t,id,scale,j>0,group.len())),if id==chosen {t.range}else{None},sync_time,trigger_overlay,p,tone,false).absolute().inset_0());
             }
             }
             let id=chosen;
@@ -2120,7 +2157,7 @@ impl Console {
                                 .on_click(cx.listener(
                                     move |s, _, _, cx| {
                                         if ok {
-                                            s.watch_change(cx, |a| {
+                                            s.trend_change(cx, |a| {
                                                 a.trend.scales.insert(id, (lo, hi));
                                                 a.trend.edit_scale = None
                                             })
@@ -2138,7 +2175,7 @@ impl Console {
                         })
                         .child(
                             btn(("cancel-scale", id as usize), "取消").on_click(cx.listener(
-                                |s, _, _, cx| s.watch_change(cx, |a| a.trend.edit_scale = None),
+                                |s, _, _, cx| s.trend_change(cx, |a| a.trend.edit_scale = None),
                             )),
                         ),
                 );
@@ -2180,23 +2217,23 @@ impl Console {
                 let begin = (at + Duration::from_secs_f32(shift.max(0.)))
                     .checked_sub(Duration::from_secs_f32(zoom * frac + (-shift).max(0.)))
                     .unwrap_or(r.0);
-                s.watch_change(cx, |a| a.browse(begin, Duration::from_secs_f32(zoom)));
+                s.trend_change(cx, |a| a.browse(begin, Duration::from_secs_f32(zoom)));
                 cx.stop_propagation()
             }))
             .on_mouse_down(
                 MouseButton::Middle,
                 cx.listener(move |s, e: &MouseDownEvent, _, cx| {
                     let at = mid(e.position.x, e.position.y).0;
-                    s.watch_change(cx, |a| a.trend.pan = Some((at, r)))
+                    s.trend_change(cx, |a| a.trend.pan = Some((at, r)))
                 }),
             )
             .on_mouse_up(
                 MouseButton::Middle,
-                cx.listener(|s, _, _, cx| s.watch_change(cx, |a| a.trend.pan = None)),
+                cx.listener(|s, _, _, cx| s.trend_change(cx, |a| a.trend.pan = None)),
             )
             .on_mouse_up_out(
                 MouseButton::Middle,
-                cx.listener(|s, _, _, cx| s.watch_change(cx, |a| a.trend.pan = None)),
+                cx.listener(|s, _, _, cx| s.trend_change(cx, |a| a.trend.pan = None)),
             )
             .cursor_pointer()
             .child(
@@ -2219,18 +2256,19 @@ impl Console {
                 cx.listener(move |s, e: &MouseDownEvent, w, cx| {
                     s.rate_focus.focus(w, cx);
                     s.point_at(id, down(e.position.x, e.position.y), true, cx);
-                    if e.click_count >= 2 && s.log().read(cx).sim().watch.trend.pair.is_none() {
+                        let t = &s.trend_log().read(cx).sim().watch.trend;
+                        if t.pair.is_none() && (e.click_count >= 2 || (s.offline.visible && !t.range_mode && !t.focus)) {
                         s.trend_jump(cx)
                     }
                 }),
             )
             .on_mouse_move(cx.listener(move |s, e: &MouseMoveEvent, _, cx| {
                 let hit = pos(e.position.x, e.position.y);
-                if let Some((anchor, _)) = s.log().read(cx).sim().watch.trend.pan {
+                if let Some((anchor, _)) = s.trend_log().read(cx).sim().watch.trend.pan {
                     let begin = (r.0 + anchor.saturating_duration_since(hit.0))
                         .checked_sub(hit.0.saturating_duration_since(anchor))
                         .unwrap_or(r.0);
-                    s.watch_change(cx, |a| a.browse(begin, r.1 - r.0))
+                    s.trend_change(cx, |a| a.browse(begin, r.1 - r.0))
                 } else {
                     s.point_at(id, hit, false, cx)
                 }
@@ -2275,7 +2313,7 @@ impl Console {
                     .flex_shrink_0()
                     .child(
                         btn("overview", "全部").on_click(cx.listener(move |s, _, _, cx| {
-                            s.watch_change(cx, |a| a.browse(full.0, full.1 - full.0))
+                            s.trend_change(cx, |a| a.browse(full.0, full.1 - full.0))
                         })),
                     )
                     .child(
@@ -2284,7 +2322,7 @@ impl Console {
                             v,
                             full,
                             v.points.plot_limits(full),
-                            Some((t, t.active().unwrap(),None,false)),
+                            Some((t, t.active().unwrap(),None,false,1)),
                             Some(r),
                             sync_time,
                             None,
@@ -2317,7 +2355,7 @@ impl Console {
                                 } else {
                                     0
                                 };
-                                s.watch_change(cx, |a| {
+                                s.trend_change(cx, |a| {
                                     if e.click_count >= 2 {
                                         a.browse(full.0, full.1.saturating_duration_since(full.0));
                                         return;
@@ -2334,7 +2372,7 @@ impl Console {
                             }),
                         )
                         .on_mouse_move(cx.listener(move |s, e: &MouseMoveEvent, _, cx| {
-                            let Some((lo, hi, edge)) = s.log().read(cx).sim().watch.trend.navigator
+                            let Some((lo, hi, edge)) = s.trend_log().read(cx).sim().watch.trend.navigator
                             else {
                                 return;
                             };
@@ -2344,7 +2382,7 @@ impl Console {
                                     ((f32::from(e.position.x) - x) / w.max(1.)).clamp(0., 1.),
                                 );
                             let nav_span = hi.saturating_duration_since(lo);
-                            s.watch_change(cx, |a| match edge {
+                            s.trend_change(cx, |a| match edge {
                                 1 => a.browse(at.min(hi), hi.saturating_duration_since(at)),
                                 2 => a.browse(lo, at.saturating_duration_since(lo)),
                                 _ => a.browse(
@@ -2356,14 +2394,14 @@ impl Console {
                         .on_mouse_up(
                             MouseButton::Left,
                             cx.listener(|s, _, _, cx| {
-                                s.watch_change(cx, |a| a.trend.navigator = None)
+                                s.trend_change(cx, |a| a.trend.navigator = None)
                             }),
                         )
                         .on_mouse_up_out(
                             MouseButton::Left,
                             cx.listener(|s, _, _, cx| {
-                                if s.log().read(cx).sim().watch.trend.navigator.is_some() {
-                                    s.watch_change(cx, |a| a.trend.navigator = None)
+                                if s.trend_log().read(cx).sim().watch.trend.navigator.is_some() {
+                                    s.trend_change(cx, |a| a.trend.navigator = None)
                                 }
                             }),
                         ),
@@ -2381,11 +2419,12 @@ impl Console {
             let span = r.1.saturating_duration_since(r.0);
             for i in 0..=4 {
                 let at = r.0 + span.mul_f32(i as f32 / 4.);
-                let ms = end
-                    .hit
-                    .ms
-                    .saturating_sub(end.hit.time.saturating_duration_since(at).as_millis() as u64);
-                labels = labels.child(mono(clock_text(ms)))
+                let ms = if let Some(file) = &a.replay {
+                    at.saturating_duration_since(file.bounds.0).as_millis() as u64
+                } else {
+                    end.hit.ms.saturating_sub(end.hit.time.saturating_duration_since(at).as_millis() as u64)
+                };
+                labels = labels.child(mono(trend_time(offline, ms)))
             }
         }
         if focus {
@@ -2394,7 +2433,7 @@ impl Console {
                     row().justify_center().flex_shrink_0().child(
                         mono(t.cursor.map_or_else(
                             || "移动鼠标查看读数".into(),
-                            |cur| clock_text(cur.hit.ms),
+                            |cur| trend_time(offline, cur.hit.ms),
                         ))
                         .px_2()
                         .bg(if t.cursor.is_some() { p.ink } else { p.bg })
@@ -2411,9 +2450,9 @@ impl Console {
             band(p, 30.)
                 .text_size(px(12.))
                 .child(if let Some(cur) = t.cursor {
-                    mono(clock_text(cur.hit.ms)).text_color(p.accent)
+                    mono(trend_time(offline, cur.hit.ms)).text_color(p.accent)
                 } else {
-                    mono("UTC")
+                    mono(if offline {"回放时间"} else {"UTC"})
                 })
                 .child(if a.num_trigger_hit.is_some_and(|h| h.frozen) {
                     div()
@@ -2434,15 +2473,15 @@ impl Console {
                 } else if a.num_trigger.is_some() {
                     div().text_color(p.accent).child("数值触发已武装 · 等待异常命中")
                 } else {
-                    div().child("单击锁定游标，双击定位原文")
+                    div().child(if offline && !focus {"单击曲线定位原文"} else {"单击锁定游标，双击定位原文"})
                 })
                 .child(spacer())
                 .child(summary),
         )
     }
     fn point_at(&self, id: u64, (at, tol, limits): ChartHit, down: bool, cx: &mut Context<Self>) {
-        let prev_sel = self.tab().log.read(cx).sim().watch.trend.selected;
-        let a = &self.tab().log.read(cx).sim().watch;
+        let prev_sel = self.trend_log().read(cx).sim().watch.trend.selected;
+        let a = &self.trend_log().read(cx).sim().watch;
         let t = &a.trend;
         if (t.drag.is_some() || (t.pair.is_some() && t.cursor.is_some())) && t.active() != Some(id)
         {
@@ -2479,7 +2518,18 @@ impl Console {
         {
             return;
         }
-        self.watch_change(cx, |a| {
+        // A hover changes only the cursor and its readings. Keep the file
+        // list, toolbar and its selection surface out of the repaint.
+        if a.replay.is_some() && !down && t.drag.is_none() {
+            self.trend_log().update(cx, |l,_| {
+                let t=&mut l.sim_mut().watch.trend;
+                t.cursor=Some(pt);
+                t.selected=Some(id);
+            });
+            self.regions.waveforms(cx);
+            return;
+        }
+        self.trend_change(cx, |a| {
             if down {
                 a.hold();
                 if let Some(pair) = &mut a.trend.pair {
@@ -2512,37 +2562,48 @@ impl Console {
                 t.range = Some((x.min(y), x.max(y)))
             }
         });
-        if down && prev_sel != Some(id) && self.tab().log.read(cx).sim().watch.trend.fft_open {
+        if down && prev_sel != Some(id) && self.trend_log().read(cx).sim().watch.trend.fft_open {
             self.compute_fft_async(cx);
         }
     }
     fn finish_brush(&self, cx: &mut Context<Self>) {
         let need_fft = {
-            let t = &self.tab().log.read(cx).sim().watch.trend;
+            let t = &self.trend_log().read(cx).sim().watch.trend;
             t.drag.is_some() && t.fft_open
         };
-        if self.tab().log.read(cx).sim().watch.trend.drag.is_some() {
-            self.watch_change(cx, |a| a.trend.drag = None);
+        if self.trend_log().read(cx).sim().watch.trend.drag.is_some() {
+            self.trend_change(cx, |a| a.trend.drag = None);
             if need_fft {
                 self.compute_fft_async(cx);
             }
         }
     }
     pub(in crate::desktop) fn trend_resume(&self, cx: &mut Context<Self>) {
-        self.log().update(cx, |l, cx| {
+        self.trend_log().update(cx, |l, cx| {
             let w = &mut l.sim_mut().watch;
             w.trend.reset();
             if w.num_trigger_hit.is_some_and(|h| h.frozen) {
                 let cfg = w.num_trigger;
                 w.set_numeric_trigger(cfg);
             }
-            l.resume(cx);
+            if w.replay.is_none() {l.resume(cx);}
             cx.notify()
         });
         cx.notify()
     }
-    pub(in crate::desktop) fn trend_jump(&self, cx: &mut Context<Self>) {
-        self.log().update(cx, |l, cx| {
+    pub(in crate::desktop) fn trend_jump(&mut self, cx: &mut Context<Self>) {
+        if self.offline.visible {
+            if let Some(v) = &mut self.offline.view
+                && let Some(point) = v.trend_log.read(cx).sim().watch.trend.cursor
+                && v.locate(point.record as usize)
+            {
+                v.trend_log.update(cx, |l,_|l.sim_mut().watch.trend.focus=false);
+                self.regions.waveforms(cx);
+                cx.notify();
+            }
+            return;
+        }
+        self.trend_log().update(cx, |l, cx| {
             if let Some(pt) = l.sim().watch.trend.cursor {
                 l.sim_mut().watch.trend.focus = false;
                 l.watch_locate(pt.hit, pt.len, cx)
@@ -2553,7 +2614,7 @@ impl Console {
 
     pub(in crate::desktop) fn submit_numeric_trigger(&mut self, cx: &mut Context<Self>) {
         let parsed = {
-            let l = self.tab().log.read(cx);
+            let l = self.trend_log().read(cx);
             let tr = &l.sim().watch.trend;
             let cid = tr
                 .trigger_channel
@@ -2602,7 +2663,7 @@ impl Console {
                 })
             })
         };
-        self.watch_change(cx, |a| {
+        self.trend_change(cx, |a| {
             if let Some(cfg) = parsed {
                 a.trend.reset();
                 a.trend.trigger_note.clear();
@@ -2617,7 +2678,7 @@ impl Console {
 
     pub(in crate::desktop) fn submit_derived_channel(&mut self, cx: &mut Context<Self>) {
         let req = {
-            let l = self.tab().log.read(cx);
+            let l = self.trend_log().read(cx);
             let tr = &l.sim().watch.trend;
             let op_i = tr.derived_op;
             let param = tr
@@ -2650,7 +2711,7 @@ impl Console {
                 .flatten();
             a_id.map(|a_id| (op, a_id, b_id, unit))
         };
-        self.watch_change(cx, |a| {
+        self.trend_change(cx, |a| {
             if let Some((op, a_id, b_id, unit)) = req {
                 if let Err(e) = a.add_derived(op, a_id, b_id, unit) {
                     a.trend.derived_note = e.clone();
@@ -2666,7 +2727,7 @@ impl Console {
     }
 
     fn flash_copy(&self, tag: &'static str, cx: &mut Context<Self>) {
-        let log = self.log();
+        let log = self.trend_log();
         let now = Instant::now();
         log.update(cx, |l, cx| {
             l.sim_mut().watch.trend.copy_flash = Some((tag, now));
@@ -2692,7 +2753,7 @@ impl Console {
     }
 
     pub(in crate::desktop) fn compute_fft_async(&self, cx: &mut Context<Self>) {
-        let log = self.log();
+        let log = self.trend_log();
         let req = log.update(cx, |l, cx| {
             let a = &mut l.sim_mut().watch;
             let scope = a
@@ -2716,7 +2777,7 @@ impl Console {
         let Some((rev, series, scope, window)) = req else {
             return;
         };
-        cx.spawn(async move |_, cx| {
+        cx.spawn(async move |weak, cx| {
             let result = cx
                 .background_spawn(async move {
                     serial_core::dsp::compute_fft(&series, scope, window).map(Arc::new)
@@ -2724,19 +2785,27 @@ impl Console {
                 .await;
             log.update(cx, |l, cx| {
                 let t = &mut l.sim_mut().watch.trend;
-                if t.fft_rev == rev {
+                if t.fft_rev == rev && t.fft_busy {
                     t.fft_busy = false;
                     t.fft_result = result;
                     cx.notify();
                 }
             });
+            let _ = weak.update(cx, |s,cx| {
+                if s.trend_log() == log {s.regions.waveforms(cx);}
+            });
         })
         .detach();
     }
 
-    fn trend_detail(&self, mut d: Div, p: Palette, cx: &Context<Self>) -> Div {
-        let l = self.tab().log.read(cx);
+    pub(super) fn trend_detail(&self, mut d: Div, p: Palette, cx: &Context<Self>) -> Div {
+        let l = self.trend_log().read(cx);
         let a = &l.sim().watch;
+        let offline = a.replay.is_some();
+        let time_source = if offline {"replay_ms"} else {"host_batch"};
+        if offline && !a.message.is_empty() {
+            d = d.child(div().text_color(p.sub).child(a.message.clone()));
+        }
         let t = &a.trend;
         let Some(scope) = t
             .pair
@@ -2753,7 +2822,7 @@ impl Console {
             if pair.span().is_some() {
                 bar = bar.child(btn("swap-ab", "交换").on_click(cx.listener(|s, _, w, cx| {
                     s.rate_focus.focus(w, cx);
-                    s.watch_change(cx, |a| {
+                    s.trend_change(cx, |a| {
                         if let Some(pair) = &mut a.trend.pair {
                             pair.points.swap(0, 1);
                             pair.active = 1 - pair.active
@@ -2762,13 +2831,13 @@ impl Console {
                 })));
             }
             d = d.child(bar.child(btn("clear-ab", "清除").on_click(
-                cx.listener(|s, _, _, cx| s.watch_change(cx, |a| a.trend.clear_markers())),
+                cx.listener(|s, _, _, cx| s.trend_change(cx, |a| a.trend.clear_markers())),
             )));
             d = d.child(
                 div()
                     .text_color(p.sub)
                     .text_size(px(12.))
-                    .child("上位机批次时间 UTC · 同批次不代表同步"),
+                    .child(if offline {"回放相对时间 · 对应文件源行"} else {"上位机批次时间 UTC · 同批次不代表同步"}),
             );
             for (i, pt) in pair.points.into_iter().enumerate() {
                 let label = ["A", "B"][i];
@@ -2785,24 +2854,24 @@ impl Console {
                 let mut r = row()
                     .child(
                         mark(
-                            btn(("marker", i), format!("{label}  {}", clock_text(pt.hit.ms))),
+                            btn(("marker", i), format!("{label}  {}", trend_time(offline, pt.hit.ms))),
                             i == pair.active,
                             p,
                         )
                         .on_click(cx.listener(move |s, _, w, cx| {
                             s.rate_focus.focus(w, cx);
-                            s.watch_change(cx, |a| a.trend.select_marker(i))
+                            s.trend_change(cx, |a| a.trend.select_marker(i))
                         })),
                     )
                     .child(spacer());
                 if off {
                     r = r.child("窗外")
                 }
-                d = d.child(if source(doc, total, pt).is_some() {
+                d = d.child(if offline || source(doc, total, pt).is_some() {
                     r.child(btn(("jump-marker", i), "定位原文").on_click(cx.listener(
                         move |s, _, w, cx| {
                             s.rate_focus.focus(w, cx);
-                            s.watch_change(cx, |a| a.trend.select_marker(i));
+                            s.trend_change(cx, |a| a.trend.select_marker(i));
                             s.trend_jump(cx)
                         },
                     )))
@@ -2871,7 +2940,7 @@ impl Console {
                         Err(e) => e,
                     };
                     let raw = |q: Result<Sample, &str>| {
-                        if q.is_ok_and(|v| source(doc, total, v).is_some()) {
+                        if q.is_ok_and(|v| offline || source(doc, total, v).is_some()) {
                             "available"
                         } else {
                             "unavailable"
@@ -2879,7 +2948,7 @@ impl Console {
                     };
                     let _ = write!(
                         csv,
-                        "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},host_batch,{},{},{},{}\r\n",
+                        "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{time_source},{},{},{},{}\r\n",
                         quote(&ch.map.name),
                         quote(&ch.map.unit),
                         left.hit.ms,
@@ -2936,19 +3005,19 @@ impl Console {
                 .child(spacer());
             if t.range.is_some() {
                 top = top.child(btn("clear-range", "清除区间").on_click(
-                    cx.listener(|s, _, _, cx| s.watch_change(cx, |a| a.trend.clear_markers())),
+                    cx.listener(|s, _, _, cx| s.trend_change(cx, |a| a.trend.clear_markers())),
                 ))
             } else if t.locked {
                 top =
                     top.child(btn("free-n", "解除锁定").on_click(
-                        cx.listener(|s, _, _, cx| s.watch_change(cx, |a| a.trend.reset())),
+                        cx.listener(|s, _, _, cx| s.trend_change(cx, |a| a.trend.reset())),
                     ))
             }
             d = d.child(rule(p)).child(top).child(
                 div()
                     .text_size(px(12.))
                     .text_color(p.sub)
-                    .child("上位机批次时间 · 同批次不代表同步"),
+                    .child(if offline {"回放相对时间 · 对应文件源行"} else {"上位机批次时间 · 同批次不代表同步"}),
             );
             if let Some((lo, hi)) = t.range {
                 let Some(c) = t.channels.iter().find(|c| Some(c.map.id) == t.active()) else {
@@ -3005,8 +3074,8 @@ impl Console {
                     d = d
                         .child(mono(format!(
                             "{}  →  {}",
-                            clock_text(first.hit.ms),
-                            clock_text(last.hit.ms)
+                            trend_time(offline, first.hit.ms),
+                            trend_time(offline, last.hit.ms)
                         )))
                         .child(row().child(head(c.map.name.clone())).child(spacer()).child(
                             format!("{:.3} s   ·   {} 个样本", (hi - lo).as_secs_f64(), q.count),
@@ -3036,11 +3105,11 @@ impl Console {
                             .child(spacer());
                         if let Some(pt) = point {
                             r = r.child(
-                                btn(("nextreme", i), clock_text(pt.hit.ms))
+                                btn(("nextreme", i), trend_time(offline, pt.hit.ms))
                                     .text_color(p.accent)
                                     .tooltip("定位原文")
                                     .on_click(cx.listener(move |s, _, _, cx| {
-                                        s.watch_change(cx, |a| a.trend.cursor = Some(pt));
+                                        s.trend_change(cx, |a| a.trend.cursor = Some(pt));
                                         s.trend_jump(cx)
                                     })),
                             )
@@ -3053,7 +3122,7 @@ impl Console {
                 }
             } else if let Some(c) = t.cursor {
                 d = d.child(
-                    mono(clock_text(c.hit.ms))
+                    mono(trend_time(offline, c.hit.ms))
                         .text_size(px(19.))
                         .font_weight(FontWeight::SEMIBOLD),
                 );
@@ -3079,7 +3148,17 @@ impl Console {
                 }
             }
         }
-        if let Some(pt) = t.cursor {
+        if let Some(pt) = t.cursor && offline {
+            if let Some(v)=&self.offline.view {
+                let i=pt.record as usize;
+                if let Some(r)=v.data.rows.get(i) {
+                    d=d.child(rule(p)).child(row().child(head(format!("源行 {}",v.data.row_number(i))))
+                        .child(spacer()).child(btn("replay-jump","定位原文")
+                        .on_click(cx.listener(|s,_,_,cx|s.trend_jump(cx)))))
+                        .child(mono(r.message.chars().take(240).collect::<String>()));
+                }
+            }
+        } else if let Some(pt) = t.cursor {
             d = d.child(rule(p));
             let doc = l.sim().incoming.as_ref().unwrap_or(&l.doc);
             match source(doc, a.committed.iter().sum(), pt).ok_or(if pt.split_source { "字段跨越发送记录，无法连续高亮" } else { "原文已清空或淘汰" }) {
@@ -3100,7 +3179,7 @@ impl Console {
                                     "{}  #{}   {}",
                                     if pt.hit.tx { "TX" } else { "RX" },
                                     i + 1,
-                                    clock_text(pt.hit.ms)
+                                    trend_time(offline, pt.hit.ms)
                                 ))
                                 .text_color(p.sub),
                             ),
@@ -3152,7 +3231,7 @@ impl Console {
                         d = d.child(btn("lookup-cache", "回查缓存原文").on_click(cx.listener(
                             move |s, _, _, cx| {
                                 let path = path.clone();
-                                let log = s.log();
+                                let log = s.trend_log();
                                 cx.spawn(async move |_, cx| {
                                     let result = cx
                                         .background_spawn(async move {
@@ -3198,7 +3277,7 @@ impl Console {
                             .text_color(p.accent)
                             .tooltip("在后台对当前冻结区间原始样本计算 Radix-2 FFT 频谱")
                             .on_click(cx.listener(|s, _, _, cx| {
-                                let opened = s.log().update(cx, |l, cx| {
+                                let opened = s.trend_log().update(cx, |l, cx| {
                                     let t = &mut l.sim_mut().watch.trend;
                                     t.fft_open ^= true;
                                     cx.notify();
@@ -3220,7 +3299,7 @@ impl Console {
                             btn("nfft-win", serial_core::dsp::WindowKind::NAMES[win_idx])
                                 .tooltip("切换窗函数：Hann（频率分辨） / Flat-top（幅值精度）")
                                 .on_click(cx.listener(|s, _, _, cx| {
-                                    s.log().update(cx, |l, cx| {
+                                    s.trend_log().update(cx, |l, cx| {
                                         let t = &mut l.sim_mut().watch.trend;
                                         t.fft_window = match t.fft_window {
                                             serial_core::dsp::WindowKind::Hann => {
@@ -3240,7 +3319,7 @@ impl Console {
                             btn("nfft-scale", if t.fft_db { "dB" } else { "幅值" })
                                 .tooltip("切换纵轴显示（线性幅值 / 对数 dB）")
                                 .on_click(cx.listener(|s, _, _, cx| {
-                                    s.watch_change(cx, |a| a.trend.fft_db ^= true);
+                                    s.trend_change(cx, |a| a.trend.fft_db ^= true);
                                 })),
                         )
                         .child(spacer())
@@ -3341,14 +3420,13 @@ impl Console {
                                         (f32::from(e.position.x) - ox) / w.max(1.),
                                         non_dc_len,
                                     );
-                                    if s.tab().log.read(cx).sim().watch.trend.fft_hover != next {
-                                        s.watch_change(cx, |a| a.trend.fft_hover = next);
+                                    if s.trend_log().read(cx).sim().watch.trend.fft_hover != next {
+                                        s.trend_change(cx, |a| a.trend.fft_hover = next);
                                     }
                                 }))
                                 .on_hover(cx.listener(|s, hovered: &bool, _, cx| {
                                     if !*hovered
-                                        && s.tab()
-                                            .log
+                                        && s.trend_log()
                                             .read(cx)
                                             .sim()
                                             .watch
@@ -3356,7 +3434,7 @@ impl Console {
                                             .fft_hover
                                             .is_some()
                                     {
-                                        s.watch_change(cx, |a| a.trend.fft_hover = None);
+                                        s.trend_change(cx, |a| a.trend.fft_hover = None);
                                     }
                                 }))
                                 .child(
@@ -3556,7 +3634,7 @@ impl Console {
         d
     }
     fn save_measurement(&self, csv: String, cx: &mut Context<Self>) {
-        let target = self.log();
+        let target = self.trend_log();
         let pick = cx.prompt_for_new_path(std::path::Path::new("."), Some("xSerial-AB.csv"));
         cx.spawn(async move |_, cx| {
             let msg = match pick.await {
@@ -3580,7 +3658,7 @@ impl Console {
         .detach()
     }
     fn export_numbers(&self, r: WindowRange, enhanced: bool, cx: &mut Context<Self>) {
-        let target = self.log();
+        let target = self.trend_log();
         let l = target.read(cx);
         let sim = l.sim();
         let a = &sim.watch;
@@ -3598,6 +3676,7 @@ impl Console {
             .filter_map(|c| Some((c.map.clone(), a.series(c.map.id)?.points.clone())))
             .collect();
         let doc = sim.incoming.as_ref().unwrap_or(&l.doc).clone();
+        let trace = self.offline.view.as_ref().filter(|_|self.offline.visible).map(|v|v.data.clone());
         let total = a.committed.iter().sum::<u64>();
         let pick = cx.prompt_for_new_path(std::path::Path::new("."), Some("xSerial-trend.csv"));
         cx.spawn(async move |_, cx| {
@@ -3615,9 +3694,11 @@ impl Console {
                                 .filter(|v| v.hit.time >= r.0 && v.hit.time <= r.1)
                             {
                                 let h = v.hit;
-                                let row = source(&doc, total, *v)
-                                    .map(|(i, _)| (i + 1).to_string())
-                                    .unwrap_or_default();
+                                let row = if let Some(file) = &trace {
+                                    file.row_number(v.record as usize).to_string()
+                                } else {
+                                    source(&doc, total, *v).map(|(i, _)| (i + 1).to_string()).unwrap_or_default()
+                                };
                                 let _ = write!(
                                     out,
                                     "{},{},{},{},{},{}",
@@ -3630,7 +3711,8 @@ impl Console {
                                 );
                                 if enhanced {
                                     let state = if row.is_empty() { "unavailable" } else { "available" };
-                                    let _ = write!(out, ",{},{},{},{},{state},host_batch",
+                    let time_source=if trace.is_some() {"replay_ms"} else {"host_batch"};
+                                    let _ = write!(out, ",{},{},{},{},{state},{time_source}",
                                         v.record, v.segment, u8::from(v.gap), reasons(v.reasons,true));
                                 }
                                 out.push_str("\r\n");
