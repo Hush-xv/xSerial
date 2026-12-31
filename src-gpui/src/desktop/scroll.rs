@@ -31,6 +31,21 @@ pub(crate) fn should_glide_distance(from: usize, to: usize) -> bool {
     from.abs_diff(to) <= MAX_GLIDE_ROWS
 }
 
+/// Computes the next vertical scroll offset (positive px from top) for a
+/// `PageUp` / `PageDown` step in `Mode::B` / `Mode::Hex`, advancing by ~85%
+/// of the real viewport height (at least 20 rows) and clamping to `[0, max_y]`.
+pub(crate) fn uniform_page_target_y(
+    current_y: f32,
+    viewport_h: f32,
+    line_px: f32,
+    max_y: f32,
+    down: bool,
+) -> f32 {
+    let step = (viewport_h * 0.85).max(20.0 * line_px.max(1.0));
+    let delta = if down { step } else { -step };
+    (current_y + delta).clamp(0.0, max_y.max(0.0))
+}
+
 pub(crate) fn glide_uniform_row(
     list: &UniformListScrollHandle,
     index: usize,
@@ -511,6 +526,7 @@ impl Lab {
                         l.freeze();
                         l.analysis_mut().selected = Some(row);
                         if l.mode == Mode::B {
+                            l.set_desktop_pan(0.);
                             l.scroll_to_row(vis_idx, ScrollStrategy::Center, true, cx);
                         } else {
                             let pos = l.doc.start(row);
@@ -640,7 +656,10 @@ impl Lab {
 
 #[cfg(test)]
 mod overview_tests {
-    use super::{FlowSmoothScroll, TailPace, should_glide_distance, snap_overview_vis_idx};
+    use super::{
+        FlowSmoothScroll, TailPace, should_glide_distance, snap_overview_vis_idx,
+        uniform_page_target_y,
+    };
     use std::time::{Duration, Instant};
 
     #[test]
@@ -758,5 +777,21 @@ mod overview_tests {
         assert!(!pace.should_smooth(0, 0, t0 + Duration::from_millis(112)));
         // Next line arrives at t=145ms (45ms after t=100ms >= 40ms) -> still qualifies as smooth!
         assert!(pace.should_smooth(1, 0, t0 + Duration::from_millis(145)));
+    }
+
+    #[test]
+    fn uniform_page_target_advances_in_tall_viewports_and_clamps_bounds() {
+        // Tall viewport (800 px = ~36 rows at 22 px/row) must still advance on PageDown
+        // by 85% of viewport (680 px), not stall at 20 rows.
+        let y1 = uniform_page_target_y(0.0, 800.0, 22.0, 5000.0, true);
+        assert!((y1 - 680.0).abs() < 1e-3, "got {y1}");
+        let y2 = uniform_page_target_y(y1, 800.0, 22.0, 5000.0, true);
+        assert!((y2 - 1360.0).abs() < 1e-3, "got {y2}");
+        // PageUp retreats by the same page step and clamps at 0.
+        assert!((uniform_page_target_y(y1, 800.0, 22.0, 5000.0, false) - 0.0).abs() < 1e-3);
+        assert_eq!(uniform_page_target_y(100.0, 800.0, 22.0, 5000.0, false), 0.0);
+        // Short viewport still moves by at least 20 rows (440 px), clamped at max_y.
+        assert!((uniform_page_target_y(0.0, 300.0, 22.0, 5000.0, true) - 440.0).abs() < 1e-3);
+        assert_eq!(uniform_page_target_y(4900.0, 800.0, 22.0, 5000.0, true), 5000.0);
     }
 }

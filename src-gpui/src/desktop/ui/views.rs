@@ -477,6 +477,7 @@ impl Console {
                 if l.mode == Mode::B
                     && let Some(vis) = l.visible(row)
                 {
+                    l.set_desktop_pan(0.);
                     l.scroll_to_row(vis, ScrollStrategy::Center, true, cx);
                 } else {
                     let pos = l.doc.start(row);

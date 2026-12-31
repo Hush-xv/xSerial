@@ -302,6 +302,10 @@ impl Lab {
     pub(crate) fn cancel_log_glides(&self) {
         self.flow_glide.borrow_mut().cancel();
         self.tail_pace.borrow_mut().uniform_pending = false;
+        let base = self.uniform.0.borrow().base_handle.clone();
+        if base.gliding() {
+            base.glide_to(base.offset());
+        }
     }
 
     pub(crate) fn scroll_to_row(
@@ -1338,33 +1342,79 @@ impl Render for Lab {
                         return;
                     }
                     let top = probe::first_row(this, cx).unwrap_or(0);
-                    let page = 20isize;
+                    let key = e.keystroke.key.as_str();
                     if this.mode == Mode::Flow
-                        && matches!(e.keystroke.key.as_str(), "pageup" | "pagedown")
+                        && matches!(key, "pageup" | "pagedown")
                         && desktop::scroll::motion_allowed(cx)
                     {
                         let vh = f32::from(this.flow.viewport_bounds().size.height).max(200.0);
-                        let delta = vh * 0.85
-                            * if e.keystroke.key == "pageup" { -1.0 } else { 1.0 };
+                        let delta = vh * 0.85 * if key == "pageup" { -1.0 } else { 1.0 };
                         this.flow_glide.borrow_mut().add_delta(delta, Instant::now());
                         cx.stop_propagation();
                         cx.notify();
                         return;
                     }
-                    let (target, smooth) = match e.keystroke.key.as_str() {
-                        "home" => (Some(0usize), true),
-                        "up" => (Some(top.saturating_sub(1)), false),
-                        "down" => (Some((top + 1).min(total - 1)), false),
-                        "pageup" => (Some(top.saturating_add_signed(-page).min(total - 1)), true),
-                        "pagedown" => (Some(top.saturating_add_signed(page).min(total - 1)), true),
-                        _ => (None, false),
+                    if matches!(this.mode, Mode::B | Mode::Hex) {
+                        let base = this.uniform.0.borrow().base_handle.clone();
+                        let vh = f32::from(base.bounds().size.height);
+                        let max_y = f32::from(base.max_offset().y);
+                        if matches!(key, "pageup" | "pagedown") {
+                            if desktop::scroll::motion_allowed(cx) && vh > 1.0 && max_y > 0.0 {
+                                this.tail_pace.borrow_mut().uniform_pending = false;
+                                let cur_y = -f32::from(base.wheel_target().y);
+                                let to_y = desktop::scroll::uniform_page_target_y(
+                                    cur_y,
+                                    vh,
+                                    this.line_px(),
+                                    max_y,
+                                    key == "pagedown",
+                                );
+                                base.glide_to(point(base.offset().x, px(-to_y)));
+                                cx.stop_propagation();
+                                cx.notify();
+                                return;
+                            }
+                            let page_rows = ((vh / this.line_px().max(1.0)) * 0.85)
+                                .round()
+                                .max(20.0) as isize;
+                            let row = top
+                                .saturating_add_signed(if key == "pageup" {
+                                    -page_rows
+                                } else {
+                                    page_rows
+                                })
+                                .min(total - 1);
+                            this.jump(row, cx);
+                            cx.stop_propagation();
+                            cx.notify();
+                            return;
+                        }
+                        if key == "home" {
+                            if desktop::scroll::motion_allowed(cx)
+                                && desktop::scroll::should_glide_distance(top, 0)
+                                && vh > 1.0
+                            {
+                                this.tail_pace.borrow_mut().uniform_pending = false;
+                                base.glide_to(point(base.offset().x, px(0.)));
+                            } else {
+                                this.jump(0, cx);
+                            }
+                            cx.stop_propagation();
+                            cx.notify();
+                            return;
+                        }
+                    }
+                    let page = 20isize;
+                    let target = match key {
+                        "home" => Some(0usize),
+                        "up" => Some(top.saturating_sub(1)),
+                        "down" => Some((top + 1).min(total - 1)),
+                        "pageup" => Some(top.saturating_add_signed(-page).min(total - 1)),
+                        "pagedown" => Some(top.saturating_add_signed(page).min(total - 1)),
+                        _ => None,
                     };
                     if let Some(row) = target {
-                        if smooth && matches!(this.mode, Mode::B | Mode::Hex) {
-                            this.scroll_to_row(row, ScrollStrategy::Top, true, cx);
-                        } else {
-                            this.jump(row, cx);
-                        }
+                        this.jump(row, cx);
                         cx.stop_propagation();
                         cx.notify();
                     }
