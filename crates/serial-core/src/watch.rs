@@ -188,7 +188,7 @@ impl Run {
             .take_while(|b| edge.saturating_duration_since(b.at).as_secs() <= span)
             .map(|b| b.count)
             .sum::<u64>();
-        let denom = (span as f64).min((full_secs as f64).max(1.));
+        let denom = if full_secs == 0 { effective } else { span.min(full_secs) as f64 };
         n as f64 / denom
     }
     pub fn preview(&self) -> Self {
@@ -395,6 +395,18 @@ mod boundary_tests {
             assert!(run.bins.iter().any(|b| b.gap));
         }
     }
+    #[test]
+    fn dense_startup_uses_elapsed_time_after_hit_eviction() {
+        let start = Instant::now();
+        let mut matcher = Matcher::new(Rule { text: "OK".into(), ..Default::default() }).unwrap();
+        matcher.connect(Some(1), start);
+        let now = start + std::time::Duration::from_millis(100);
+        matcher.feed(Batch { at: now, ms: 100, start: 0, tx: false, frame: false }, &b"OK".repeat(1025));
+        let run = &matcher.runs[0];
+        assert!(run.stats.count > run.hits.len() as u64);
+        assert_eq!(run.freq(now, 60), 10250.0);
+    }
+
     #[test]
     fn p2_2_run_freq_guards_zero_span_and_short_startup() {
         use std::time::Duration;

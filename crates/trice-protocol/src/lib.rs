@@ -162,6 +162,7 @@ pub enum Extension {
     Text,
     Ignore,
     /// Official `-typeX0 all:ignore`: discard complete selector-0 packets without length checks.
+    /// In NONE mode the declared record length is the only available boundary.
     AllIgnore,
 }
 #[derive(Default, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Debug)]

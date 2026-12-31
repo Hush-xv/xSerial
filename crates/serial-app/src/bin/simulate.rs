@@ -11,6 +11,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+const STALL_SECS: u64 = 10;
+
 fn main() -> io::Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let flag = |key: &str| args.iter().any(|s| s == key);
@@ -59,7 +61,7 @@ fn main() -> io::Result<()> {
         config.folder = dir.clone();
         config.burst = flag("burst");
         if flag("stall") && port == 0 {
-            config.stall = Duration::from_secs(10);
+            config.stall = Duration::from_secs(STALL_SECS);
         }
         let monitor = Monitor::default();
         let m = monitor.clone();
@@ -103,7 +105,8 @@ fn main() -> io::Result<()> {
                 println!("result port={port} {m:?}");
                 failed |= m.generated != rate * secs || m.verified + m.dropped != m.generated;
                 if flag("stall") && port == 0 {
-                    failed |= m.dropped == 0 || m.gap_count == 0;
+                    let overflow = rate * secs.min(STALL_SECS) > serial_app::QUEUE as u64;
+                    failed |= (m.dropped != 0) != overflow || (m.gap_count != 0) != overflow;
                 } else {
                     failed |= m.dropped != 0;
                 }

@@ -191,10 +191,9 @@ impl TriggerState {
     pub(in crate::desktop) fn arm(&mut self, current_lines: usize) -> Result<()> {
         let compiled = CompiledRule::compile(&self.config)?;
         self.rule = Some(compiled);
-        self.pending = None;
+        self.reset_cursor(current_lines);
         self.cooldown_until = None;
         self.error.clear();
-        self.checked_lines = current_lines;
         self.status = format!(
             "守卫中 · 前 {}s + 后 {}s",
             self.config.pre_secs, self.config.post_secs
@@ -205,6 +204,7 @@ impl TriggerState {
     pub(in crate::desktop) fn disarm(&mut self) {
         self.rule = None;
         self.pending = None;
+        self.last_hit_line = None;
         self.cooldown_until = None;
         self.error.clear();
         if self.last_path.is_none() {
@@ -473,6 +473,18 @@ mod tests {
             trace.rows.iter().any(|r| r.event.is_some()),
             "saved trigger .xlog must decode cleanly offline"
         );
+    }
+
+    #[test]
+    fn rearming_invalidates_the_previous_hit_location() {
+        let mut state = TriggerState::default();
+        state.last_hit_line = Some(3);
+        state.arm(6).unwrap();
+        assert_eq!(state.last_hit_line, None);
+        assert_eq!(state.checked_lines, 6);
+        state.last_hit_line = Some(8);
+        state.disarm();
+        assert_eq!(state.last_hit_line, None);
     }
 
     #[test]

@@ -182,14 +182,8 @@ impl TraceView {
         if let Some(volumes) = &mut self.volumes {
             volumes.clear()
         }
-        let source = self.player.record.get();
         self.shown = next.shown;
-        self.player.visible = self.shown.clone();
-        self.selected = self.shown.partition_point(|&i| i < source)
-            .min(self.shown.len().saturating_sub(1));
-        self.player.last = None;
-        self.player.drag = false;
-        self.player.pending_seek = None;
+        self.selected = self.player.filter_rows(self.shown.clone());
         self.keyword = next.keyword;
         self.columns = next.columns;
         self.selection = Selection::default();
@@ -579,6 +573,11 @@ impl Console {
             return;
         }
         let Some(v) = &o.view else { return };
+        if let Err(msg) = v.player.check_projection_change() {
+            o.notice = msg.into();
+            cx.notify();
+            return;
+        }
         let data = v.data.clone();
         let query = match Query::new(v, id, level, file, keyword.clone()) {
             Ok(q) => q,
@@ -1677,9 +1676,14 @@ impl Console {
                     let finish = owner.clone();
                     let begin = owner.clone();
                     line.on_mouse_down(MouseButton::Left, move |e, w, cx| {
+                        if menus::active(w, cx) {
+                            return;
+                        }
                         let _ = begin.update(cx, |s, cx| {
-                            if let Some(v) = &mut s.offline.view
+                            if !s.offline.busy
+                                && let Some(v) = &mut s.offline.view
                                 && v.shown.get(j) == Some(&i)
+                                && v.selection.accepts_press(j, e.click_count)
                             {
                                 v.follow_head(cx); v.player.pause_at(j);
                                 v.selected = j;
@@ -1692,6 +1696,7 @@ impl Console {
                                     }));
                                 }
                                 s.offline.focus.focus(w, cx);
+                                s.refresh_replay(true, cx);
                                 cx.notify()
                             }
                         });
@@ -1709,6 +1714,7 @@ impl Console {
                                     if let Some(q) = &mut v.scope { q.highlight(i..i + 1); }
                                 }
                                 s.offline.focus.focus(w, cx);
+                                s.refresh_replay(true, cx);
                                 cx.notify();
                             }
                         });
@@ -1721,6 +1727,7 @@ impl Console {
                             {
                                 v.follow_head(cx); v.player.pause_at(j);
                                 v.selected = j;
+                                s.refresh_replay(true, cx);
                                 cx.notify();
                             }
                         });

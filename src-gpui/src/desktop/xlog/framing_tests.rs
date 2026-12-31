@@ -1617,3 +1617,42 @@ fn demo_auto_virtual_capture() {
         }
     }
 }
+
+#[test]
+fn clearing_preview_preserves_recording_and_tracks_new_decode_settings() {
+    let mut live = Live::default();
+    live.start();
+    live.receive(90_000_000, PLAIN);
+    live.start_recording();
+    live.receive(90_000_001, COBS);
+    live.clear_preview();
+    live.set_framing(Cobs);
+    let p = profile();
+    live.select(Some(p.clone())).unwrap();
+    let mut options = live.options;
+    options.signed_radix = true;
+    live.configure(options);
+    live.receive(90_000_002, COBS);
+    live.stop_recording();
+    live.clear_preview();
+    live.set_framing(Tcobs);
+    live.receive(90_000_003, TCOBS);
+    let capture = live.recording_snapshot();
+    assert_eq!(capture.framing, Cobs);
+    assert!(capture.options.signed_radix);
+    assert_eq!(capture.profile.as_ref().unwrap().build, p.build);
+    assert_eq!(capture.blocks.len(), 2);
+    assert_eq!(capture.blocks[0].ns, 90_000_001_000_000);
+    assert_eq!(capture.blocks[1].ns, 90_000_002_000_000);
+    let dir = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
+    for compact in [true, false] {
+        let path = dir.path().join(format!("preview-{compact}.xlog"));
+        capture.clone().save(path.clone(), compact).unwrap();
+        let trace = open(&path).unwrap();
+        let saved = trace.capture.as_ref().unwrap();
+        assert_eq!(saved.options, capture.options);
+        assert_eq!(saved.framing, Cobs);
+        assert_eq!(trace.rows.len(), 2);
+        assert!(trace.rows.iter().all(|r| r.event.as_ref().unwrap().message == "Value 7\n"));
+    }
+}

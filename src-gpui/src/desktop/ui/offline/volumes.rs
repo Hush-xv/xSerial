@@ -229,6 +229,11 @@ impl Console {
             return;
         }
         let Some(v) = &o.view else { return };
+        if let Err(msg) = v.player.check_projection_change() {
+            o.notice = msg.into();
+            cx.notify();
+            return;
+        }
         let Some(mut volumes) = v.volumes.clone() else {
             return;
         };

@@ -202,7 +202,7 @@ impl Stream {
 #[derive(Default)]
 struct Recording {
     capture: Capture,
-    first_block: usize,
+    last_block: usize,
     started: Option<std::time::Instant>,
     elapsed: u64,
     bytes: usize,
@@ -357,6 +357,7 @@ impl Live {
     }
     pub fn clear_preview(&mut self) {
         let frozen = self.frozen;
+        self.sync_recording();
         self.start();
         self.frozen = frozen;
     }
@@ -474,6 +475,13 @@ impl Live {
         self.framing = mode;
         self.retry();
     }
+    fn binding_status(&self) -> String {
+        if let Some(p) = &self.manual {
+            format!("手动 {} · 版本未经验证", &p.build[..12])
+        } else {
+            "等待构建标识".into()
+        }
+    }
     fn retry(&mut self) {
         self.actual = self.framing;
         self.lost = false;
@@ -489,11 +497,7 @@ impl Live {
             ..Default::default()
         });
         self.next = 0;
-        self.status = if let Some(p) = &self.manual {
-            format!("手动 {} · 版本未经验证", &p.build[..12])
-        } else {
-            "等待构建标识".into()
-        };
+        self.status = self.binding_status();
         self.replacing = self.bytes != 0;
         self.failed = false;
         self.decoded = None;
@@ -561,7 +565,6 @@ impl Live {
         }
         self.recording = Recording {
             started: Some(std::time::Instant::now()),
-            first_block: self.blocks.len(),
             ..Default::default()
         };
     }
@@ -588,15 +591,17 @@ impl Live {
         self.recording.capture.clone()
     }
     fn sync_recording(&mut self) {
-        // Never apply a later session's dictionary to an older recording.
-        if self.recording.capture.blocks.first().is_some_and(|first| {
+        // Clearing the preview resets its block indices but keeps recording. Anchor to
+        // the newest shared block so late decode results cannot rebind an older capture.
+        if self.recording.capture.blocks.last().is_some_and(|last| {
             self.blocks
-                .get(self.recording.first_block)
-                .is_some_and(|b| Arc::ptr_eq(&first.data, &b.data))
+                .get(self.recording.last_block)
+                .is_some_and(|b| Arc::ptr_eq(&last.data, &b.data))
         }) {
-            self.recording.capture.options=self.options;
+            self.recording.capture.options = self.options;
             self.recording.capture.framing = self.capture_framing();
-            self.recording.capture.profile = self.manual.clone().or_else(|| self.decoded.clone());
+            // An explicit return to automatic matching must not keep a manual profile.
+            self.recording.capture.profile = self.active_profile().cloned();
         }
     }
     pub fn receive(&mut self, ms: u64, data: &[u8]) {
@@ -661,6 +666,7 @@ impl Live {
                     .capture
                     .blocks
                     .push(self.blocks[self.blocks.len() - 1].clone());
+                self.recording.last_block = self.blocks.len() - 1;
                 self.sync_recording();
             }
         }
@@ -904,7 +910,6 @@ impl Tab {
                 l.available |= stream.available;
                 l.changed = stream.decoder.changed && (stream.count != 0 || l.received.is_none());
                 l.decoded = stream.profile.clone();
-                l.sync_recording();
                 // Registration can race with a lookup that was already in flight.
                 if stream.failed
                     && !stream.available
@@ -921,6 +926,7 @@ impl Tab {
                     return;
                 }
                 l.commit_batch(&mut stream);
+                l.sync_recording();
                 let mut trigger_fired = false;
                 if !l.replacing
                     && let Some((hit_line, pause, reason)) =
@@ -982,10 +988,16 @@ impl Live {
             {
                 return;
             }
-            if !self.rows.is_empty() && (stream.decoder.lost() || stream.raw == stream.count) {
+            if !self.rows.is_empty() && (stream.decoder.lost() || stream.raw + stream.builds == stream.count) {
                 self.status = "重解析未获得有效日志，保留原显示".into();
                 return;
             }
+            // A later valid packet can complete a replay that initially yielded only RAW.
+            self.status = if stream.status.is_empty() {
+                self.binding_status()
+            } else {
+                stream.status.clone()
+            };
             self.clear_rows();
             self.replacing = false;
         }
@@ -1015,6 +1027,7 @@ impl Live {
             if self.replacing {
                 if let Some(mut stream) = self.engine.take() {
                     self.commit_batch(&mut stream);
+                    self.sync_recording();
                     self.engine = Some(stream);
                 }
                 return;
@@ -1496,5 +1509,41 @@ mod file_filter_tests {
         };
         let err = cap.save(dir.path().join("too-big.xlog"), true).unwrap_err();
         assert!(err.to_string().contains("16 MiB"));
+    }
+}
+
+#[cfg(test)]
+mod recovery_tests {
+    use super::{Arc, Event, Framing, Line, Live, Stream};
+
+    #[test]
+    fn raw_and_build_only_replay_preserves_table_until_valid_log_arrives() {
+        let mut live = Live::default();
+        live.start();
+        live.receive(90_000_000, &[1, 2, 3]);
+        let line = |level: &str, id, pos| Line {
+            event: Arc::new(Event { level: level.into(), id, message: "sample".into(), ..Default::default() }),
+            wire: pos..pos + 1,
+            ms: 0,
+        };
+        live.append(vec![line("INFO", 1, 0)]);
+        live.publish();
+        assert!(live.can_export_rows());
+        live.set_framing(Framing::Cobs);
+        live.processed = live.bytes;
+        let mut stream = Stream {
+            batch: vec![line("RAW", 0, 0), line("BUILD", 0, 1)],
+            raw: 1, builds: 1, count: 2, ..Default::default()
+        };
+        live.commit_batch(&mut stream);
+        assert!(live.replacing() && !live.can_export_rows());
+        assert_eq!(live.lines[0].event.id, 1);
+        stream.batch.push(line("INFO", 2, 2));
+        stream.count += 1;
+        live.commit_batch(&mut stream);
+        assert!(!live.replacing() && live.can_export_rows());
+        assert!(!live.status.contains("保留原显示"));
+        assert_eq!(live.lines.len(), 3);
+        assert_eq!(live.lines[2].event.id, 2);
     }
 }

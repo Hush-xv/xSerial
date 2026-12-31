@@ -580,6 +580,8 @@ pub struct Extractor {
     tail: Vec<u8>,
     tail_start: u64,
     tail_record: u64,
+    // Sparse mapping from line offsets to document bytes after interleaved traffic.
+    tail_jumps: Vec<(usize, u64)>,
     pub channels: Vec<(Mapping, Series)>,
 }
 impl Extractor {
@@ -593,6 +595,7 @@ impl Extractor {
             tail: Vec::new(),
             tail_start: 0,
             tail_record: 0,
+            tail_jumps: Vec::new(),
             channels: fields.into_iter().map(|m| (m, Series::default())).collect(),
         }
     }
@@ -600,6 +603,7 @@ impl Extractor {
         Self {
             segment: 0, regex: None, binary: Some(decoder), tx: false, codec: 0,
             tail: Vec::new(), tail_start: 0, tail_record: 0,
+            tail_jumps: Vec::new(),
             channels: fields.into_iter().map(|m| (m, Series::default())).collect(),
         }
     }
@@ -611,7 +615,6 @@ impl Extractor {
     }
     pub fn rx_boundary(&mut self) {
         if !self.tx {
-            self.tail.clear();
             self.boundary(RX_ERROR);
         }
     }
@@ -619,12 +622,12 @@ impl Extractor {
         if let Some(id) = id {
             self.segment = id;
         }
-        self.tail.clear();
         self.boundary(if id.is_some() { CONNECT } else { DISCONNECT })
     }
     pub fn boundary(&mut self, reason: u8) {
         if let Some(d) = &mut self.binary { d.clear(); }
         self.tail.clear();
+        self.tail_jumps.clear();
         for (_, s) in &mut self.channels {
             if !s.points.is_empty() || reason != CONNECT {
                 s.pending |= reason;
@@ -634,6 +637,7 @@ impl Extractor {
     pub fn interrupt(&mut self, missed: [u64; 3]) {
         if missed[1] > 0 && let Some(d) = &mut self.binary { d.clear(); }
         self.tail.clear();
+        self.tail_jumps.clear();
         for (_, s) in &mut self.channels {
             let count = missed[if self.tx { 2 } else { 1 }];
             if count > 0 {
@@ -669,10 +673,12 @@ impl Extractor {
                     if !line.get(..end)?.ends_with(raw.as_bytes()) {
                         return None;
                     }
+                    let n = self.tail_jumps.partition_point(|&(offset, _)| offset < end);
+                    let (offset, start) = self.tail_jumps[..n].last().copied().unwrap_or((0, record));
                     Some(Sample {
                         record,
-                        document_end: record + end as u64,
-                        split_source: false,
+                        document_end: start + (end - offset) as u64,
+                        split_source: offset > end - raw.len(),
                         value: number,
                         device_us: None,
                         len: raw.len(),
@@ -731,33 +737,28 @@ impl Extractor {
             } else {
                 part
             };
-            if terminated || (complete && offset == bytes.len() as u64) {
-                if !self.tail.is_empty() {
-                    let mut combined = std::mem::take(&mut self.tail);
-                    let take = content.len().min(MAX_TAIL.saturating_sub(combined.len()));
-                    combined.extend_from_slice(&content[..take]);
-                    let t_base = self.tail_start;
-                    let t_rec = self.tail_record;
-                    self.process_line(b, &combined, t_base, t_rec);
-                } else {
+            let finished = terminated || (complete && offset == bytes.len() as u64);
+            if self.tail.is_empty() {
+                if finished {
                     self.process_line(b, content, base, record);
+                    continue;
                 }
+                self.tail_start = base;
+                self.tail_record = record;
             } else if !content.is_empty() {
-                if self.tail.is_empty() {
-                    self.tail_start = base;
-                    self.tail_record = record;
+                let (pos, doc) = self.tail_jumps.last().copied().unwrap_or((0, self.tail_record));
+                if doc + (self.tail.len() - pos) as u64 != record {
+                    self.tail_jumps.push((self.tail.len(), record));
                 }
-                if self.tail.len() + content.len() > MAX_TAIL {
-                    // Flush bounded overflow line to avoid unbounded growth on delimiter-free streams.
-                    let mut combined = std::mem::take(&mut self.tail);
-                    let take = content.len().min(MAX_TAIL.saturating_sub(combined.len()));
-                    combined.extend_from_slice(&content[..take]);
-                    let t_base = self.tail_start;
-                    let t_rec = self.tail_record;
-                    self.process_line(b, &combined, t_base, t_rec);
-                } else {
-                    self.tail.extend_from_slice(content);
-                }
+            }
+            let take = content.len().min(MAX_TAIL - self.tail.len());
+            self.tail.extend_from_slice(&content[..take]);
+            if finished || take < content.len() {
+                let mut line = std::mem::take(&mut self.tail);
+                self.process_line(b, &line, self.tail_start, self.tail_record);
+                self.tail_jumps.clear();
+                line.clear();
+                self.tail = line;
             }
         }
     }
@@ -803,6 +804,23 @@ mod boundary_tests {
         assert!(s.points[1].gap);
         assert_eq!(s.points[1].value, 8.0);
     }
+    #[test]
+    fn text_samples_track_document_gaps_independently_of_rx_offset() {
+        let mut m = Extractor::new(compile("V=", true).unwrap(), false, 0, vec![
+            Mapping { id: 1, group: "value".into(), name: "V".into(), unit: "V".into(), scale: 1.0, offset: 0.0 }
+        ]);
+        let b = Batch { at: std::time::Instant::now(), ms: 1, start: 0, tx: false, frame: true };
+        m.feed_part(b, b"V=", 0, false);
+        m.feed_part(Batch { start: 2, ..b }, b"42", 5, true);
+        m.feed_part(Batch { start: 4, ..b }, b"V=3.", 7, false);
+        m.feed_part(Batch { start: 8, ..b }, b"30", 14, true);
+        m.feed_part(Batch { start: 10, ..b }, b"V=1", 16, true);
+        let pts = &m.channels[0].1.points;
+        assert_eq!((pts[0].hit.end, pts[0].document_end, pts[0].split_source), (4, 7, false));
+        assert_eq!((pts[1].document_end, pts[1].split_source), (16, true));
+        assert_eq!((pts[2].document_end, pts[2].split_source), (19, false));
+    }
+
     #[test]
     fn explicit_frames_complete_text_without_newline() {
         let mut m = Extractor::new(compile("V=", true).unwrap(), false, 0, vec![

@@ -1082,13 +1082,16 @@ fn decode_gbk_one(rem: &[u8]) -> Option<(char, usize)> {
         return None;
     }
     let b1 = rem[1];
-    if (0x30..=0x39).contains(&b1) {
-        // GB18030 4-byte sequence.
-        if rem.len() < 4 {
-            return None;
+    if b1.is_ascii_digit() {
+        // Preserve the ASCII digit and following bytes on an invalid GB18030 prefix.
+        if !(0x81..=0xFE).contains(rem.get(2)?) || !rem.get(3)?.is_ascii_digit() {
+            return Some(('\u{FFFD}', 1));
         }
         let (decoded, _, _) = encoding_rs::GB18030.decode(&rem[..4]);
         return Some((decoded.chars().next().unwrap_or('\u{FFFD}'), 4));
+    }
+    if !matches!(b1, 0x40..=0x7E | 0x80..=0xFE) {
+        return Some(('\u{FFFD}', 1));
     }
     let (decoded, _, _) = encoding_rs::GBK.decode(&rem[..2]);
     Some((decoded.chars().next().unwrap_or('\u{FFFD}'), 2))
@@ -1130,4 +1133,14 @@ fn map_dec_graphics(b: u8) -> char {
         0x7E => '·',
         _ => b as char,
     }
+}
+
+#[test]
+fn malformed_gbk_preserves_following_ascii_and_controls() {
+    for bytes in [b"\x81\n".as_slice(), b"\x81 ", b"\x811\r", b"\x810\x81!"] {
+        assert_eq!(decode_gbk_one(bytes), Some(('\u{FFFD}', 1)));
+    }
+    assert_eq!(decode_gbk_one(b"\x810\x81"), None);
+    assert_eq!(decode_gbk_one(b"\x810\x810"), Some(('\u{80}', 4)));
+    assert_eq!(decode_gbk_one(b"\xd6\xd0"), Some(('中', 2)));
 }

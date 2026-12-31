@@ -35,6 +35,8 @@ pub(super) struct Player {
     loop_range: Option<(f64, f64)>,
 }
 
+const ADD_IN_PROGRESS: &str = "正在添加曲线，请等待完成或先取消";
+
 impl Player {
     pub(super) fn new(timeline: Timeline, visible: Arc<Vec<usize>>) -> Self {
         let base = Instant::now();
@@ -74,6 +76,28 @@ impl Player {
         self.job.store(usize::MAX, Relaxed);
         self.loading = false;
         self.rebuilding = false;
+    }
+
+    pub(super) fn check_projection_change(&self) -> Result<(), &'static str> {
+        if self.loading && !self.rebuilding {
+            return Err(ADD_IN_PROGRESS);
+        }
+        Ok(())
+    }
+
+    pub(super) fn filter_rows(&mut self, visible: Arc<Vec<usize>>) -> usize {
+        let source = self.record.get();
+        self.visible = visible;
+        if self.visible.is_empty() {
+            // Keep the previous source anchor until rows become visible again.
+            self.last = None;
+            self.drag = false;
+            self.pending_seek = None;
+            return 0;
+        }
+        let row = self.visible.partition_point(|&i| i < source).min(self.visible.len() - 1);
+        self.pause_at(row);
+        row
     }
 
     pub(super) fn supersede_rebuild(&mut self) {
@@ -533,6 +557,9 @@ impl TraceView {
                 };
                 match result {
                     Ok((end, curves)) => {
+                        if s.offline.notice == ADD_IN_PROGRESS {
+                            s.offline.notice.clear();
+                        }
                         if let Some(next) = rebuild.and_then(|request| request.projection) {
                             v.apply_filter(next);
                         }
@@ -1430,7 +1457,7 @@ impl Console {
                     .outline()
                     .disabled(busy || pl.checked.is_empty())
                     .on_click(cx.listener(|s, _, _, cx| {
-                        if let Some(v) = &mut s.offline.view {
+                        if !s.offline.busy && let Some(v) = &mut s.offline.view {
                             v.add_fields(v.player.checked.iter().copied().collect(), cx);
                             cx.notify()
                         }
@@ -1494,6 +1521,28 @@ mod reliability_tests {
             b"time_ms,direction,source_row,channel,value,unit\n0,RX,1,V,5,V\n1,RX,2,V,6,V\n",
         );
         Player::new(timeline, Arc::new(vec![0, 1]))
+    }
+
+    #[test]
+    fn filter_moves_playhead_and_keeps_anchor_through_empty_results() {
+        let mut p = player();
+        assert_eq!(p.filter_rows(Arc::new(vec![1])), 0);
+        assert_eq!((p.record.get(), p.position), (1, 1_000_000.));
+        assert_eq!(p.playhead.get(), p.base + std::time::Duration::from_millis(1));
+        p.filter_rows(Arc::new(vec![]));
+        assert_eq!(p.filter_rows(Arc::new(vec![0, 1])), 1);
+        p.filter_rows(Arc::new(vec![0]));
+        assert_eq!((p.record.get(), p.position), (0, 0.));
+    }
+
+    #[test]
+    fn filter_cannot_retire_an_add_job() {
+        let mut p = player();
+        let job = p.start_job(false);
+        assert!(p.check_projection_change().is_err());
+        p.supersede_rebuild();
+        assert_eq!(p.finish_job(&Arc::downgrade(&job), Ok(()), true), Some(Ok(())));
+        assert!(p.check_projection_change().is_ok());
     }
 
     #[test]

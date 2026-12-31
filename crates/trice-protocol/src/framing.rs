@@ -123,7 +123,7 @@ fn record_len(data: &[u8], doubled: bool, opt: Options) -> Result<Option<usize>>
         return Ok(None);
     }
     let prefix = match opt.word(data) >> 14 {
-        0 if opt.extension == Extension::AllIgnore => return Ok(Some(data.len())),
+        // NONE has no packet boundary. An RX chunk can include subsequent records.
         0 if opt.extension != Extension::Error => {
             return Ok(Some(2 + usize::from(opt.word(data) & 0x3fff)));
         }

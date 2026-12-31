@@ -35,6 +35,12 @@ impl Render for DragLine {
 }
 
 impl Selection {
+    // Windows counts consecutive presses across widgets. After filtering, a second
+    // press on the disappearing menu must not start a selection in the new rows.
+    pub(super) fn accepts_press(&self, row: usize, clicks: usize) -> bool {
+        clicks <= 1 || self.end.is_some_and(|pos| pos.0 == row)
+    }
+
     // The last move event can precede the release by several characters.
     pub(super) fn finish(&mut self, pos: Pos) -> bool {
         if !self.dragging {
@@ -299,6 +305,7 @@ impl Console {
                 if v.selected != at.0 {
                     v.player.pause_at(at.0);
                     v.selected = at.0;
+                    self.regions.refresh(&[Part::Playback, Part::Trend], cx);
                 }
                 self.regions.refresh(&[Part::Offline], cx);
             }
@@ -343,16 +350,29 @@ impl Console {
                     ScrollStrategy::Top
                 },
             );
-            s.regions.refresh(&[Part::Offline], cx);
+            s.refresh_replay(true, cx);
         });
     }
 }
 
 #[cfg(test)]
 mod dual_copy_tests {
-    use super::{Pos, copy_full_rows, copy_text_only};
+    use super::{Pos, Selection, copy_full_rows, copy_text_only};
     use crate::desktop::trp::{Record, Trace};
     use serial_core::Document;
+
+    #[test]
+    fn follow_up_click_requires_a_press_in_the_same_projection() {
+        let mut selection = Selection::default();
+        assert!(selection.accepts_press(2, 1));
+        selection.start(Pos(2, 5, 0), false);
+        assert!(selection.finish(Pos(2, 5, 2)));
+        assert!(selection.accepts_press(2, 2));
+        assert!(!selection.accepts_press(0, 2));
+        let filtered = Selection::default();
+        assert!(!filtered.accepts_press(0, 2));
+        assert!(filtered.accepts_press(0, 1));
+    }
 
     #[test]
     fn offline_dual_copy_text_only_and_full_metadata() {

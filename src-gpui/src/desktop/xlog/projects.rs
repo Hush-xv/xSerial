@@ -66,12 +66,7 @@ impl ProjectEntry {
     pub(in crate::desktop) fn stamp(&self) -> FilePairStamp {
         FilePairStamp {
             til: file_stamp(&self.til_path),
-            li: self
-                .li_path
-                .as_deref()
-                .map(file_stamp)
-                .or_else(|| self.til_path.parent().map(|d| file_stamp(&d.join("li.json"))))
-                .unwrap_or_default(),
+            li: self.resolved_li_path().as_deref().map(file_stamp).unwrap_or_default(),
         }
     }
 }
@@ -682,6 +677,23 @@ mod tests {
         assert_eq!(d_bad.conflicts[0].kind, ConflictKind::Modified);
         assert_eq!(d_bad.conflicts[1].id, 101);
         assert_eq!(d_bad.conflicts[1].kind, ConflictKind::Removed);
+    }
+
+    #[test]
+    fn watcher_tracks_the_same_fallback_locations_as_the_loader() {
+        let dir = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
+        let sibling = dir.path().join("li.json");
+        let explicit = dir.path().join("custom.json");
+        let entry: ProjectEntry = serde_json::from_value(serde_json::json!({
+            "name": "Demo", "til_path": dir.path().join("til.json"), "li_path": explicit
+        })).unwrap();
+        fs::write(&sibling, "{}").unwrap();
+        let before = entry.stamp();
+        assert_eq!(before.li, file_stamp(&sibling));
+        fs::write(&sibling, "{ }").unwrap();
+        assert_ne!(entry.stamp(), before);
+        fs::write(&explicit, "{  }").unwrap();
+        assert_eq!(entry.stamp().li, file_stamp(&explicit));
     }
 
     #[test]

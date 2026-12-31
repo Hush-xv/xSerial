@@ -473,23 +473,24 @@ impl Session {
             self.note = why.into()
         }
     }
+    fn accept_result(&mut self, result: Option<StepResult>) {
+        if let Some(step) = result {
+            self.dispatched = None;
+            self.results.push(step);
+        }
+    }
     fn push(&mut self, event: Input) {
         if let Some(w) = self.worker.as_ref()
             && w.tx.try_send(event).is_err()
         {
-            // The last result can already be queued when the worker has finished.
-            if let Some(u) = self
-                .worker
-                .as_ref()
-                .and_then(|w| w.rx.try_iter().find(|u| u.done))
-            {
-                if let Some(r) = u.result {
-                    self.dispatched = None;
-                    self.results.push(r);
-                }
+            // Retain completed steps in FIFO order, but never dispatch queued writes on failure.
+            while let Some(u) = self.worker.as_ref().and_then(|w| w.rx.try_recv().ok()) {
+                self.accept_result(u.result);
                 self.stats = u.stats;
-                self.stop(&u.note);
-                return;
+                if u.done {
+                    self.stop(&u.note);
+                    return;
+                }
             }
             self.stop("规则处理积压或中断 · 已停止发送")
         }
@@ -539,17 +540,14 @@ impl Tab {
                     return;
                 }
             };
-            if let Some(r) = u.result {
-                self.automation.dispatched = None;
-                self.automation.results.push(r);
-            }
+            w.next = u.next;
+            w.wait_rx = u.wait_rx;
+            self.automation.accept_result(u.result);
             if let Some(step) = u.dispatched {
                 self.automation.dispatched = Some(step);
             }
             self.automation.stats = u.stats;
             self.automation.note = u.note;
-            w.next = u.next;
-            w.wait_rx = u.wait_rx;
             cx.notify();
             if u.done {
                 self.automation.worker = None;

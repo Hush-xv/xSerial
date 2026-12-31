@@ -715,6 +715,19 @@ fn signed_radix_all_ignore_and_custom_tag_rules() {
         [json!({"tag":"untagged","level":"INFO","message":"ok"})]
     );
 
+    let unframed = [vec![2, 0, 0xaa, 0xbb], rec(1, &[]).to_vec()].concat();
+    for cut in 0..=unframed.len() {
+        let mut decoder = Decoder::new(Framing::None);
+        let mut ids = Vec::new();
+        for part in [&unframed[..cut], &unframed[cut..]] {
+            decoder.feed(part, &d_x0, |e, _| {
+                ids.push(e.id);
+                Ok(())
+            }).unwrap();
+        }
+        assert_eq!(ids, [1], "split at {cut}");
+    }
+
     // 3) `-utag` and `-alias Name:Tag` (`TagRules`)
     let til_tags = br#"{
         "1":{"Type":"TRICE32_1","Strg":"motor:rpm=%d"},

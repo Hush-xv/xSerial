@@ -360,3 +360,30 @@ fn reject_unbounded_or_invalid_scripts() {
         assert!(Plan::script(script, "100", 0).is_err(), "{script}")
     }
 }
+
+#[test]
+fn stopped_worker_keeps_all_completed_steps_without_issuing_new_writes() {
+    for done in [true, false] {
+        let (tx, input) = mpsc::sync_channel(1);
+        let (output, rx) = mpsc::sync_channel(2);
+        if done {
+            drop(input);
+        } else {
+            tx.try_send(Input::Tick(Instant::now())).unwrap();
+        }
+        let mut session = Session::default();
+        session.worker = Some(Worker { tx, rx, next: None, wait_rx: false });
+        for step in 1..=2 {
+            output.send(Update {
+                result: Some(StepResult { round: 1, step, bytes: 1, outcome: "匹配", elapsed_ms: None }),
+                dispatched: None, wire: None, stats: Stats { matches: step, ..Stats::default() },
+                note: "完成".into(), done: step == 2 && done, next: None, wait_rx: false,
+            }).unwrap();
+        }
+        session.push(Input::Tick(Instant::now()));
+        assert!(!session.active());
+        assert_eq!(session.results.iter().map(|r| r.step).collect::<Vec<_>>(), [1, 2]);
+        assert_eq!(session.stats.matches, 2);
+        assert_eq!(session.note == "完成", done);
+    }
+}

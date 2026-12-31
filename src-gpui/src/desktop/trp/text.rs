@@ -199,9 +199,9 @@ pub(super) fn export(
                 };
                 writeln!(
                     out,
-                    "{},{},{},\"{}{}\",\"{}\"",
+                    "{},\"{}\",{},\"{}{}\",\"{}\"",
                     data.row_number(i),
-                    r.time,
+                    r.time.replace('"', "\"\""),
                     direction(r.id),
                     guard,
                     r.message.replace('"', "\"\""),
@@ -444,4 +444,14 @@ pub(super) fn read_csv(bytes: &[u8]) -> Result<Trace, String> {
         capture: None,
         raw,
     })
+}
+
+#[test]
+fn csv_roundtrip_preserves_comma_fraction_and_quoted_message() {
+    let data = read_csv(b"time,direction,message\n\"12:34:56,789\",RX,\"a,b\"\n").unwrap();
+    let mut bytes = Vec::new();
+    export(&data, &mut bytes, 1, &[0]).unwrap();
+    let copy = read_csv(&bytes).unwrap();
+    assert_eq!(copy.rows[0].time, "12:34:56,789");
+    assert_eq!(copy.rows[0].message, "a,b");
 }

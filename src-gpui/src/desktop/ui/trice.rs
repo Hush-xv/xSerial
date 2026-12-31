@@ -435,7 +435,7 @@ impl Console {
                         |s,i,_,_|{let live=&mut s.tabs[s.active].trice;let mut o=live.options;o.big=[false,true][i];live.configure(o)}
                     ).into_any_element()))
                     .child(field("TypeX0", parameter(self.log(),
-                        btn("trice-extension",["报告错误", "HEX", "文本", "校验后忽略", "整包忽略"][t.options.extension as usize]).outline().disabled(t.changed || busy).tooltip("仅在固件使用扩展记录时开启，建议手动选择封帧"),
+                        btn("trice-extension",["报告错误", "HEX", "文本", "校验后忽略", "整包忽略"][t.options.extension as usize]).outline().disabled(t.changed || busy).tooltip("仅用于扩展记录。NONE 无包边界，「整包忽略」按声明长度跳过该条记录。"),
                         ["报告错误", "HEX", "文本", "校验后忽略", "整包忽略"].into_iter().map(str::to_owned).collect(),t.options.extension as usize,cx,
                         |s,i,_,_|{let live=&mut s.tabs[s.active].trice;let mut o=live.options;o.extension=[Error,Hex,Text,Ignore,AllIgnore][i];live.configure(o)}
                     ).into_any_element()))
