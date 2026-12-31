@@ -16,7 +16,7 @@ use windows_sys::Win32::{
     Devices::{Communication::*, DeviceAndDriverInstallation::*},
     Foundation::{
         CloseHandle, ERROR_IO_PENDING, ERROR_NO_MORE_ITEMS, ERROR_OPERATION_ABORTED,
-        GetLastError, HANDLE, WAIT_OBJECT_0,
+        GetLastError, HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT,
     },
     Storage::FileSystem::{FILE_FLAG_OVERLAPPED, ReadFile, WriteFile},
     System::{
@@ -487,9 +487,14 @@ impl Port {
         let h = self.file.as_raw_handle();
         // SAFETY: owned live COM handle; ClearCommBreak is always executed even on cancel.
         check(unsafe { SetCommBreak(h) })?;
-        let _ = self.gate.wait_cancel(duration_ms.clamp(50, 1000));
+        // SAFETY: the cancellation event remains owned by this port's gate.
+        let wait = match unsafe { WaitForSingleObject(self.gate.event.0, duration_ms.clamp(50, 1000)) } {
+            WAIT_TIMEOUT => Ok(()),
+            WAIT_OBJECT_0 => Err(io::Error::new(io::ErrorKind::Interrupted, "已取消")),
+            _ => Err(io::Error::last_os_error()),
+        };
         check(unsafe { ClearCommBreak(h) })?;
-        Ok(())
+        wait
     }
 
     /// Waits for an in-flight OVERLAPPED operation to finish or cancels it via

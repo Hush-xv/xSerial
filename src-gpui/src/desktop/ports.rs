@@ -18,6 +18,7 @@ pub(super) struct Pending {
     rule: bool,
     bridge: bool,
     demo: bool,
+    terminal_label: Option<String>,
     source: Source,
     entry: Entry,
     data: Vec<u8>,
@@ -354,6 +355,7 @@ impl Console {
         t.timer = None;
         t.feedback = Default::default();
         if t.serial.kind == Kind::Demo {
+            t.term.interrupt(cx);
             t.trice.disconnect();
             t.log.clone().update(cx, |l, cx| {
                 t.flush_rx(l);
@@ -398,6 +400,7 @@ impl Tab {
         self.relay.is_none() && !self.automation.active() && self.log.read(cx).sim().connected
             && !self.opts.file.running
             && !self.serial.stopping
+            && !self.serial.link.as_ref().is_some_and(Link::break_pending)
             && (self.serial.kind == Kind::Demo || self.serial.link.is_some())
     }
     pub(super) fn encode(&self, text: &str, hex: bool, end: usize) -> Result<Vec<u8>, String> {
@@ -456,6 +459,7 @@ impl Tab {
                     rule: false,
                     bridge: false,
                     demo: false,
+                    terminal_label: None,
                     source,
                     entry,
                     data,
@@ -485,11 +489,12 @@ impl Tab {
         }
         self.serial.pending = Some(Pending {
             rule: true, bridge: self.relay.is_some(), demo: false, source: Source::Timer, entry: (String::new(), true, 3),
+            terminal_label: None,
             data, checked: false, started: Instant::now(),
         });
         true
     }
-    pub(super) fn queue_terminal(&mut self, data: Vec<u8>) -> bool {
+    pub(super) fn queue_terminal(&mut self, data: Vec<u8>, terminal_label: Option<String>) -> bool {
         if self.serial.stopping
             || self.serial.pending.is_some()
             || self.opts.file.running
@@ -501,6 +506,7 @@ impl Tab {
             rule: false,
             bridge: false,
             demo: true,
+            terminal_label,
             source: Source::Timer,
             entry: (String::new(), true, 3),
             data,
@@ -648,7 +654,11 @@ impl Tab {
             .iter()
             .any(|e| matches!(e, Event::Open | Event::Line(..) | Event::End(_)));
         let mut term_rx = Vec::new();
+        let mut passive_len = 0;
         let mut term_disconnected = false;
+        let mut terminal_status = None;
+        let can_reply = self.term.active && !self.opts.file.running
+            && !self.automation.active() && self.relay.is_none() && !self.serial.stopping;
         self.log.clone().update(cx, |l, _| {
             let before = l.sim().rx + l.sim().tx;
             for event in events {
@@ -683,6 +693,10 @@ impl Tab {
                             }
                         }
                     }
+                    Event::BreakComplete(ms) => {
+                        terminal_status = Some(format!("Break 已完成 · {ms} ms"));
+                        control = true;
+                    }
                     Event::Line(at, fault) => {
                         if let Some(relay) = &mut self.relay {relay.error = Some("线路异常");}
                         self.automation.stop("线路异常 · 自动化停止");
@@ -713,6 +727,9 @@ impl Tab {
                     }
                     Event::Rx((at, t), data) => {
                         term_rx.extend_from_slice(&data);
+                        if self.term.active && t < self.term.input_since {
+                            passive_len = term_rx.len();
+                        }
                         l.sim_mut().watch.clock = Some(t);
                         self.receive(l, stamp(at), data);
                         if self.serial.datagram() {self.finish_rx(l, true);}
@@ -732,6 +749,7 @@ impl Tab {
                             }
                         } else if let Some(Pending {
                             demo, rule, bridge,
+                            terminal_label,
                             source,
                             entry,
                             mut data,
@@ -741,6 +759,13 @@ impl Tab {
                         {
                             control = true;
                             let complete = n == data.len();
+                            if let Some(label) = terminal_label {
+                                terminal_status = Some(if complete {
+                                    format!("已写入 · {label}")
+                                } else {
+                                    format!("{label} · 仅写入 {n}/{} B", data.len())
+                                });
+                            }
                             if bridge {
                                 if let Some(relay) = &mut self.relay { relay.written(n, complete); }
                             } else if rule {
@@ -779,6 +804,15 @@ impl Tab {
                     }
                     Event::End(msg) => {
                         term_disconnected = true;
+                        if self.serial.link.as_ref().is_some_and(Link::break_pending) {
+                            terminal_status = Some(format!("Break 未确认 · {msg}"));
+                        } else if let Some(label) = self.serial.pending.as_ref()
+                            .and_then(|p| p.terminal_label.as_ref())
+                        {
+                            terminal_status = Some(format!("{label} · 写入未确认"));
+                        } else if !self.term.tx.is_empty() {
+                            terminal_status = Some("连接已断开 · 待发送队列已清空".into());
+                        }
                         self.automation.stop("通信中断 · 已停止，请核对末次写入");
                         let expected = self.serial.stopping
                             && msg == "已断开"
@@ -868,22 +902,30 @@ impl Tab {
             l.publish();
             self.refresh.pending += (l.sim().rx + l.sim().tx).saturating_sub(before);
         });
-        if term_disconnected {
-            self.term.tx.clear();
+        if let Some(msg) = terminal_status {
+            self.term.status(msg, cx);
         }
         if !term_rx.is_empty() && (self.term.active || !self.trice.enabled) {
             let codec = self.log.read(cx).sim().codec;
             let active = self.term.active;
             let replies = self.term.view.update(cx, |v, cx| {
-                let r = v.feed_rx(&term_rx, codec);
+                // RX queued before activation can still update scrollback, never the wire.
+                if passive_len != 0 {
+                    let _ = v.feed_rx(&term_rx[..passive_len], codec);
+                    v.term.interrupt_input();
+                }
+                let r = v.feed_rx(&term_rx[passive_len..], codec);
                 if active {
                     cx.notify();
                 }
                 r
             });
-            for reply in replies {
-                self.term.tx.push_immediate(reply);
-            }
+            self.term.tx.accept_replies(replies, can_reply, term_disconnected);
+        }
+        if term_disconnected {
+            // End can share a poll with the final RX. Clear after rendering that tail.
+            self.term.interrupt(cx);
+            return cx.notify();
         }
         if !self.term.tx.is_empty() {
             self.pump_terminal(Instant::now(), cx);

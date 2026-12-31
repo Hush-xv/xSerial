@@ -228,12 +228,7 @@ impl Console {
         if o.busy {
             return;
         }
-        let Some(v) = &o.view else { return };
-        if let Err(msg) = v.player.check_projection_change() {
-            o.notice = msg.into();
-            cx.notify();
-            return;
-        }
+        let Some(v) = &mut o.view else { return };
         let Some(mut volumes) = v.volumes.clone() else {
             return;
         };
@@ -246,6 +241,11 @@ impl Console {
                 return;
             }
         };
+        if let Err(msg) = v.player.begin_projection_change() {
+            o.notice = msg.into();
+            cx.notify();
+            return;
+        }
         if keyword != v.keyword {
             volumes.clear()
         }

@@ -228,6 +228,7 @@ pub(in crate::desktop) struct Live {
     pub needs_choice: bool,
     pub manual: Option<Arc<Profile>>,
     pub project: Option<projects::LoadedProject>,
+    pub project_selection: projects::Selection,
     pub project_conflict: Option<projects::PendingConflict>,
     pub trigger: trigger::TriggerState,
     pub enabled: bool,
@@ -378,10 +379,10 @@ impl Live {
             ensure!(*id == p.build, "与接收标识不符，未更换字典");
         }
         self.manual = choice;
-        if self.manual.is_none() {
-            self.project = None;
-            self.project_conflict = None;
-        }
+        // A direct selection (including the toolbox) replaces the old project.
+        // Project-specific callers attach the new snapshot after selection succeeds.
+        self.project = None;
+        self.project_conflict = None;
         self.retry();
         Ok(())
     }
@@ -394,8 +395,6 @@ impl Live {
     }
 
     pub fn clear_project(&mut self) -> Result<()> {
-        self.project = None;
-        self.project_conflict = None;
         self.select(None)
     }
 
@@ -415,13 +414,13 @@ impl Live {
         if current.content_sha == candidate.content_sha {
             current.stamp = candidate.stamp;
             current.source = candidate.source;
+            current.registration = candidate.registration;
             current.build_verified = candidate.build_verified;
             self.project_conflict = None;
             return ProjectReload::Unchanged;
         }
         let diff = projects::diff_profiles(&current.profile, &candidate.profile);
         if diff.has_conflicts() {
-            current.stamp = candidate.stamp;
             self.project_conflict = Some(projects::PendingConflict {
                 project_name: candidate.name.clone(),
                 candidate,
@@ -489,6 +488,7 @@ impl Live {
         // Consume the last registration. A later import during lookup may wake us once.
         self.available = false;
         self.generation = self.generation.wrapping_add(1);
+        self.project_selection = projects::Selection::default();
         self.engine = Some(Stream {
             options:self.options,
             decoder: framing::Decoder::new(self.framing),
@@ -718,25 +718,34 @@ impl Live {
         if self.level_mask == 0 && self.query.is_empty() && self.file_filter.is_empty() {
             return (0..self.published).collect();
         }
-        let retained_start = self
-            .rows
-            .first()
-            .map_or(self.published, |r| r.records.start)
-            .min(self.published);
+        // An evicted row can span several events or end in the middle of one.
+        // Rebuild only the dropped prefix, retaining at most one unfinished row
+        // between events. Apply the current filters even if they changed later.
         let mut indices = Vec::new();
-        for (idx, line) in self.lines[..retained_start].iter().enumerate() {
-            let e = &line.event;
-            if !Self::matches_level(self.level_mask, &e.level) {
-                continue;
+        let mut rows = Vec::new();
+        let mut continuing = false;
+        let mut remaining = self.dropped_rows;
+        let overlap = self.query.chars().count().saturating_mul(4);
+        let profile = self.shown.as_deref().filter(|_| self.join_lines);
+        for i in 0..self.published {
+            Self::project_record(
+                &self.lines, &self.cuts, profile, i, &mut rows, &mut continuing,
+            );
+            let complete = remaining.min(rows.len() - usize::from(continuing));
+            for mut row in rows.drain(..complete) {
+                if Self::match_row(
+                    &mut row, &self.lines, self.level_mask, &self.file_filter, &self.query, overlap,
+                ) {
+                    // Multi-line events may occur in thousands of consecutive rows.
+                    if indices.last() == Some(&row.records.start) {
+                        row.records.start += 1;
+                    }
+                    indices.extend(row.records);
+                }
             }
-            if !self.file_filter.is_empty() && !e.file.eq_ignore_ascii_case(&self.file_filter) {
-                continue;
-            }
-            if self.query.is_empty()
-                || e.message.to_lowercase().contains(&self.query)
-                || Self::event_matches_query(e, &self.query)
-            {
-                indices.push(idx);
+            remaining -= complete;
+            if remaining == 0 {
+                break;
             }
         }
         indices.extend(
@@ -782,7 +791,8 @@ impl Live {
         }
     }
 
-    /// Zero-copy time-windowed capture (`[pre_start_ns .. now]`) for anomaly trigger snapshots.
+    /// Retain the whole packet crossing the pre-trigger boundary. Only a
+    /// partially retained first block needs copying, all later blocks are shared.
     pub fn window_snapshot(&self, pre_start_ns: u64) -> Capture {
         if self.blocks.is_empty() {
             return Capture {
@@ -797,12 +807,23 @@ impl Live {
             .iter()
             .position(|b| b.ns >= pre_start_ns)
             .unwrap_or_else(|| self.blocks.len().saturating_sub(1));
-        let byte_origin = if first_idx == 0 {
-            0
+        let block_start = self.ends[first_idx] - self.blocks[first_idx].data.len();
+        // The window can begin inside a record or on NONE padding between
+        // records. Replay from a known packet start in this connection only.
+        let byte_origin = if self.lines.last().is_some_and(|l| l.wire.end > block_start) {
+            let cut = self.cuts.partition_point(|&offset| offset <= block_start);
+            let segment = self.cuts[..cut].last().copied().unwrap_or(0);
+            let end = self.lines.partition_point(|line| line.wire.start <= block_start);
+            self.lines[..end].last().map_or(segment, |line| line.wire.start.max(segment))
         } else {
-            self.ends[first_idx - 1]
+            block_start
         };
-        let blocks = self.blocks[first_idx..].to_vec();
+        let first_idx = self.ends.partition_point(|&end| end <= byte_origin);
+        let mut blocks = self.blocks[first_idx..].to_vec();
+        let skip = byte_origin - (self.ends[first_idx] - blocks[0].data.len());
+        if skip != 0 {
+            blocks[0].data = Arc::from(&blocks[0].data[skip..]);
+        }
         let cuts = self
             .cuts
             .iter()
@@ -1150,11 +1171,58 @@ impl Live {
             || contains_icase(&e.detail(), query)
     }
 
+    fn project_record(
+        lines: &[Line],
+        cuts: &[usize],
+        join_profile: Option<&Profile>,
+        i: usize,
+        rows: &mut Vec<DisplayRow>,
+        continuing: &mut bool,
+    ) -> usize {
+        let e = &lines[i].event;
+        if matches!(e.level.as_str(), "RAW" | "BUILD") || e.is_extension()
+            || !join_profile.is_some_and(|p| p.templates.contains_key(&e.id))
+        {
+            *continuing = false;
+            let text = e.row_text();
+            let added = text.len();
+            rows.push(DisplayRow::new(i, text));
+            return added;
+        }
+        if i > 0 && *continuing {
+            let next = cuts.partition_point(|&cut| cut < lines[i - 1].wire.end);
+            if cuts.get(next).is_some_and(|&cut| cut <= lines[i].wire.start) {
+                *continuing = false;
+            }
+        }
+        let mut added = 0;
+        let text = &e.message;
+        for part in text.split_inclusive('\n').chain(text.is_empty().then_some("")) {
+            let piece = part.trim_end_matches('\n').trim_end_matches('\r');
+            if *continuing && let Some(row) = rows.last()
+                && (row.text.len() >= MAX_CONT_ROW_BYTES
+                    || (!row.text.is_empty() && row.text.len() + piece.len() > MAX_CONT_ROW_BYTES)
+                    || row.records.len() >= MAX_CONT_ROW_RECORDS)
+            {
+                *continuing = false;
+            }
+            if !*continuing {
+                rows.push(DisplayRow::new(i, String::new()));
+            }
+            let row = rows.last_mut().unwrap();
+            row.records.end = i + 1;
+            row.text.push_str(piece);
+            added += piece.len();
+            *continuing = !part.ends_with('\n');
+        }
+        added
+    }
+
     fn index(&mut self, end: usize) {
         if self.published == end {
             return;
         }
-        let profile = self.shown.clone();
+        let profile = self.shown.clone().filter(|_| self.join_lines);
         let mut match_from = self.rows.len().saturating_sub(usize::from(self.continuing));
         let added = end - self.published;
         self.rows.reserve(added);
@@ -1169,57 +1237,9 @@ impl Live {
             {
                 self.source_files.insert(file_ref.clone());
             }
-            if i > 0 && self.continuing {
-                let prev_end = self.lines[i - 1].wire.end;
-                let next = self.cuts.partition_point(|&cut| cut < prev_end);
-                if self
-                    .cuts
-                    .get(next)
-                    .is_some_and(|&cut| cut <= self.lines[i].wire.start)
-                {
-                    self.continuing = false;
-                }
-            }
-            let e = &self.lines[i].event;
-            if !self.join_lines || matches!(e.level.as_str(), "RAW" | "BUILD")
-                || e.is_extension() || !profile.as_ref().is_some_and(|p| p.templates.contains_key(&e.id))
-            {
-                self.continuing = false;
-                let text = e.row_text();
-                self.display_bytes += text.len();
-                self.rows.push(DisplayRow::new(i, text));
-                if self.rows.len() >= MAX_DISPLAY_ROWS + DISPLAY_EVICT_BATCH
-                    || self.display_bytes >= MAX_DISPLAY_BYTES + DISPLAY_BYTES_EVICT_BATCH
-                {
-                    self.match_rows_incremental(match_from);
-                    self.enforce_display_budget();
-                    match_from = self.rows.len().saturating_sub(usize::from(self.continuing));
-                }
-                continue;
-            };
-            let text = &e.message;
-            for part in text
-                .split_inclusive('\n')
-                .chain(text.is_empty().then_some(""))
-            {
-                let piece = part.trim_end_matches('\n').trim_end_matches('\r');
-                if self.continuing
-                    && let Some(row) = self.rows.last()
-                    && (row.text.len() >= MAX_CONT_ROW_BYTES
-                        || (!row.text.is_empty() && row.text.len() + piece.len() > MAX_CONT_ROW_BYTES)
-                        || row.records.len() >= MAX_CONT_ROW_RECORDS)
-                {
-                    self.continuing = false;
-                }
-                if !self.continuing {
-                    self.rows.push(DisplayRow::new(i, String::new()));
-                }
-                let row = self.rows.last_mut().unwrap();
-                row.records.end = i + 1;
-                row.text.push_str(piece);
-                self.display_bytes += piece.len();
-                self.continuing = !part.ends_with('\n');
-            }
+            self.display_bytes += Self::project_record(
+                &self.lines, &self.cuts, profile.as_deref(), i, &mut self.rows, &mut self.continuing,
+            );
             if self.rows.len() >= MAX_DISPLAY_ROWS + DISPLAY_EVICT_BATCH
                 || self.display_bytes >= MAX_DISPLAY_BYTES + DISPLAY_BYTES_EVICT_BATCH
             {
@@ -1233,52 +1253,38 @@ impl Live {
         self.enforce_display_budget();
     }
 
+    fn match_row(
+        row: &mut DisplayRow,
+        lines: &[Line],
+        mask: usize,
+        file: &str,
+        query: &str,
+        overlap: usize,
+    ) -> bool {
+        let matched = row.level_hit && row.file_hit && row.query_hit;
+        let added = &lines[row.scanned_records..row.records.end];
+        if !row.level_hit {
+            row.level_hit = mask == 0 || added.iter().any(|l| Self::matches_level(mask, &l.event.level));
+        }
+        if !row.file_hit {
+            row.file_hit = file.is_empty() || added.iter().any(|l| l.event.file.eq_ignore_ascii_case(file));
+        }
+        if !row.query_hit {
+            let start = row.text.floor_char_boundary(row.scanned_text.saturating_sub(overlap));
+            row.query_hit = query.is_empty() || contains_icase(&row.text[start..], query)
+                || added.iter().any(|l| Self::event_matches_query(&l.event, query));
+        }
+        row.scanned_records = row.records.end;
+        row.scanned_text = row.text.len();
+        !matched && row.level_hit && row.file_hit && row.query_hit
+    }
+
     fn match_rows_incremental(&mut self, start: usize) {
         let overlap = self.query.chars().count().saturating_mul(4);
         for i in start..self.rows.len() {
-            let row = &mut self.rows[i];
-            if row.level_hit && row.file_hit && row.query_hit {
-                row.scanned_records = row.records.end;
-                row.scanned_text = row.text.len();
-                continue;
-            }
-            if !row.level_hit {
-                if self.level_mask == 0 {
-                    row.level_hit = true;
-                } else {
-                    let mask = self.level_mask;
-                    row.level_hit = self.lines[row.scanned_records..row.records.end]
-                        .iter()
-                        .any(|l| Self::matches_level(mask,&l.event.level));
-                }
-            }
-            if !row.file_hit {
-                if self.file_filter.is_empty() {
-                    row.file_hit = true;
-                } else {
-                    let target_file = &self.file_filter;
-                    row.file_hit = self.lines[row.scanned_records..row.records.end]
-                        .iter()
-                        .any(|l| l.event.file.eq_ignore_ascii_case(target_file));
-                }
-            }
-            if !row.query_hit {
-                if self.query.is_empty() {
-                    row.query_hit = true;
-                } else {
-                    let slice_start = row
-                        .text
-                        .floor_char_boundary(row.scanned_text.saturating_sub(overlap));
-                    let text_hit = contains_icase(&row.text[slice_start..], &self.query);
-                    row.query_hit = text_hit
-                        || self.lines[row.scanned_records..row.records.end]
-                            .iter()
-                            .any(|l| Self::event_matches_query(&l.event, &self.query));
-                }
-            }
-            row.scanned_records = row.records.end;
-            row.scanned_text = row.text.len();
-            if row.level_hit && row.file_hit && row.query_hit {
+            if Self::match_row(
+                &mut self.rows[i], &self.lines, self.level_mask, &self.file_filter, &self.query, overlap,
+            ) {
                 self.visible.push(i);
             }
         }

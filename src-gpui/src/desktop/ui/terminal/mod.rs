@@ -39,6 +39,7 @@ impl EventEmitter<TerminalEvent> for TerminalView {}
 
 struct TxChunk {
     data: Vec<u8>,
+    label: Option<String>,
     delay_ms: u64,
     bracket_open_after: bool,
 }
@@ -54,6 +55,21 @@ pub(in crate::desktop) struct TxQueue {
 }
 
 impl TxQueue {
+    pub(in crate::desktop) fn accept_replies(
+        &mut self,
+        replies: Vec<Vec<u8>>,
+        active: bool,
+        disconnected: bool,
+    ) {
+        if disconnected {
+            self.clear();
+        } else if active {
+            for reply in replies {
+                let _ = self.push_immediate(reply);
+            }
+        }
+    }
+
     pub(in crate::desktop) fn is_empty(&self) -> bool {
         self.chunks.is_empty()
     }
@@ -66,12 +82,20 @@ impl TxQueue {
         (!self.chunks.is_empty()).then(|| self.next_due.unwrap_or_else(Instant::now))
     }
 
-    pub(in crate::desktop) fn push_immediate(&mut self, data: Vec<u8>) {
-        if data.is_empty() || self.bytes + data.len() > MAX_TX_QUEUE_BYTES {
-            return;
+    pub(in crate::desktop) fn push_immediate(&mut self, data: Vec<u8>) -> Result<(), &'static str> {
+        self.enqueue(data, None)
+    }
+
+    fn enqueue(&mut self, data: Vec<u8>, label: Option<String>) -> Result<(), &'static str> {
+        if data.is_empty() || data.len() > serial_core::WIDE {
+            return Err("未发送 · 单次写入应为 1–8192 B");
+        }
+        if self.bytes + data.len() > MAX_TX_QUEUE_BYTES {
+            return Err("未发送 · 终端队列已满（最多 256 KiB）");
         }
         self.bytes += data.len();
-        self.chunks.push_back(TxChunk { data, delay_ms: 0, bracket_open_after: false });
+        self.chunks.push_back(TxChunk { data, label, delay_ms: 0, bracket_open_after: false });
+        Ok(())
     }
 
     pub(in crate::desktop) fn push_paste(
@@ -79,10 +103,15 @@ impl TxQueue {
         lines: Vec<Vec<u8>>,
         line_delay_ms: u64,
         bracketed: bool,
-    ) -> bool {
+    ) -> Result<(), &'static str> {
+        // Check the final wire lengths including line endings and bracket marks
+        // before queuing any line. Never run the suffix of a rejected paste.
+        if lines.iter().any(|line| line.len() > serial_core::WIDE) {
+            return Err("粘贴未发送 · 单行编码后超过 8192 B");
+        }
         let added: usize = lines.iter().map(Vec::len).sum();
         if added == 0 || self.bytes + added > MAX_TX_QUEUE_BYTES {
-            return false;
+            return Err("粘贴未发送 · 队列最多容纳 256 KiB");
         }
         let mut lines = lines.into_iter().filter(|line| !line.is_empty()).peekable();
         let mut delay_ms = 0;
@@ -90,12 +119,13 @@ impl TxQueue {
             self.bytes += data.len();
             self.chunks.push_back(TxChunk {
                 data,
+                label: None,
                 delay_ms,
                 bracket_open_after: bracketed && lines.peek().is_some(),
             });
             delay_ms = line_delay_ms;
         }
-        true
+        Ok(())
     }
 
     /// Close an in-progress paste before the peer interprets Ctrl+C as pasted text.
@@ -111,7 +141,7 @@ impl TxQueue {
         if interrupt {
             data.push(0x03);
         }
-        self.push_immediate(data);
+        let _ = self.push_immediate(data);
     }
 
     /// A disconnected peer must never leave a closing marker for a new session.
@@ -123,7 +153,7 @@ impl TxQueue {
         self.bracket_open = bracket_open_after;
     }
 
-    pub(in crate::desktop) fn pop_due(&mut self, now: Instant) -> Option<(Vec<u8>, bool)> {
+    pub(in crate::desktop) fn pop_due(&mut self, now: Instant) -> Option<(Vec<u8>, bool, Option<String>)> {
         if let Some(due) = self.next_due
             && now < due
         {
@@ -135,18 +165,143 @@ impl TxQueue {
             .chunks
             .front()
             .and_then(|c| (c.delay_ms > 0).then(|| now + Duration::from_millis(c.delay_ms)));
-        Some((chunk.data, chunk.bracket_open_after))
+        Some((chunk.data, chunk.bracket_open_after, chunk.label))
+    }
+}
+
+#[cfg(test)]
+mod tx_tests {
+    use super::{TermConfig, Terminal, TxQueue};
+    use std::time::Instant;
+
+    #[test]
+    fn passive_and_final_rx_never_send_terminal_responses() {
+        let mut screen = Terminal::default();
+        let mut tx = TxQueue::default();
+        let now = Instant::now();
+        for (active, end) in [(false, false), (true, false), (true, true)] {
+            screen.feed(b"\x1b[5n", 0, TermConfig::default());
+            if end {
+                tx.push_immediate(b"old".to_vec()).unwrap();
+            }
+            tx.accept_replies(screen.take_responses(), active, end);
+            let sent = tx.pop_due(now).map(|(bytes, _, _)| bytes);
+            assert_eq!(sent, (active && !end).then(|| b"\x1b[0n".to_vec()));
+            assert!(tx.is_empty());
+        }
+    }
+
+    #[test]
+    fn virtual_pair_only_receives_the_active_terminal_reply() {
+        use serial_app::transport::{Event, Link, virtual_pair};
+        use std::time::Duration;
+
+        fn next(link: &Link) -> Event {
+            let deadline = Instant::now() + Duration::from_secs(2);
+            loop {
+                if let Ok(event) = link.try_event() {
+                    return event;
+                }
+                assert!(Instant::now() < deadline, "missing virtual serial event");
+                std::thread::yield_now();
+            }
+        }
+
+        let (mut host, mut peer) = virtual_pair().unwrap();
+        assert!(matches!(next(&host), Event::Open));
+        assert!(matches!(next(&peer), Event::Open));
+        let mut screen = Terminal::default();
+        let mut tx = TxQueue::default();
+        for active in [false, true] {
+            assert!(peer.send(b"\x1b[5n".to_vec()));
+            assert!(matches!(next(&peer), Event::Written(_, 4)));
+            let Event::Rx(_, data) = next(&host) else { panic!("expected query") };
+            screen.feed(&data, 0, TermConfig::default());
+            tx.accept_replies(screen.take_responses(), active, false);
+            if let Some((bytes, _, _)) = tx.pop_due(Instant::now()) {
+                assert!(host.send(bytes));
+                assert!(matches!(next(&host), Event::Written(_, 4)));
+            }
+            // FIFO marker bounds the observation without a sleep or a negative timeout.
+            assert!(host.send(vec![0xff]));
+            assert!(matches!(next(&host), Event::Written(_, 1)));
+            if active {
+                assert!(matches!(next(&peer), Event::Rx(_, d) if d == b"\x1b[0n"));
+            }
+            assert!(matches!(next(&peer), Event::Rx(_, d) if d == [0xff]));
+            assert!(tx.is_empty());
+        }
+        host.close();
+        peer.close();
+    }
+
+    #[test]
+    fn cancelling_open_paste_closes_once_without_releasing_queued_commands() {
+        let mut tx = TxQueue::default();
+        let now = Instant::now();
+        tx.push_paste(vec![b"first".to_vec(), b"last".to_vec()], 50, true).unwrap();
+        let (_, opened, _) = tx.pop_due(now).unwrap();
+        tx.submitted(opened);
+        tx.enqueue(b"stty".to_vec(), Some("stty".into())).unwrap();
+        tx.cancel_paste(false);
+        tx.cancel_paste(false);
+        let (close, opened, _) = tx.pop_due(now).unwrap();
+        assert_eq!(close, serial_core::terminal::BRACKETED_PASTE_END);
+        tx.submitted(opened);
+        assert!(!tx.bracket_open && tx.is_empty());
+    }
+
+    #[test]
+    fn paste_checks_every_encoded_line_before_queuing_any_bytes() {
+        let mut tx = TxQueue::default();
+        let now = Instant::now();
+        for n in [8191, 8192, 8193] {
+            let batch = vec![b"first".to_vec(), vec![b'A'; n], b"last".to_vec()];
+            let ret = tx.push_paste(batch.clone(), 0, false);
+            if n > 8192 {
+                assert!(ret.is_err());
+            } else {
+                ret.unwrap();
+                for bytes in batch {
+                    assert_eq!(tx.pop_due(now).unwrap().0, bytes);
+                }
+            }
+            assert!(tx.is_empty());
+        }
+        tx.push_paste(vec![vec![b'a'; 8192]; 32], 0, false).unwrap();
+        assert!(tx.enqueue(b"stty".to_vec(), Some("stty".into())).is_err());
+        assert_eq!(tx.pending_chunks(), 32);
     }
 }
 
 /// Per-tab terminal state owned by `Tab`.
 pub(in crate::desktop) struct Session {
     pub active: bool,
+    pub input_since: Instant,
     pub view: Entity<TerminalView>,
     pub tx: TxQueue,
 }
 
 impl Session {
+    pub(in crate::desktop) fn status(&mut self, msg: String, cx: &mut Context<Console>) {
+        self.view.update(cx, |v, cx| {
+            v.set_status(msg);
+            cx.emit(TerminalEvent::StatusChanged);
+            cx.notify();
+        });
+    }
+
+    pub(in crate::desktop) fn interrupt(&mut self, cx: &mut Context<Console>) {
+        self.input_since = Instant::now();
+        self.tx.clear();
+        self.view.update(cx, |v, cx| {
+            v.term.interrupt_input();
+            v.paste_confirm = None;
+            v.ime_marked.clear();
+            cx.notify();
+        });
+    }
+
     pub(in crate::desktop) fn new(
         cfg: TermConfig,
         codec: u8,
@@ -156,6 +311,7 @@ impl Session {
         let view = cx.new(|cx| TerminalView::new(cfg, codec, w, cx));
         Self {
             active: false,
+            input_since: Instant::now(),
             view,
             tx: TxQueue::default(),
         }
@@ -289,6 +445,8 @@ impl TerminalView {
             return;
         }
         self.term.feed(data, codec, self.cfg);
+        // Local echo is display-only. Never release a local query on the next RX.
+        let _ = self.term.take_responses();
         if self.follow {
             self.scroll_to_bottom();
         }

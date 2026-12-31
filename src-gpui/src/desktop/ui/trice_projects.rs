@@ -23,7 +23,7 @@ pub(in crate::desktop) enum ProjectModalMode {
         custom_editor: Entity<InputState>,
     },
     Editor {
-        editing: Option<String>,
+        editing: Option<Box<ProjectEntry>>,
         name: Entity<InputState>,
         path: Entity<InputState>,
         source_root: Entity<InputState>,
@@ -53,12 +53,13 @@ struct PendingFileChange {
 /// Window-local coordinator for `projects.json` + debounced `til.json`/`li.json` watching.
 pub(in crate::desktop) struct ProjectWatcher {
     pub(in crate::desktop) registry: Registry,
-    registry_stamp: FileStamp,
+    registry_stamp: Option<FileStamp>,
     last_poll: Instant,
     /// Per-project debounce state for file changes awaiting stable read.
     pending_files: HashMap<String, PendingFileChange>,
-    /// Last stamp already dispatched to background loader for each project.
-    inflight: HashMap<String, FilePairStamp>,
+    /// A stamp can recur while an older request is still reading the file.
+    inflight: HashMap<String, (FilePairStamp, u64)>,
+    next_reload: u64,
     /// Bounded cache for `li.json` source-file lookups `(root, file) -> resolved path`.
     source_cache: HashMap<(PathBuf, String), Option<PathBuf>>,
     pub(super) panel_scroll: ScrollHandle,
@@ -72,7 +73,7 @@ impl ProjectWatcher {
     /// Syncs local stamp/caches after an external save to `projects.json` and requests
     /// main-window trigger input synchronization on the next loop tick.
     pub(in crate::desktop) fn mark_registry_saved(&mut self) {
-        self.registry_stamp = projects::registry_stamp();
+        self.registry_stamp = None;
         self.source_cache.clear();
         self.trigger_sync_pending = true;
     }
@@ -80,14 +81,17 @@ impl ProjectWatcher {
 
 impl Default for ProjectWatcher {
     fn default() -> Self {
-        let registry = projects::load_registry().unwrap_or_default();
-        let registry_stamp = projects::registry_stamp();
+        let stamp = projects::registry_stamp();
+        let loaded = projects::load_registry();
+        let registry_stamp = loaded.is_ok().then_some(stamp);
+        let registry = loaded.unwrap_or_default();
         Self {
             registry,
             registry_stamp,
             last_poll: Instant::now() - Duration::from_secs(1),
             pending_files: HashMap::new(),
             inflight: HashMap::new(),
+            next_reload: 0,
             source_cache: HashMap::new(),
             panel_scroll: ScrollHandle::new(),
             last_trigger_tick: 0,
@@ -132,6 +136,13 @@ impl Console {
             .as_deref()
             .and_then(|n| self.project_watcher.registry.get(n))
             .cloned();
+        if editing.is_some() && existing.is_none() {
+            if let Some(modal) = &mut self.project_modal {
+                modal.note = "工程已移除，请重新选择".into();
+            }
+            cx.notify();
+            return;
+        }
         let name_val = existing.as_ref().map(|e| e.name.clone()).unwrap_or_default();
         let path_val = existing
             .as_ref()
@@ -162,7 +173,7 @@ impl Console {
         name.read(cx).focus_handle(cx).focus(w, cx);
         self.project_modal = Some(ProjectModal {
             mode: ProjectModalMode::Editor {
-                editing,
+                editing: existing.map(Box::new),
                 name,
                 path,
                 source_root,
@@ -271,13 +282,18 @@ impl Console {
     }
 
     fn refresh_project_registry(&mut self) {
+        let stamp = projects::registry_stamp();
         if let Ok(reg) = projects::load_registry() {
             self.project_watcher.registry = reg;
-            self.project_watcher.registry_stamp = projects::registry_stamp();
+            self.project_watcher.registry_stamp = Some(stamp);
+            self.project_watcher.source_cache.clear();
         }
     }
 
     fn browse_project_til(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(ProjectModalMode::Editor { path, saving: false, .. }) =
+            self.project_modal.as_ref().map(|m| &m.mode) else { return };
+        let owner = path.entity_id();
         let picker = cx.prompt_for_paths(PathPromptOptions {
             files: true,
             directories: false,
@@ -291,8 +307,9 @@ impl Console {
                 let _ = weak.update_in(cx, |s, w, cx| {
                     if let Some(modal) = &mut s.project_modal
                         && let ProjectModalMode::Editor {
-                            name, path, error, ..
+                            name, path, error, saving: false, ..
                         } = &mut modal.mode
+                        && path.entity_id() == owner
                     {
                         path.update(cx, |inp, cx| {
                             inp.set_value(chosen.display().to_string(), w, cx);
@@ -311,6 +328,9 @@ impl Console {
     }
 
     fn browse_project_source_root(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(ProjectModalMode::Editor { source_root, saving: false, .. }) =
+            self.project_modal.as_ref().map(|m| &m.mode) else { return };
+        let owner = source_root.entity_id();
         let picker = cx.prompt_for_paths(PathPromptOptions {
             files: false,
             directories: true,
@@ -324,8 +344,9 @@ impl Console {
                 let _ = weak.update_in(cx, |s, w, cx| {
                     if let Some(modal) = &mut s.project_modal
                         && let ProjectModalMode::Editor {
-                            source_root, error, ..
+                            source_root, error, saving: false, ..
                         } = &mut modal.mode
+                        && source_root.entity_id() == owner
                     {
                         let clean = projects::strip_verbatim_prefix(chosen);
                         source_root.update(cx, |inp, cx| {
@@ -347,7 +368,8 @@ impl Console {
         match projects::update_registry(mutate) {
             Ok(updated) => {
                 self.project_watcher.registry = updated;
-                self.project_watcher.registry_stamp = projects::registry_stamp();
+                self.project_watcher.registry_stamp = None;
+                self.project_watcher.source_cache.clear();
                 Ok(())
             }
             Err(e) => {
@@ -445,6 +467,9 @@ impl Console {
             return;
         }
         let editing = editing.clone();
+        let dialog = name.entity_id();
+        let target = self.log();
+        let generation = self.tab().trice.generation;
         let name_str = name.read(cx).value().trim().to_owned();
         let path_str = projects::clean_user_path(&path.read(cx).value());
         let root_str = projects::clean_user_path(&source_root.read(cx).value());
@@ -476,7 +501,7 @@ impl Console {
         };
         if editing
             .as_deref()
-            .is_none_or(|old| !old.eq_ignore_ascii_case(&name_str))
+            .is_none_or(|old| !old.name.eq_ignore_ascii_case(&name_str))
             && self.project_watcher.registry.get(&name_str).is_some()
         {
             self.set_project_editor_error(format!("工程「{name_str}」已存在"), cx);
@@ -490,67 +515,64 @@ impl Console {
             cx.notify();
         }
 
-        let prev_entry = editing
-            .as_deref()
-            .and_then(|old| self.project_watcher.registry.get(old))
-            .cloned();
-        let mut entry = ProjectEntry {
-            name: name_str,
-            til_path,
-            li_path: None,
-            source_root: source_root_path,
-            auto_load,
-            watch,
-            source: prev_entry
-                .as_ref()
-                .map_or(SourceKind::Manual, |p| p.source),
-            last_build_sha: prev_entry.as_ref().and_then(|p| p.last_build_sha.clone()),
-            last_registered_ms: prev_entry.as_ref().map_or(0, |p| p.last_registered_ms),
-        };
+        let entry = ProjectEntry::edited(
+            editing.as_deref(), name_str, til_path, source_root_path, auto_load, watch,
+        );
 
         let test_entry = entry.clone();
         cx.spawn_in(w, async move |weak, cx| {
             let result = cx
                 .background_spawn(async move { projects::load_project_profile(&test_entry) })
                 .await;
-            let _ = weak.update_in(cx, |s, w, cx| match result {
-                Ok(loaded) => {
-                    entry.last_build_sha = Some(loaded.content_sha.clone());
-                    if let Some(old_name) = editing.as_deref()
-                        && !old_name.eq_ignore_ascii_case(&entry.name)
-                    {
-                        s.project_watcher.registry.remove(old_name);
-                    }
-                    if let Err(e) = s.project_watcher.registry.upsert(entry.clone()) {
-                        s.set_project_editor_error(e.to_string(), cx);
+            let _ = weak.update_in(cx, |s, w, cx| {
+                let Some(ProjectModalMode::Editor {
+                    name, path, source_root, auto_load: current_auto, watch: current_watch,
+                    saving: true, ..
+                }) = s.project_modal.as_ref().map(|m| &m.mode) else { return };
+                if name.entity_id() != dialog {
+                    return;
+                }
+                if s.log() != target || s.tab().trice.generation != generation
+                    || name.read(cx).value().trim() != entry.name
+                    || projects::clean_user_path(&path.read(cx).value()) != path_str
+                    || projects::clean_user_path(&source_root.read(cx).value()) != root_str
+                    || *current_auto != auto_load || *current_watch != watch
+                {
+                    s.set_project_editor_error("会话或输入已变化，请重新保存".into(), cx);
+                    return;
+                }
+                let loaded = match result {
+                    Ok(loaded) if loaded.stamp == entry.stamp() => loaded,
+                    Ok(_) => {
+                        s.set_project_editor_error("字典文件已变化，请重新保存".into(), cx);
                         return;
                     }
-                    s.project_watcher.registry.active = Some(entry.name.clone());
-                    if let Err(e) = projects::save_registry(&s.project_watcher.registry) {
-                        s.set_project_editor_error(format!("保存清单失败 · {e}"), cx);
+                    Err(e) => {
+                        s.set_project_editor_error(format!("字典校验失败 · {e:#}"), cx);
                         return;
                     }
-                    s.project_watcher.registry_stamp = projects::registry_stamp();
-                    s.project_watcher.pending_files.remove(&entry.name);
-                    s.project_watcher.inflight.remove(&entry.name);
-                    s.project_watcher.source_cache.clear();
-                    // Bind immediately on the active tab when possible.
-                    if let Some(tab) = s.tabs.get_mut(s.active) {
-                        if let Err(e) = tab.trice.bind_project(loaded) {
-                            s.offline.notice = e.to_string();
-                        } else {
-                            tab.poll_trice(cx);
-                        }
-                    }
-                    s.open_project_manager(w, cx);
-                    if let Some(m) = &mut s.project_modal {
-                        m.note = format!("已保存并加载工程 {}", entry.name);
-                    }
-                    cx.notify();
+                };
+                if let Err(e) = s.update_trice_registry(|reg| {
+                    reg.commit_edit(editing.as_deref(), entry.clone())
+                }) {
+                    s.set_project_editor_error(e, cx);
+                    return;
                 }
-                Err(e) => {
-                    s.set_project_editor_error(format!("字典校验失败 · {e:#}"), cx);
+                s.project_watcher.pending_files.remove(&entry.name);
+                s.project_watcher.inflight.remove(&entry.name);
+                let tab = &mut s.tabs[s.active];
+                let note = match tab.trice.bind_project(loaded) {
+                    Ok(()) => {
+                        tab.poll_trice(cx);
+                        format!("已保存并加载工程 {}", entry.name)
+                    }
+                    Err(e) => format!("工程已保存，未切换字典 · {e}"),
+                };
+                s.open_project_manager(w, cx);
+                if let Some(m) = &mut s.project_modal {
+                    m.note = note;
                 }
+                cx.notify();
             });
         })
         .detach();
@@ -568,10 +590,13 @@ impl Console {
 
     pub(super) fn select_trice_project(&mut self, name: Option<String>, cx: &mut Context<Self>) {
         let Some(name) = name else {
-            let _ = self.update_trice_registry(|reg| {
+            if self.update_trice_registry(|reg| {
                 reg.active = None;
                 Ok(())
-            });
+            }).is_err() {
+                cx.notify();
+                return;
+            }
             if let Err(e) = self.tabs[self.active].trice.clear_project() {
                 self.offline.notice = e.to_string();
             } else {
@@ -583,11 +608,16 @@ impl Console {
         let Some(entry) = self.project_watcher.registry.get(&name).cloned() else {
             return;
         };
-        let active_name = entry.name.clone();
-        let _ = self.update_trice_registry(move |reg| {
-            reg.active = Some(active_name);
+        if self.update_trice_registry(|reg| {
+            anyhow::ensure!(reg.get(&name) == Some(&entry), "工程已变化，请重新选择");
+            reg.active = Some(entry.name.clone());
             Ok(())
-        });
+        }).is_err() {
+            cx.notify();
+            return;
+        }
+        let ticket = self.tabs[self.active].trice.project_selection.begin();
+        let expected = entry.clone();
         let target_log = self.log();
         let epoch = self.tab().trice.generation;
         cx.spawn(async move |weak, cx| {
@@ -596,10 +626,18 @@ impl Console {
                 .await;
             let _ = weak.update(cx, |s, cx| {
                 if let Some(tab) = s.tabs.iter_mut().find(|t| t.log == target_log) {
-                    if tab.trice.generation != epoch {
+                    if tab.trice.generation != epoch || !tab.trice.project_selection.finish(ticket) {
+                        return;
+                    }
+                    if s.project_watcher.registry.get(&name) != Some(&expected) {
+                        s.offline.notice = "工程已变化，请重新选择".into();
+                        cx.notify();
                         return;
                     }
                     match result {
+                        Ok(loaded) if expected.stamp() != loaded.stamp => {
+                            s.offline.notice = "字典文件已变化，请重新选择".into();
+                        }
                         Ok(loaded) => {
                             if let Err(e) = tab.trice.bind_project(loaded) {
                                 s.offline.notice = e.to_string();
@@ -668,13 +706,22 @@ impl Console {
             return;
         };
         let target_log = tab.log.clone();
+        let epoch = tab.trice.generation;
+        let Some(ticket) = tab.trice.project_selection.idle_ticket() else { return };
+        let expected = entry.clone();
         cx.spawn(async move |weak, cx| {
             let result = cx
                 .background_spawn(async move { projects::load_project_profile(&entry) })
                 .await;
             if let Ok(loaded) = result {
                 let _ = weak.update(cx, |s, cx| {
-                    if let Some(tab) = s.tabs.iter_mut().find(|t| t.log == target_log)
+                    if s.project_watcher.registry.default_auto_project() == Some(&expected)
+                        && expected.stamp() == loaded.stamp
+                        && let Some(tab) = s.tabs.iter_mut().find(|t| t.log == target_log)
+                        && tab.trice.generation == epoch
+                        && tab.trice.project_selection.idle_ticket() == Some(ticket)
+                        && tab.trice.enabled
+                        && !tab.trice.changed
                         && tab.trice.manual.is_none()
                         && tab.trice.decoded.is_none()
                         && tab.trice.received.is_none()
@@ -702,13 +749,15 @@ impl Console {
 
         // 1. Detect external Way B (`xserial-trice register`) updates to projects.json.
         let reg_stamp = projects::registry_stamp();
-        if reg_stamp != self.project_watcher.registry_stamp {
-            self.project_watcher.registry_stamp = reg_stamp;
+        if Some(reg_stamp) != self.project_watcher.registry_stamp {
             if let Ok(new_reg) = projects::load_registry() {
+                self.project_watcher.registry_stamp = Some(reg_stamp);
+                self.project_watcher.source_cache.clear();
+                let changed = new_reg != self.project_watcher.registry;
                 self.project_watcher.registry = new_reg;
                 // Auto-load on enabled tabs that still have no dictionary.
                 for idx in 0..self.tabs.len() {
-                    if self.tabs[idx].trice.enabled
+                    if changed && self.tabs[idx].trice.enabled
                         && self.tabs[idx].trice.manual.is_none()
                         && self.tabs[idx].trice.decoded.is_none()
                         && self.tabs[idx].trice.received.is_none()
@@ -717,6 +766,9 @@ impl Console {
                     }
                 }
                 cx.notify();
+            } else {
+                // Keep the old stamp and retry. A temporary read failure is not an empty registry.
+                return;
             }
         }
 
@@ -750,27 +802,21 @@ impl Console {
                 if !p.name.eq_ignore_ascii_case(&name) {
                     return false;
                 }
-                let sha_bumped = entry
-                    .last_build_sha
-                    .as_deref()
-                    .is_some_and(|s| s != p.content_sha);
-                let pending_same = t.trice.project_conflict.as_ref().is_some_and(|c| {
-                    c.candidate.stamp == current_stamp
-                        && entry
-                            .last_build_sha
-                            .as_deref()
-                            .is_none_or(|s| s == c.candidate.content_sha)
-                });
-                if pending_same {
+                if t.trice.changed || t.trice.received.is_some()
+                    || t.trice.project_selection.idle_ticket().is_none()
+                {
                     return false;
                 }
-                p.stamp != current_stamp || sha_bumped
+                // A manually changed file can legitimately differ from the last build SHA.
+                // Compare with the registration seen at load, not the file content digest.
+                let observed = t.trice.project_conflict.as_ref().map_or(p, |c| &c.candidate);
+                observed.stamp != current_stamp || *observed.registration != entry
             });
             if !needs_reload {
                 self.project_watcher.pending_files.remove(&name);
                 continue;
             }
-            if self.project_watcher.inflight.get(&name) == Some(&current_stamp) {
+            if self.project_watcher.inflight.get(&name).is_some_and(|(stamp, _)| *stamp == current_stamp) {
                 continue;
             }
             let ready = match self.project_watcher.pending_files.get_mut(&name) {
@@ -797,21 +843,43 @@ impl Console {
             if !ready {
                 continue;
             }
-            self.project_watcher
-                .inflight
-                .insert(name.clone(), current_stamp);
+            let watcher = &mut self.project_watcher;
+            watcher.next_reload = watcher.next_reload.wrapping_add(1);
+            let request = (current_stamp, watcher.next_reload);
+            watcher.inflight.insert(name.clone(), request);
             let dispatch_name = name.clone();
+            let expected = entry.clone();
+            let owners: Vec<_> = self.tabs.iter().filter_map(|tab| {
+                let t = &tab.trice;
+                if !t.project.as_ref()?.name.eq_ignore_ascii_case(&name) {
+                    return None;
+                }
+                Some((tab.log.entity_id(), t.generation, t.project_selection.idle_ticket()?))
+            }).collect();
             cx.spawn(async move |weak, cx| {
                 let result = cx
                     .background_spawn(async move { projects::load_project_profile(&entry) })
                     .await;
                 let _ = weak.update(cx, |s, cx| {
+                    if s.project_watcher.inflight.get(&dispatch_name) != Some(&request) {
+                        return;
+                    }
                     s.project_watcher.inflight.remove(&dispatch_name);
+                    if s.project_watcher.registry.get(&dispatch_name) != Some(&expected)
+                        || expected.stamp() != current_stamp
+                        || result.as_ref().is_ok_and(|p| p.stamp != current_stamp)
+                    {
+                        return;
+                    }
                     match result {
                         Ok(candidate) => {
                             s.project_watcher.pending_files.remove(&dispatch_name);
                             let mut changed = false;
                             for tab in &mut s.tabs {
+                                let Some(ticket) = tab.trice.project_selection.idle_ticket() else { continue };
+                                if !owners.contains(&(tab.log.entity_id(), tab.trice.generation, ticket)) {
+                                    continue;
+                                }
                                 match tab.trice.apply_project_reload(candidate.clone()) {
                                     xlog::ProjectReload::Applied => {
                                         tab.poll_trice(cx);
@@ -956,7 +1024,7 @@ impl Console {
                 saving,
                 error,
             } => self.project_editor_card(
-                editing.as_deref(),
+                editing.as_ref().map(|e| e.name.as_str()),
                 name,
                 path,
                 source_root,
@@ -1021,7 +1089,7 @@ impl Console {
                 let is_active = active_name.is_some_and(|n| n.eq_ignore_ascii_case(&entry.name));
                 let name_use = entry.name.clone();
                 let name_edit = entry.name.clone();
-                let name_del = entry.name.clone();
+                let delete_entry = entry.clone();
                 let cmd = projects::cli_register_command(entry);
                 let src_tag = match entry.source {
                     SourceKind::Manual => "手动添加",
@@ -1135,9 +1203,10 @@ impl Console {
                                         .icon(icon(I::Trash))
                                         .tooltip("移除工程登记（不删磁盘文件）")
                                         .on_click(cx.listener(move |s, _, _, cx| {
-                                            let del_key = name_del.clone();
-                                            if s.update_trice_registry(move |reg| {
-                                                reg.remove(&del_key);
+                                            let name_del = delete_entry.name.clone();
+                                            if s.update_trice_registry(|reg| {
+                                                anyhow::ensure!(reg.get(&name_del) == Some(&delete_entry), "工程已变化，请刷新");
+                                                reg.remove(&name_del);
                                                 Ok(())
                                             })
                                             .is_ok()

@@ -442,6 +442,70 @@ mod tests {
     }
 
     #[test]
+    fn trigger_window_preserves_packet_crossing_pre_roll_and_rebases_cuts() {
+        let profile = Arc::new(Profile::from_parts(
+            br#"{"1":{"Type":"TRICE16_1","Strg":"%u"},"2":{"Type":"TRICE0","Strg":"error:boom"}}"#.to_vec(),
+            b"{}".to_vec(),
+            &xlog::dictionary::hash(b"trigger-window"),
+        ).unwrap());
+        let mut live = Live::default();
+        live.start();
+        live.set_framing(Framing::None);
+        live.select(Some(profile.clone())).unwrap();
+        live.trigger.config.pre_secs = 10;
+        live.trigger.config.post_secs = 0;
+        live.trigger.arm(0).unwrap();
+        let ms = 1_700_000_000_000;
+        // The first block ends halfway through a record. Do not include its earlier record.
+        live.receive(ms, &[1, 0x40, 0xc0, 2, 42, 0, 1, 0x40, 0xc0, 2]);
+        live.receive(ms + 2, &[0, 0]);
+        live.receive(ms + 10_001, &[2, 0x40, 0xc0, 0]);
+        let lines = live.replay_batch().unwrap();
+        live.test_scope_batch(lines, profile);
+        let now = Instant::now();
+        assert_eq!(live.trigger.inspect_new_lines(&live.lines, now).unwrap().0, 2);
+        let pending = live.trigger.take_due_capture(now).unwrap();
+        assert_eq!(pending.pre_start_ns, (ms + 1) * 1_000_000);
+        live.disconnect();
+        live.receive(ms + 10_002, &[1, 0x40, 0xc0, 2, 7, 0]);
+        let cap = live.window_snapshot(pending.pre_start_ns);
+        let dir = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
+        for compact in [false, true] {
+            let path = dir.path().join(format!("trigger-{compact}.xlog"));
+            cap.clone().save(path.clone(), compact).unwrap();
+            let trace = xlog::open(&path).unwrap();
+            assert_eq!(trace.capture.as_ref().unwrap().cuts, [10]);
+            assert_eq!(trace.rows.len(), 3);
+            let hit = &trace.rows[1];
+            assert_eq!(hit.payload, 6..10);
+            assert_eq!(hit.millis, (ms + 10_001) as i64);
+            let event = hit.event.as_ref().unwrap();
+            assert_eq!((event.id, event.message.as_str(), event.level.as_str()), (2, "boom", "ERROR"));
+        }
+    }
+
+    #[test]
+    fn trigger_window_on_none_padding_does_not_lose_the_next_record() {
+        let profile = Arc::new(Profile::from_parts(
+            br#"{"1":{"Type":"TRICE16_1","Strg":"%u"},"2":{"Type":"TRICE0","Strg":"error:boom"}}"#.to_vec(),
+            b"{}".to_vec(),
+            &xlog::dictionary::hash(b"trigger-padding"),
+        ).unwrap());
+        let mut live = Live::default();
+        live.start();
+        live.set_framing(Framing::None);
+        live.select(Some(profile.clone())).unwrap();
+        let ms = 1_700_000_000_000;
+        live.receive(ms, &[1, 0x40, 0xc0, 2, 7, 0]);
+        live.receive(ms + 2, &[0, 0, 2, 0x40, 0xc0, 0]);
+        let lines = live.replay_batch().unwrap();
+        live.test_scope_batch(lines, profile);
+        let trace = live.window_snapshot((ms + 1) * 1_000_000).trace().unwrap();
+        let hit = trace.rows.last().unwrap().event.as_ref().unwrap();
+        assert_eq!((hit.id, hit.message.as_str()), (2, "boom"));
+    }
+
+    #[test]
     fn window_snapshot_slices_pre_and_post_blocks_and_replays_cleanly_from_xlog() {
         let profile = Arc::new(Profile::demo().unwrap());
         let demo_bytes = xlog::demo(Framing::Cobs).unwrap();

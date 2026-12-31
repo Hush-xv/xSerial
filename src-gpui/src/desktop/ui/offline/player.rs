@@ -78,9 +78,14 @@ impl Player {
         self.rebuilding = false;
     }
 
-    pub(super) fn check_projection_change(&self) -> Result<(), &'static str> {
+    // Retire the old projection before yielding to either filter or volume I/O.
+    // Retiring it only on completion lets it change the direction mid-query.
+    pub(super) fn begin_projection_change(&mut self) -> Result<(), &'static str> {
         if self.loading && !self.rebuilding {
             return Err(ADD_IN_PROGRESS);
+        }
+        if self.rebuilding {
+            self.retire_job();
         }
         Ok(())
     }
@@ -98,12 +103,6 @@ impl Player {
         let row = self.visible.partition_point(|&i| i < source).min(self.visible.len() - 1);
         self.pause_at(row);
         row
-    }
-
-    pub(super) fn supersede_rebuild(&mut self) {
-        if self.rebuilding {
-            self.retire_job();
-        }
     }
 
     fn start_job(&mut self, rebuilding: bool) -> Arc<AtomicUsize> {
@@ -271,9 +270,7 @@ impl TraceView {
                 .map(|c| c.map.name.clone())
                 .collect::<Vec<_>>();
             a.replay = None;
-            let rev = a.trend.fft_rev.wrapping_add(1);
             a.trend = Default::default();
-            a.trend.fft_rev = rev;
             names
         });
         if !names.is_empty() {
@@ -464,36 +461,13 @@ impl TraceView {
                             },
                             Relaxed,
                         );
-                        let mut cut = 0;
-                        let mut shown_idx = 0;
-                        let mut previous_segment = None;
+                        let mut projection = trp::timeline::SampleProjection::default();
+                        let visible = (filtered && field.complete).then_some(shown.as_slice());
                         let sample = |(_, &(j, value)): (usize, &(u32, f64))| {
                             let row = j as usize;
-                            if filtered && field.complete {
-                                while shown_idx < shown.len() && shown[shown_idx] < row {
-                                    shown_idx += 1;
-                                }
-                                if shown.get(shown_idx) != Some(&row) {
-                                    return None;
-                                }
-                            }
-                            let mut reasons = 0;
-                            while cut < cuts.len() && cuts[cut].0 <= j {
-                                reasons |= cuts[cut].1;
-                                cut += 1;
-                            }
                             let r = &data.rows[row];
-                            let segment = r.wave.as_ref().map_or(cut, |w| {
-                                reasons |= w.reasons;
-                                w.segment
-                            });
-                            if previous_segment
-                                .replace(segment)
-                                .is_some_and(|old| old != segment)
-                                && reasons == 0
-                            {
-                                reasons = serial_core::numeric::DISCONNECT;
-                            }
+                            let (segment, reasons) =
+                                projection.step(j, r.wave.as_deref(), &cuts, visible)?;
                             let tx = (data.serial_csv || data.text_encoding.is_some()) && r.id == 1;
                             let ns = times[row];
                             Some(Sample {
@@ -604,8 +578,7 @@ impl TraceView {
                             if !replace {
                                 t.open = true;
                             } else {
-                                t.fft_rev = t.fft_rev.wrapping_add(1);
-                                t.fft_key = None;
+                                t.invalidate_fft();
                             }
                             cx.notify();
                         });
@@ -1539,10 +1512,9 @@ mod reliability_tests {
     fn filter_cannot_retire_an_add_job() {
         let mut p = player();
         let job = p.start_job(false);
-        assert!(p.check_projection_change().is_err());
-        p.supersede_rebuild();
+        assert!(p.begin_projection_change().is_err());
         assert_eq!(p.finish_job(&Arc::downgrade(&job), Ok(()), true), Some(Ok(())));
-        assert!(p.check_projection_change().is_ok());
+        assert!(p.begin_projection_change().is_ok());
     }
 
     #[test]
@@ -1585,7 +1557,7 @@ mod reliability_tests {
     fn superseded_job_cannot_finish_new_projection_or_replaced_file() {
         let mut p = player();
         let old = p.start_job(true);
-        p.supersede_rebuild();
+        p.begin_projection_change().unwrap();
         assert_eq!(old.load(Relaxed), usize::MAX);
         let current = Arc::downgrade(&p.start_job(true));
         assert_eq!(p.finish_job(&Arc::downgrade(&old), Ok(()), true), None);
@@ -1595,5 +1567,25 @@ mod reliability_tests {
         p.replace(player().timeline, Arc::new(vec![0, 1]));
         assert_eq!(p.finish_job(&old, Ok(()), false), None);
         assert!(p.filtered);
+    }
+
+    #[test]
+    fn volume_query_rejects_old_rebuild_before_and_after_file_replacement() {
+        for completes_first in [false, true] {
+            let mut p = player();
+            let job = p.start_job(true);
+            let old = Arc::downgrade(&job);
+            p.begin_projection_change().unwrap();
+            if completes_first {
+                assert_eq!(p.finish_job(&old, Ok(1), true), None);
+            }
+            p.replace(player().timeline, Arc::new(vec![1]));
+            if !completes_first {
+                assert_eq!(p.finish_job(&old, Ok(1), true), None);
+            }
+            assert!(!p.filtered && !p.loading);
+            assert_eq!(p.visible.as_slice(), &[1]);
+            assert_eq!(p.record.get(), 1);
+        }
     }
 }

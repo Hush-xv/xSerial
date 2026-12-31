@@ -1,10 +1,10 @@
 //! File payload is frozen before the explicit send. At most one packet is in flight.
 use super::*;
 use std::io::Read;
-pub(super) struct Transfer {
+pub(super) struct Transfer<Field = Entity<InputState>> {
     pub mode: xmodem::Mode,
-    pub size: Entity<InputState>,
-    pub gap: Entity<InputState>,
+    pub size: Field,
+    pub gap: Field,
     pub name: String,
     pub loading: bool,
     bytes: Vec<u8>,
@@ -28,10 +28,15 @@ pub(super) struct Transfer {
 }
 impl Transfer {
     pub fn new(w: &mut Window, cx: &mut Context<Console>) -> Self {
+        Self::with_fields(practical::field("1024", w, cx), practical::field("0", w, cx))
+    }
+}
+impl<Field> Transfer<Field> {
+    fn with_fields(size: Field, gap: Field) -> Self {
         Self {
             mode: xmodem::Mode::Raw,
-            size: practical::field("1024", w, cx),
-            gap: practical::field("0", w, cx),
+            size,
+            gap,
             name: String::new(),
             loading: false,
             bytes: vec![],
@@ -85,6 +90,8 @@ impl Transfer {
             "停止发送"
         }
     }
+}
+impl Transfer {
     pub fn settings(&self, cx: &App) -> Result<(usize, u64), &'static str> {
         let size = self.size.read(cx);
         let gap = self.gap.read(cx);
@@ -107,7 +114,16 @@ impl Transfer {
             .ok_or("间隔请填写 0～60000 ms 的整数")?;
         Ok((size, gap))
     }
+}
+impl<Field> Transfer<Field> {
     pub fn finish(&mut self, why: &str) {
+        // A peer CAN may arrive between two writes of the same frame. The
+        // transport still owns that frame until Written or End consumes it.
+        if self.pending.is_some() {
+            self.stopping = true;
+            self.note = format!("{why} · 等待末包写入回执");
+            return;
+        }
         self.finished = Some(Instant::now());
         self.elapsed = self
             .started
@@ -132,7 +148,7 @@ impl Transfer {
         self.stopping = false;
     }
     pub fn cancel(&mut self) {
-        if !self.running {
+        if !self.running || self.stopping {
             return;
         }
         if let Some(proto) = &mut self.proto {
@@ -149,7 +165,7 @@ impl Transfer {
         }
     }
     pub(super) fn on_rx(&mut self, bytes: &[u8]) {
-        if !self.running || bytes.is_empty() {
+        if !self.running || self.stopping || bytes.is_empty() {
             return;
         }
         let now = Instant::now();
@@ -180,9 +196,6 @@ impl Transfer {
         if let Some(frame) = self.pending_frame.take() {
             let take = n.min(frame.len()).min(requested);
             return Some((frame[..take].to_vec(), n == requested));
-        }
-        if !self.running {
-            return Some((Vec::new(), n == requested));
         }
         let start = self.done.min(self.bytes.len());
         let end = start.saturating_add(n.min(requested)).min(self.bytes.len());
@@ -331,7 +344,7 @@ impl Console {
 impl Tab {
     pub(super) fn file_plan(&self, cx: &App) -> Result<(usize, u64), &'static str> {
         let f = &self.opts.file;
-        if f.running {
+        if f.running || f.pending.is_some() {
             return Err("已有发送任务");
         }
         if f.loading {
@@ -402,13 +415,16 @@ impl Tab {
             }
             return;
         }
+        if f.pending.is_some() {
+            return;
+        }
         if f.proto.is_some() {
             let now = Instant::now();
             let (outcome, frame, phase) = {
                 let proto = f.proto.as_mut().unwrap();
                 proto.tick(now);
                 let out = proto.outcome().cloned();
-                let tx = if out.is_none() && f.pending.is_none() {
+                let tx = if out.is_none() {
                     proto.take_tx()
                 } else {
                     None
@@ -463,9 +479,6 @@ impl Tab {
             }
             return;
         }
-        if f.pending.is_some() {
-            return;
-        }
         if Instant::now() < f.next {
             return;
         }
@@ -503,5 +516,39 @@ impl Tab {
             f.finish("提交失败 · 未重发");
         }
         cx.notify()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Transfer, xmodem};
+    use std::time::Instant;
+
+    #[test]
+    fn receiver_cancel_keeps_wire_frame_and_exclusive_owner_until_receipt() {
+        for written in [64, 1029] {
+            let mut file = Transfer::with_fields((), ());
+            file.mode = xmodem::Mode::Xmodem1K;
+            file.running = true;
+            file.bytes = vec![0x5a; 1029];
+            file.proto = Some(xmodem::Sender::new(
+                file.mode, "app.bin".into(), file.len(), Instant::now(),
+            ));
+            file.on_rx(b"C");
+            let frame = file.proto.as_mut().unwrap().take_tx().unwrap();
+            assert_eq!(frame.len(), file.len());
+            file.pending = Some(frame.len());
+            file.pending_frame = Some(frame.clone());
+            file.on_rx(&[xmodem::CAN, xmodem::CAN]);
+            assert!(file.running && file.stopping);
+            file.cancel();
+            let (logged, complete) = file.receipt(written).unwrap();
+            assert_eq!(logged, frame[..written]);
+            file.ack(written, complete);
+            assert!(!file.running && !file.sent_all);
+            assert_eq!(file.done, 0);
+            assert!(file.note.contains("接收端已取消"));
+            assert!(file.receipt(written).is_none());
+        }
     }
 }

@@ -499,10 +499,16 @@ impl Terminal {
         self.use_g1 = false;
         self.last_graphic = None;
         self.title.clear();
+        self.interrupt_input();
+        self.revision = self.revision.wrapping_add(1);
+    }
+
+    /// Keep the screen and scrollback, but never complete a pending input
+    /// sequence with bytes from another connection or terminal mode.
+    pub fn interrupt_input(&mut self) {
         self.pending_bytes.clear();
         self.responses.clear();
         self.parser = Parser::default();
-        self.revision = self.revision.wrapping_add(1);
     }
 
     pub(super) fn push_response(&mut self, bytes: Vec<u8>) {

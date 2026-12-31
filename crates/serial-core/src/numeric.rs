@@ -578,6 +578,7 @@ pub struct Extractor {
     tx: bool,
     codec: u8,
     tail: Vec<u8>,
+    skipping_oversize: bool,
     tail_start: u64,
     tail_record: u64,
     // Sparse mapping from line offsets to document bytes after interleaved traffic.
@@ -593,6 +594,7 @@ impl Extractor {
             tx,
             codec,
             tail: Vec::new(),
+            skipping_oversize: false,
             tail_start: 0,
             tail_record: 0,
             tail_jumps: Vec::new(),
@@ -603,6 +605,7 @@ impl Extractor {
         Self {
             segment: 0, regex: None, binary: Some(decoder), tx: false, codec: 0,
             tail: Vec::new(), tail_start: 0, tail_record: 0,
+            skipping_oversize: false,
             tail_jumps: Vec::new(),
             channels: fields.into_iter().map(|m| (m, Series::default())).collect(),
         }
@@ -627,6 +630,7 @@ impl Extractor {
     pub fn boundary(&mut self, reason: u8) {
         if let Some(d) = &mut self.binary { d.clear(); }
         self.tail.clear();
+        self.skipping_oversize = false;
         self.tail_jumps.clear();
         for (_, s) in &mut self.channels {
             if !s.points.is_empty() || reason != CONNECT {
@@ -637,6 +641,7 @@ impl Extractor {
     pub fn interrupt(&mut self, missed: [u64; 3]) {
         if missed[1] > 0 && let Some(d) = &mut self.binary { d.clear(); }
         self.tail.clear();
+        self.skipping_oversize = false;
         self.tail_jumps.clear();
         for (_, s) in &mut self.channels {
             let count = missed[if self.tx { 2 } else { 1 }];
@@ -738,6 +743,21 @@ impl Extractor {
                 part
             };
             let finished = terminated || (complete && offset == bytes.len() as u64);
+            // Never run the regex on a truncated number or a suffix of the same line.
+            if self.skipping_oversize {
+                self.skipping_oversize = !finished;
+                continue;
+            }
+            if content.len() > MAX_TAIL - self.tail.len() {
+                self.tail.clear();
+                self.tail_jumps.clear();
+                self.skipping_oversize = !finished;
+                for (_, series) in &mut self.channels {
+                    series.pending |= OVERFLOW;
+                    series.missed += 1;
+                }
+                continue;
+            }
             if self.tail.is_empty() {
                 if finished {
                     self.process_line(b, content, base, record);
@@ -751,9 +771,8 @@ impl Extractor {
                     self.tail_jumps.push((self.tail.len(), record));
                 }
             }
-            let take = content.len().min(MAX_TAIL - self.tail.len());
-            self.tail.extend_from_slice(&content[..take]);
-            if finished || take < content.len() {
+            self.tail.extend_from_slice(content);
+            if finished {
                 let mut line = std::mem::take(&mut self.tail);
                 self.process_line(b, &line, self.tail_start, self.tail_record);
                 self.tail_jumps.clear();
@@ -774,6 +793,36 @@ pub fn decode(bytes: &[u8], codec: u8) -> Option<std::borrow::Cow<'_, str>> {
 #[cfg(test)]
 mod boundary_tests {
     use super::*;
+    #[test]
+    fn text_tail_limits_are_split_invariant_and_do_not_emit_prefix_or_suffix() {
+        let b = Batch { at: Instant::now(), ms: 4, start: 0, tx: false, frame: true };
+        for len in [MAX_TAIL - 1, MAX_TAIL, MAX_TAIL + 1, MAX_TAIL + 2] {
+            let line = format!("{}V=123\nV=8\n", "x".repeat(len - 5));
+            for chunk in [1, MAX_TAIL - 1, MAX_TAIL, line.len()] {
+                let mut m = Extractor::new(compile("V=", true).unwrap(), false, 0, vec![
+                    Mapping { id: 1, group: "value".into(), name: "V".into(),
+                        unit: "V".into(), scale: 1., offset: 0. },
+                ]);
+                for (i, piece) in line.as_bytes().chunks(chunk).enumerate() {
+                    let start = (i * chunk) as u64;
+                    m.feed(Batch { start, ..b }, piece, start);
+                }
+                let s = &m.channels[0].1;
+                if len > MAX_TAIL {
+                    assert_eq!(s.points.len(), 1, "len={len} chunk={chunk}");
+                    assert_eq!(s.missed, 1);
+                    assert_eq!(s.points[0].reasons, OVERFLOW);
+                } else {
+                    assert_eq!(s.points.len(), 2);
+                    assert_eq!(s.points[0].value, 123.);
+                }
+                let last = s.points[s.points.len() - 1];
+                assert_eq!(last.value, 8.);
+                assert_eq!(last.record, len as u64 + 1);
+            }
+        }
+    }
+
     #[test]
     fn sample_after_interrupt_starts_new_trace() {
         let mut m = Extractor::new(

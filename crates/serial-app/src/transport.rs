@@ -108,6 +108,7 @@ impl LineFault {
 pub enum Event {
     Line(SystemTime, LineFault),
     Open,
+    BreakComplete(u32),
     Rx((SystemTime, Instant), Vec<u8>),
     Written((SystemTime, Instant), usize),
     End(String),
@@ -116,6 +117,8 @@ pub enum Event {
 // The old 128 slots held 1 MiB only if every read filled the 8 KiB buffer.
 pub const RX_BYTES: usize = 1024 * 1024;
 pub const EVENT_LIMIT: usize = 4096;
+// The slot stays reserved until the consumer drains the completion event.
+const BREAK_IN_FLIGHT: u32 = 1;
 #[derive(Default)]
 struct Meter {
     events: AtomicUsize,
@@ -239,6 +242,11 @@ impl Link {
     }
     pub fn try_event(&self) -> Result<Event, TryRecvError> {
         let event = self.events.try_recv()?;
+        if matches!(event, Event::BreakComplete(_))
+            && let Some(slot) = &self.break_ms
+        {
+            slot.store(0, Ordering::Release);
+        }
         self.meter.events.fetch_sub(1, Ordering::Relaxed);
         if let Event::Rx((_, at), data) = &event {
             self.meter.wait_us.fetch_max(
@@ -253,17 +261,21 @@ impl Link {
         self.submit(data, 8192)
     }
     /// Requests a physical UART BREAK signal (clamped to 50..=1000 ms).
-    /// Returns `false` if this transport does not support hardware BREAK or is closed.
+    /// Acceptance only. The result arrives as BreakComplete or End.
     pub fn send_break(&self, ms: u32) -> bool {
         let Some(slot) = &self.break_ms else {
             return false;
         };
-        if self.stop.is_none() {
+        if self.stop.is_none()
+            || slot.compare_exchange(0, ms.clamp(50, 1000), Ordering::AcqRel, Ordering::Acquire).is_err()
+        {
             return false;
         }
-        slot.store(ms.clamp(50, 1000), Ordering::Release);
         self.worker.unpark();
         true
+    }
+    pub fn break_pending(&self) -> bool {
+        self.break_ms.as_ref().is_some_and(|slot| slot.load(Ordering::Acquire) != 0)
     }
     // Preserve packet acknowledgements and inter-packet gaps. Yield to RX
     // between file writes (~20 ms at 8N1, subject to the bounds and driver).
@@ -396,9 +408,14 @@ impl Link {
                                 && let Some(slot) = &break_slot
                                 && let Some(do_break) = on_break
                             {
-                                let ms = slot.swap(0, Ordering::AcqRel);
-                                if ms != 0 {
-                                    do_break(&mut port, ms)?;
+                                let ms = slot.load(Ordering::Acquire);
+                                if ms > BREAK_IN_FLIGHT {
+                                    slot.store(BREAK_IN_FLIGHT, Ordering::Release);
+                                    do_break(&mut port, ms)
+                                        .map_err(|e| io::Error::other(format!("Break 未完成 · {e}")))?;
+                                    if result.send(Event::BreakComplete(ms)).is_err() {
+                                        break;
+                                    }
                                 }
                             }
                             if let Some((data, step)) =
@@ -784,6 +801,36 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn break_is_exclusive_until_receipt_and_failure_never_reports_success() {
+        let mut link = Link::start_io_mode(
+            || Ok(io::Cursor::new(Vec::<u8>::new())),
+            |_| Ok((0, false)),
+            |_, _, _| {
+                thread::park_timeout(Duration::from_millis(5));
+                Ok(0)
+            },
+            Some(|port: &mut io::Cursor<Vec<u8>>, ms| {
+                if port.position() != 0 {
+                    return Err(io::Error::other("clear failed"));
+                }
+                port.set_position(ms as u64);
+                Ok(())
+            }),
+            None, IoMode::Plain, None,
+        ).unwrap();
+        assert!(matches!(next(&link), Event::Open));
+        assert!(link.send_break(250));
+        assert!(link.break_pending());
+        assert!(!link.send_break(500));
+        assert!(matches!(next(&link), Event::BreakComplete(250)));
+        assert!(!link.break_pending());
+        assert!(link.send_break(250));
+        assert!(matches!(next(&link), Event::End(s) if s.contains("clear failed")));
+        link.close();
+        assert!(!link.send_break(250));
+    }
+
     #[test]
     fn rx_burst_wakes_only_on_first_queued_event() {
         let (tx, _rx) = mpsc::sync_channel(4);

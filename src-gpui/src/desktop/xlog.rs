@@ -41,6 +41,9 @@ const RAW: &str = "/rx/raw";
 const EVENTS: &str = "/trice/event";
 const MAX_EVENTS: usize = 100_000;
 const MAX_RAW: usize = 16 * MIB;
+const MAX_DICTIONARY_PART: usize = 4 * MIB;
+// MCAP stores two timestamps, two length-prefixed strings, data length and CRC.
+const ATTACHMENT_OVERHEAD: usize = 16 + 4 + "manifest.json".len() + 4 + "application/json".len() + 8 + 4;
 /// Dedicated filter-list key for TypeX0 records, strictly outside 14-bit IDs (`0..=16383`).
 pub(super) const EXTENSION_FILTER_ID: u16 = u16::MAX;
 
@@ -168,12 +171,13 @@ impl Reader {
                 continue;
             }
             if code == op::ATTACHMENT {
-                ensure!(!nested && size <= 4 * MIB, "字典附件过大");
+                ensure!(!nested && size <= MAX_DICTIONARY_PART + ATTACHMENT_OVERHEAD, "字典附件过大");
                 let mut buf = body;
                 take(&mut buf, 16)?;
                 field(&mut buf)?;
                 field(&mut buf)?;
                 let len = u64::from_le_bytes(take(&mut buf, 8)?.try_into()?);
+                ensure!(len <= MAX_DICTIONARY_PART as u64, "字典附件过大");
                 ensure!(
                     buf.len() >= 4 && len == (buf.len() - 4) as u64,
                     "附件长度错误"

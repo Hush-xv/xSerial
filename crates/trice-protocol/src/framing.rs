@@ -258,10 +258,14 @@ fn none_header(row: &[u8], profile: &Dictionary) -> Result<Option<(usize, bool)>
 
 // Called only for complete records from split/none_header. A fixed scalar
 // already validated by the template compiler only needs a payload-length check.
-fn probe_row(row: &[u8], profile: &Dictionary, doubled: bool) -> Result<()> {
+fn probe_row(row: &[u8], profile: &Dictionary, doubled: bool) -> Result<bool> {
     let head = profile.options.word(row);
-    if head >> 14 != 0
-        && let Some(t) = profile.templates.get(&(head & 0x3fff))
+    // record_len has already checked the extension policy and the caller has
+    // the full record. X0 carries no dictionary ID and cannot establish framing.
+    if head >> 14 == 0 {
+        return Ok(false);
+    }
+    if let Some(t) = profile.templates.get(&(head & 0x3fff))
         && t.compiled.bounded_scalar()
     {
         let start = match head >> 14 {
@@ -270,9 +274,9 @@ fn probe_row(row: &[u8], profile: &Dictionary, doubled: bool) -> Result<()> {
             _ => 8,
         };
         ensure!(t.compiled.accepts_size(row.len() - start), "长度与字典不符");
-        return Ok(());
+        return Ok(true);
     }
-    trex::record(row, profile, doubled).map(drop)
+    trex::record(row, profile, doubled).map(|_| true)
 }
 
 // Do not emit a standard prefix and then retry it as a doubled packet.
@@ -296,8 +300,7 @@ fn packet_needs_d16(data: &[u8], profile: &Dictionary) -> bool {
 fn probe_packet(data: &[u8], profile: &Dictionary, doubled: bool) -> Result<usize> {
     let mut hits = 0;
     split(data, profile.options, doubled, |r| {
-        probe_row(r, profile, doubled)?;
-        hits += 1;
+        hits += usize::from(probe_row(r, profile, doubled)?);
         Ok(())
     })?;
     Ok(hits)
@@ -311,7 +314,6 @@ struct Candidate {
     start: usize,
     padding: usize,
     skipped_prefix: bool,
-    dictionary_hit: bool,
 }
 impl Candidate {
     fn check(
@@ -340,7 +342,7 @@ impl Candidate {
                 }
                 self.padding = 0;
             }
-            if row.len() == 2 {
+            if row.len() == 2 && profile.options.word(row) >> 14 != 0 {
                 let id = profile.options.word(row) & 0x3fff;
                 ensure!(profile.templates.contains_key(&id), "未知 ID");
             }
@@ -350,9 +352,7 @@ impl Candidate {
             if row.len() < n {
                 return Ok(());
             }
-            probe_row(&row[..n], profile, doubled)?;
-            self.dictionary_hit |= profile.options.word(row) >> 14 != 0;
-            self.hits += 1;
+            self.hits += usize::from(probe_row(&row[..n], profile, doubled)?);
             self.packets += 1;
             self.padding = (4 - n % 4) % 4;
             self.start += n;
@@ -370,7 +370,6 @@ impl Candidate {
                     });
                 match res {
                     Ok(n) => {
-                        self.dictionary_hit |= n != 0 && profile.options.word(&work.data) >> 14 != 0;
                         self.hits += n;
                         self.packets += 1;
                     }
@@ -437,7 +436,7 @@ impl Probe {
         // mode. Never promote a recovered prefix or outrun an incomplete NONE.
         if b == 0 && !skipped && packets == 1
             && self.candidates.iter().all(|c| {
-                c.invalid || (c.start == self.data.len() && (c.dictionary_hit || c.skipped_prefix))
+                c.invalid || (c.start == self.data.len() && (c.hits != 0 || c.skipped_prefix))
             })
         {
             return Some(mode);

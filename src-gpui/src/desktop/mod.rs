@@ -360,7 +360,7 @@ impl Tab {
         cx.notify();
     }
     pub(super) fn can_pump_terminal(&self, cx: &App) -> bool {
-        if self.term.tx.is_empty()
+        if !self.term.active || self.term.tx.is_empty()
             || !self.log.read(cx).sim().connected
             || self.opts.file.running
             || self.serial.stopping
@@ -374,7 +374,7 @@ impl Tab {
             return;
         }
         if self.serial.kind == ports::Kind::Demo {
-            while let Some((chunk, bracket_open_after)) = self.term.tx.pop_due(now) {
+            while let Some((chunk, bracket_open_after, label)) = self.term.tx.pop_due(now) {
                 let codec = self.log.read(cx).sim().codec;
                 let echo_bytes = chunk.clone();
                 let ok = self.log.clone().update(cx, |l, cx| {
@@ -395,14 +395,16 @@ impl Tab {
                     self.term.tx.submitted(bracket_open_after);
                     let replies = self.term.view.update(cx, |v, cx| {
                         let r = v.feed_rx(&echo_bytes, codec);
+                        if let Some(label) = label {
+                            v.set_status(format!("模拟写入 · {label}"));
+                        }
                         cx.notify();
                         r
                     });
-                    for reply in replies {
-                        self.term.tx.push_immediate(reply);
-                    }
+                    self.term.tx.accept_replies(replies, self.term.active, false);
                 } else {
                     self.term.tx.clear();
+                    self.term.status("模拟写入失败 · 已停止发送".into(), cx);
                     break;
                 }
             }
@@ -411,16 +413,19 @@ impl Tab {
         if !self.ready(cx) {
             return;
         }
-        let Some((chunk, bracket_open_after)) = self.term.tx.pop_due(now) else {
+        let Some((chunk, bracket_open_after, label)) = self.term.tx.pop_due(now) else {
             return;
         };
         let codec = self.log.read(cx).sim().codec;
-        if self.queue_terminal(chunk.clone()) {
+        if self.queue_terminal(chunk.clone(), label) {
             self.term.tx.submitted(bracket_open_after);
             self.term.view.update(cx, |v, cx| {
                 v.feed_local_echo(&chunk, codec);
                 cx.notify();
             });
+        } else {
+            self.term.tx.clear();
+            self.term.status("终端写入提交失败 · 已停止后续发送".into(), cx);
         }
     }
     fn clear_draft(&mut self, w: &mut Window, cx: &mut Context<Console>) {
@@ -1676,14 +1681,21 @@ impl Console {
             let Some(tab) = s.tabs.iter_mut().find(|t| t.log == term_log) else {
                 return;
             };
+            if !tab.term.active {
+                return;
+            }
             let connected = tab.log.read(cx).sim().connected;
-            if !connected || tab.opts.file.running || tab.serial.stopping {
+            if !connected || tab.opts.file.running || tab.serial.stopping
+                || tab.automation.active() || tab.relay.is_some()
+            {
                 let msg = if !connected {
                     "串口未连接 · 请先打开串口"
                 } else if tab.opts.file.running {
                     "文件发送中 · 暂停终端输入"
-                } else {
+                } else if tab.serial.stopping {
                     "正在断开串口…"
+                } else {
+                    "端口忙 · 请先停止自动化或桥接"
                 };
                 tab.term.view.update(cx, |v, cx| {
                     v.set_status(msg.into());
@@ -1693,24 +1705,23 @@ impl Console {
                 cx.notify();
                 return;
             }
-            match ev {
-                ui::terminal::TerminalEvent::SendImmediate(bytes) => {
-                    tab.term.tx.push_immediate(bytes.clone());
-                }
+            let queued = match ev {
+                ui::terminal::TerminalEvent::SendImmediate(bytes) => tab.term.tx.push_immediate(bytes.clone()),
                 ui::terminal::TerminalEvent::SendPaste { lines, bracketed } => {
                     let delay = tab.term.view.read(cx).cfg.paste_line_delay_ms;
-                    if !tab.term.tx.push_paste(lines.clone(), delay, *bracketed) {
-                        tab.term.view.update(cx, |v, cx| {
-                            v.set_status("粘贴队列已满（上限 256 KiB）".into());
-                            cx.notify();
-                        });
-                    }
+                    tab.term.tx.push_paste(lines.clone(), delay, *bracketed)
                 }
                 ui::terminal::TerminalEvent::UrgentCtrlC => {
                     tab.term.tx.cancel_paste(true);
+                    Ok(())
                 }
                 ui::terminal::TerminalEvent::ExportText
-                | ui::terminal::TerminalEvent::StatusChanged => {}
+                | ui::terminal::TerminalEvent::StatusChanged => return,
+            };
+            if let Err(msg) = queued {
+                tab.term.status(msg.into(), cx);
+                s.regions.batch(cx);
+                return;
             }
             tab.pump_terminal(Instant::now(), cx);
             s.loop_wake.notify();
@@ -1868,6 +1879,12 @@ impl Console {
         cx.notify();
     }
     fn set_mode(&mut self, m: Mode, w: &mut Window, cx: &mut Context<Self>) {
+        if self.tab().term.active {
+            self.set_terminal_mode(false, w, cx);
+            if self.tab().term.active {
+                return;
+            }
+        }
         if m == Mode::Hex && self.log().read(cx).analysis().interval.is_some() {
             self.log().update(cx, |l,cx| l.leave_interval(cx));
         }

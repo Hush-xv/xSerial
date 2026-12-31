@@ -64,6 +64,16 @@ fn split_escape_sequence_and_wide_chinese_across_packets() {
 }
 
 #[test]
+fn stream_boundary_drops_pending_query_and_old_replies_but_keeps_text() {
+    let mut term = Terminal::default();
+    term.feed(b"hello\x1b[5n\x1b[", 0, Config::default());
+    term.interrupt_input();
+    term.feed(b"5n", 0, Config::default());
+    assert!(term.take_responses().is_empty());
+    assert!(term.dump_text().contains("hello5n"));
+}
+
+#[test]
 fn dsr_cursor_query_emits_standard_cpr_response() {
     let mut t = Terminal::new(80, 24);
     let cfg = Config::default();

@@ -232,6 +232,16 @@ pub struct ChannelStyle {
     pub shape: usize,
     pub no_fill: bool,
 }
+// Each request has a distinct allocation, even after deleting the last
+// channel and resetting the trend. Weak history identity also distinguishes
+// equal-length filtered projections without keeping their samples alive.
+pub(super) struct FftRequest {
+    channel: u64,
+    scope: (Instant, Instant),
+    window: serial_core::dsp::WindowKind,
+    points: std::sync::Weak<History>,
+}
+
 pub struct Trend {
     pub styles: std::collections::HashMap<u64,ChannelStyle>,
     pub independent: bool,
@@ -273,10 +283,9 @@ pub struct Trend {
     pub fft_open: bool,
     pub fft_window: serial_core::dsp::WindowKind,
     pub fft_db: bool,
-    pub fft_rev: u64,
-    pub fft_key: Option<(u64, Instant, Instant, serial_core::dsp::WindowKind, usize)>,
+    fft_request: Option<Arc<FftRequest>>,
     pub fft_busy: bool,
-    pub fft_result: Option<Arc<serial_core::dsp::Spectrum>>,
+    fft_result: Option<Arc<serial_core::dsp::Spectrum>>,
     pub fft_hover: Option<usize>,
     pub copy_flash: Option<(&'static str, Instant)>,
 }
@@ -322,8 +331,7 @@ impl Default for Trend {
             fft_open: false,
             fft_window: serial_core::dsp::WindowKind::Hann,
             fft_db: false,
-            fft_rev: 0,
-            fft_key: None,
+            fft_request: None,
             fft_busy: false,
             fft_result: None,
             fft_hover: None,
@@ -446,10 +454,45 @@ impl Trend {
         self.range = None;
         self.drag = None;
         self.locked = false;
-        self.fft_key = None;
+        self.invalidate_fft();
+    }
+
+    pub(super) fn invalidate_fft(&mut self) {
+        self.fft_request = None;
         self.fft_busy = false;
         self.fft_result = None;
         self.fft_hover = None;
+    }
+
+    pub(super) fn start_fft(
+        &mut self,
+        channel: u64,
+        scope: (Instant, Instant),
+        points: &Arc<History>,
+    ) -> Arc<FftRequest> {
+        self.invalidate_fft();
+        let request = Arc::new(FftRequest {
+            channel,
+            scope,
+            window: self.fft_window,
+            points: Arc::downgrade(points),
+        });
+        self.fft_request = Some(request.clone());
+        self.fft_busy = true;
+        request
+    }
+
+    pub(super) fn finish_fft(
+        &mut self,
+        request: &Arc<FftRequest>,
+        result: Option<Arc<serial_core::dsp::Spectrum>>,
+    ) -> bool {
+        if !self.fft_busy || !self.fft_request.as_ref().is_some_and(|r| Arc::ptr_eq(r, request)) {
+            return false;
+        }
+        self.fft_busy = false;
+        self.fft_result = result;
+        true
     }
     pub fn active(&self) -> Option<u64> {
         self.selected
@@ -560,6 +603,24 @@ pub struct Replay {
 }
 
 impl watch::Session {
+    pub(super) fn measurement_scope(&self) -> Option<(Instant, Instant)> {
+        self.trend.pair.and_then(Pair::span).or(self.trend.range).or_else(|| self.window())
+    }
+
+    pub(super) fn fft_matches(&self) -> bool {
+        let t = &self.trend;
+        t.fft_request.as_ref().is_some_and(|r| {
+            Some(r.channel) == t.active()
+                && r.window == t.fft_window
+                && Some(r.scope) == self.measurement_scope()
+                && self.series(r.channel).is_some_and(|s| r.points.ptr_eq(&Arc::downgrade(&s.points)))
+        })
+    }
+
+    pub(super) fn current_fft(&self) -> Option<&Arc<serial_core::dsp::Spectrum>> {
+        self.trend.fft_result.as_ref().filter(|_| self.fft_matches())
+    }
+
     pub fn reports(&self) -> &[(u64, Series)] {
         self.trend
             .frozen
@@ -1005,6 +1066,58 @@ mod p0_2_browse_tests {
     use serial_core::numeric::{Extractor, Mapping, compile};
     use serial_core::watch::Batch;
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn fft_rejects_old_channel_history_and_superseded_completions() {
+        use serial_core::dsp::{WindowKind, compute_fft};
+        use std::sync::Arc;
+
+        let map = Mapping {
+            id: 1, group: "value".into(), name: "V".into(), unit: "V".into(),
+            scale: 1., offset: 0.,
+        };
+        let mut ext = Extractor::new(compile("V=", true).unwrap(), false, 0, vec![map]);
+        let base = Instant::now();
+        for i in 0..64 {
+            ext.feed(Batch {
+                at: base + Duration::from_millis(i),
+                ms: i, start: i * 4, tx: false, frame: true,
+            }, if i % 8 < 4 { b"V=0\n" } else { b"V=1\n" }, i * 4);
+        }
+        let series = ext.channels.pop().unwrap().1;
+        let scope = (base, base + Duration::from_millis(63));
+        let spectrum = Arc::new(compute_fft(&series, scope, WindowKind::Hann).unwrap());
+        assert!(!spectrum.peaks.is_empty());
+        let mut a = watch::Session::default();
+        a.trend.frozen = Some(vec![(1, series.clone()), (2, series.clone())]);
+        a.trend.selected = Some(1);
+        a.trend.range = Some(scope);
+        let first = a.trend.start_fft(1, scope, &series.points);
+        assert!(a.trend.finish_fft(&first, Some(spectrum.clone())));
+        assert!(Arc::ptr_eq(a.current_fft().unwrap(), &spectrum));
+        a.trend.selected = Some(2);
+        assert!(a.current_fft().is_none());
+        a.trend.selected = Some(1);
+        a.trend.fft_window = WindowKind::FlatTop;
+        assert!(a.current_fft().is_none());
+        a.trend.fft_window = WindowKind::Hann;
+        a.trend.range = Some((base, base));
+        assert!(a.current_fft().is_none());
+        a.trend.range = Some(scope);
+        let mut replacement = series.clone();
+        replacement.points = Arc::new((*series.points).clone());
+        a.trend.frozen = Some(vec![(1, replacement.clone())]);
+        assert!(a.current_fft().is_none());
+        let second = a.trend.start_fft(1, scope, &replacement.points);
+        assert!(a.current_fft().is_none());
+        a.trend.invalidate_fft();
+        assert!(!a.trend.fft_busy);
+        let third = a.trend.start_fft(1, scope, &replacement.points);
+        assert!(!a.trend.finish_fft(&second, Some(spectrum.clone())));
+        assert!(a.trend.fft_busy && a.current_fft().is_none());
+        assert!(a.trend.finish_fft(&third, Some(spectrum)));
+        assert!(a.current_fft().is_some());
+    }
 
     #[test]
     fn browse_24h_zoom_never_exceeds_end_or_underflows() {

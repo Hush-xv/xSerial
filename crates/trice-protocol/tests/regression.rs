@@ -11,6 +11,54 @@ fn dict() -> Dictionary {
 }
 
 #[test]
+fn auto_accepts_type_x0_without_counting_it_as_dictionary_evidence() {
+    use trice_protocol::Extension;
+    let plain = [2, 0, b'A', b'B', 1, 0x40, 0xc0, 0];
+    let cobs = [2, 2, 6, b'A', b'B', 1, 0x40, 0xc0, 1, 0];
+    let tcobs = [2, 0x21, b'A', b'B', 1, 0x40, 0xc0, 0x25, 0];
+    for (extension, message) in [(Extension::Text, "AB"), (Extension::Hex, "41 42")] {
+        let dict = Dictionary::configured(
+            String::new(),
+            br#"{"1":{"Type":"TRICE0","Strg":"ok"}}"#,
+            b"{}",
+            Options { extension, ..Default::default() },
+        )
+        .unwrap();
+        for (mode, packet) in [
+            (Framing::Cobs, &cobs[..]),
+            (Framing::Tcobs, &tcobs[..]),
+            (Framing::None, &plain[..]),
+        ] {
+            let wire = packet.repeat(3);
+            for cut in 0..=wire.len() {
+                let mut decoder = Decoder::new(Framing::Auto);
+                let mut rows = Vec::new();
+                for chunk in [&wire[..cut], &wire[cut..]] {
+                    decoder.feed(chunk, &dict, |event, span| {
+                        rows.push((event.is_extension(), event.message, span));
+                        Ok(())
+                    }).unwrap();
+                }
+                assert_eq!(decoder.mode, mode, "{mode:?} split at {cut}");
+                assert_eq!(rows.len(), 6);
+                for (i, pair) in rows.chunks_exact(2).enumerate() {
+                    let start = i * packet.len();
+                    let end = start + packet.len();
+                    let mid = start + 4;
+                    assert_eq!(pair[0], (true, message.into(), start..if mode.unframed() { mid } else { end }));
+                    assert_eq!(pair[1], (false, "ok".into(), (if mode.unframed() { mid } else { start })..end));
+                }
+            }
+        }
+        for packet in [&[2, 2, 3, b'A', b'B', 0][..], &plain[..4]] {
+            let mut decoder = Decoder::new(Framing::Auto);
+            decoder.feed(&packet.repeat(4), &dict, |_, _| panic!("X0 alone is ambiguous")).unwrap();
+            assert_eq!(decoder.mode, Framing::Auto);
+        }
+    }
+}
+
+#[test]
 fn byte_array_fast_path_matches_watched_formatter() {
     for fmt in ["%02x", "%02X ", "data:%02X |\\n", "%02x中文"] {
         let til = serde_json::to_vec(&json!({"1000":{"Type":"TRICE8_B","Strg":fmt}})).unwrap();

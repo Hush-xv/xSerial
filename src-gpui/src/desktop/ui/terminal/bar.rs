@@ -1,5 +1,21 @@
 use super::*;
 
+impl Tab {
+    fn submit_terminal_command(&mut self, bytes: Vec<u8>, label: String, cx: &mut Context<Console>) {
+        if !self.term.active || !self.send_available(cx) || self.timer.is_some() {
+            self.term.status("未发送 · 请检查连接并停止其他发送任务".into(), cx);
+            return;
+        }
+        match self.term.tx.enqueue(bytes, Some(label.clone())) {
+            Ok(()) => {
+                self.term.status(format!("等待写入 · {label}"), cx);
+                self.pump_terminal(Instant::now(), cx);
+            }
+            Err(msg) => self.term.status(msg.into(), cx),
+        }
+    }
+}
+
 impl Console {
     pub(in crate::desktop) fn terminal_active(&self) -> bool {
         !self.offline.visible && !self.tabs.is_empty() && self.tab().term.active
@@ -22,6 +38,18 @@ impl Console {
             }
             return;
         }
+        if !enable && tab.term.tx.bracket_open {
+            // Cancel unsent lines, but close the paste on the same live peer
+            // before leaving interactive mode. A disconnect discards everything.
+            tab.term.tx.cancel_paste(false);
+            tab.pump_terminal(Instant::now(), cx);
+            if tab.term.tx.bracket_open {
+                tab.term.status("正在结束粘贴 · 请稍后再切换".into(), cx);
+                self.loop_wake.notify();
+                return;
+            }
+        }
+        tab.term.interrupt(cx);
         tab.term.active = enable;
         if enable {
             // Leaving Trice decoded view if active so terminal takes center stage cleanly.
@@ -136,13 +164,8 @@ impl Console {
         };
         match Tab::encoded(&cmd.data, cmd.hex, cmd.end, codec) {
             Ok(bytes) if !bytes.is_empty() => {
-                tab.term.tx.push_immediate(bytes);
-                tab.pump_terminal(Instant::now(), cx);
-                tab.term.view.update(cx, |v, cx| {
-                    v.set_status(format!("已发送 · {}", cmd.name));
-                    v.focus.focus(w, cx);
-                    cx.notify();
-                });
+                tab.submit_terminal_command(bytes, cmd.name, cx);
+                tab.term.view.read(cx).focus.clone().focus(w, cx);
                 self.loop_wake.notify();
             }
             Ok(_) => {
@@ -238,7 +261,9 @@ impl Console {
         let tv = tab.term.view.read(cx);
         let cfg = tv.cfg;
         let connected = tab.log.read(cx).sim().connected;
-        let can_break = connected && tab.serial.kind == Kind::Physical;
+        let can_send = tab.send_available(cx) && tab.timer.is_none();
+        let can_break = can_send && tab.serial.kind == Kind::Physical
+            && tab.serial.pending.is_none() && tab.term.tx.is_empty();
         let cols = tv.term.cols();
         let rows = tv.term.rows();
         let alt = tv.term.alt_screen_active();
@@ -429,19 +454,18 @@ impl Console {
                     .tooltip(if can_break {
                         "发送 250 ms UART 硬件 Break 信号（U-Boot / Linux SysRq）"
                     } else {
-                        "仅物理串口已连接时支持硬件 Break 信号"
+                        "请先连接物理串口并等待其他发送完成"
                     })
                     .on_click(cx.listener(|s, _, w, cx| {
                         let tab = &mut s.tabs[s.active];
-                        if tab.serial.link.as_ref().is_some_and(|l| l.send_break(250)) {
-                            tab.term.view.update(cx, |v, cx| {
-                                v.set_status("已发送 250 ms UART Break".into());
-                                v.focus.focus(w, cx);
-                                cx.notify();
-                            });
-                            s.regions.batch(cx);
-                            cx.notify();
-                        }
+                        let submitted = tab.term.active && tab.ready(cx) && tab.timer.is_none()
+                            && tab.term.tx.is_empty()
+                            && tab.serial.link.as_ref().is_some_and(|l| l.send_break(250));
+                        let msg = if submitted { "Break 已提交 · 等待完成" } else { "Break 未提交 · 端口忙或已断开" };
+                        tab.term.status(msg.into(), cx);
+                        tab.term.view.read(cx).focus.clone().focus(w, cx);
+                        s.regions.batch(cx);
+                        cx.notify();
                     })),
             )
             .child(
@@ -486,20 +510,16 @@ impl Console {
             .child(
                 btn("term-stty", "同步尺寸")
                     .ghost()
-                    .disabled(!connected)
+                    .disabled(!can_send)
                     .tooltip(format!(
                         "向 Linux/BusyBox 发送 stty rows {rows} cols {cols} 适配当前窗口"
                     ))
                     .on_click(cx.listener(move |s, _, w, cx| {
                         let tab = &mut s.tabs[s.active];
                         let cmd = format!("stty rows {rows} cols {cols}\r");
-                        tab.term.tx.push_immediate(cmd.into_bytes());
-                        tab.pump_terminal(Instant::now(), cx);
-                        tab.term.view.update(cx, |v, cx| {
-                            v.set_status(format!("已发送 stty {cols}×{rows}"));
-                            v.focus.focus(w, cx);
-                            cx.notify();
-                        });
+                        tab.submit_terminal_command(cmd.into_bytes(), format!("stty {cols}×{rows}"), cx);
+                        tab.term.view.read(cx).focus.clone().focus(w, cx);
+                        s.loop_wake.notify();
                         s.regions.batch(cx);
                         cx.notify();
                     })),

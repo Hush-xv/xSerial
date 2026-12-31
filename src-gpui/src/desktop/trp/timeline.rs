@@ -10,6 +10,52 @@ pub(crate) struct Series {
     pub values: Arc<Vec<(u32, f64)>>,
 }
 
+/// One cursor per channel. Hidden samples can carry a discontinuity even if
+/// their neighbours share a connection and the file has no global cut.
+#[derive(Default)]
+pub(crate) struct SampleProjection {
+    cut: usize,
+    shown_idx: usize,
+    previous_segment: Option<usize>,
+    pending: u8,
+}
+
+impl SampleProjection {
+    pub(crate) fn step(
+        &mut self,
+        row: u32,
+        wave: Option<&super::WaveRow>,
+        cuts: &[(u32, u8)],
+        shown: Option<&[usize]>,
+    ) -> Option<(usize, u8)> {
+        let mut reasons = 0;
+        while self.cut < cuts.len() && cuts[self.cut].0 <= row {
+            reasons |= cuts[self.cut].1;
+            self.cut += 1;
+        }
+        let segment = wave.map_or(self.cut, |w| {
+            reasons |= w.reasons;
+            w.segment
+        });
+        if self.previous_segment.replace(segment).is_some_and(|old| old != segment)
+            && reasons == 0
+        {
+            reasons = serial_core::numeric::DISCONNECT;
+        }
+        self.pending |= reasons;
+        if let Some(shown) = shown {
+            let row = row as usize;
+            while self.shown_idx < shown.len() && shown[self.shown_idx] < row {
+                self.shown_idx += 1;
+            }
+            if shown.get(self.shown_idx) != Some(&row) {
+                return None;
+            }
+        }
+        Some((segment, std::mem::take(&mut self.pending)))
+    }
+}
+
 // Keep byte ranges identical to text selection and index the same tokens
 // that the context menu can offer. No parsing on pointer moves.
 pub(crate) fn message_fields(
@@ -457,6 +503,27 @@ mod tests {
         assert_eq!(t.source_record(&d, 1, &[1], None), Ok(1));
         assert!(t.source_record(&d, 0, &[], None).is_err());
         assert_eq!(t.times.as_slice(), [0, 1_000_000, 2_000_000, 3_000_000]);
+    }
+
+    #[test]
+    fn filtered_wave_preserves_hidden_breaks_only_on_the_affected_channel() {
+        use serial_core::numeric::{DECODE, OVERFLOW};
+        let data = read_csv(b"time_ms,direction,source_row,channel,value,unit,segment_id,gap_before,gap_reason\n\
+            0,RX,1,V,10,V,1,0,\n0,RX,1,I,10,A,1,0,\n\
+            1,RX,2,V,2,V,1,1,decode_error\n2,RX,3,V,3,V,1,1,queue_overflow\n\
+            3,RX,4,V,11,V,1,0,\n3,RX,4,I,11,A,1,0,\n4,RX,5,V,12,V,1,0,\n").unwrap();
+        let timeline = Timeline::build(&data);
+        let projected = |channel: usize, shown: Option<&[usize]>| {
+            let mut projection = SampleProjection::default();
+            timeline.series[channel].values.iter().filter_map(|&(row, _)| {
+                let wave = data.rows[row as usize].wave.as_deref();
+                projection.step(row, wave, &timeline.cuts, shown)
+            }).collect::<Vec<_>>()
+        };
+        let shown: &[usize] = &[0, 1, 4, 5, 6];
+        assert_eq!(projected(0, Some(shown)), [(1, 0), (1, DECODE | OVERFLOW), (1, 0)]);
+        assert_eq!(projected(1, Some(shown)), [(1, 0), (1, 0)]);
+        assert_eq!(projected(0, None), [(1, 0), (1, DECODE), (1, OVERFLOW), (1, 0), (1, 0)]);
     }
 
     #[test]

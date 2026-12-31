@@ -158,6 +158,49 @@ fn packets_share_the_wire_range_and_keep_timestamps() {
     }
 }
 #[test]
+fn xlog_attachment_limits_apply_to_dictionary_bytes_excluding_mcap_headers() {
+    let dir = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
+    let max = 4 * MIB;
+    // til.json has 60 bytes of MCAP header and CRC in addition to the JSON.
+    for size in [max - 60, max - 59, max] {
+        let mut til = br#"{"1000":{"Type":"trice","Strg":"info:Value %d"}}"#.to_vec();
+        let mut li = br#"{"1000":{"File":"demo.c","Line":4}}"#.to_vec();
+        til.resize(size, b' ');
+        li.resize(size, b' ');
+        let profile = Arc::new(Profile::from_parts(til, li, &dictionary::hash(b"limit")).unwrap());
+        let mut live = Live::default();
+        live.start();
+        live.set_framing(Cobs);
+        live.select(Some(profile.clone())).unwrap();
+        live.receive(1_700_000_000_000, COBS);
+        for compact in [false, true] {
+            let path = dir.path().join(format!("{size}-{compact}.xlog"));
+            live.snapshot().save(path.clone(), compact).unwrap();
+            let trace = open(&path).unwrap();
+            let capture = trace.capture.as_ref().unwrap();
+            assert!(capture.profile.as_ref().unwrap().files == profile.files);
+            assert_eq!(&*capture.blocks[0].data, COBS);
+            assert_eq!(trace.rows[0].event.as_ref().unwrap().message, "Value 7");
+        }
+    }
+
+    // A valid envelope must never raise the dictionary payload limit.
+    let mut writer = mcap::Writer::new(std::io::Cursor::new(Vec::new())).unwrap();
+    writer.attach(&mcap::Attachment {
+        log_time: 0,
+        create_time: 0,
+        name: "til.json".into(),
+        media_type: "application/json".into(),
+        data: std::borrow::Cow::Owned(vec![b' '; max + 1]),
+    }).unwrap();
+    writer.finish().unwrap();
+    let bytes = writer.into_inner().into_inner();
+    let mut reader = Reader::default();
+    let content = &bytes[mcap::MAGIC.len()..bytes.len() - mcap::MAGIC.len()];
+    assert!(reader.scan(content, false).unwrap_err().to_string().contains("附件过大"));
+}
+
+#[test]
 fn xlog_reopens_all_framings_and_preserves_raw() {
     let tmp = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
     for (mode, data) in CASES {
@@ -1251,6 +1294,42 @@ fn a02_id_boundaries_and_x0_export_roundtrip() {
     let out = String::from_utf8(out).unwrap();
     assert!(out.contains("\t65535\tnot-x0"), "got: {out}");
     assert!(!out.contains("\tX0\t"), "must not mislabel 65535 as X0: {out}");
+}
+
+#[test]
+fn filtered_export_preserves_joined_rows_after_display_eviction() {
+    let til = serde_json::to_vec(&serde_json::json!({
+        "1": {"Type":"TRICE0", "Strg":"info:alpha"},
+        "2": {"Type":"TRICE0", "Strg":"error:beta\n"},
+        "3": {"Type":"TRICE0", "Strg":"x\n".repeat(50)}
+    })).unwrap();
+    let li = br#"{"1":{"File":"a.c","Line":1},"2":{"File":"b.c","Line":2}}"#.to_vec();
+    let p = Arc::new(Profile::from_parts(til, li, &dictionary::hash(b"join")).unwrap());
+    let mut live = Live::default();
+    live.start();
+    live.select(Some(p.clone())).unwrap();
+    live.set_framing(Framing::None);
+    live.set_join_lines(true);
+    live.receive(1_700_000_000_000, &[1, 0x40, 0xc0, 0, 2, 0x40, 0xc0, 0]);
+    let lines = live.replay_batch().unwrap();
+    live.test_scope_batch(lines, p.clone());
+    live.filter(0, Some("ALPHAbeta".into()));
+    assert_eq!(live.export_indices(), [0, 1]);
+
+    // Replay the expanded stream so wire offsets and filtering exercise the real decoder.
+    live.receive(1_700_000_000_001, &[3, 0x40, 0xc0, 0].repeat(2001));
+    live.select(Some(p.clone())).unwrap();
+    live.test_clear_projection();
+    let lines = live.replay_batch().unwrap();
+    live.test_scope_batch(lines, p);
+    assert!(live.dropped_rows > 0 && live.visible.is_empty());
+    assert_eq!(live.export_indices(), [0, 1]);
+    let error = LEVELS.iter().position(|&l| l == "ERROR").unwrap();
+    live.filter(error, Some("beta".into()));
+    live.set_file_filter("a.c".into());
+    assert_eq!(live.export_indices(), [0, 1]);
+    live.set_join_lines(false);
+    assert!(live.export_indices().is_empty());
 }
 
 #[test]

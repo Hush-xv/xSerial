@@ -572,13 +572,7 @@ impl Console {
         if o.busy {
             return;
         }
-        let Some(v) = &o.view else { return };
-        if let Err(msg) = v.player.check_projection_change() {
-            o.notice = msg.into();
-            cx.notify();
-            return;
-        }
-        let data = v.data.clone();
+        let Some(v) = &mut o.view else { return };
         let query = match Query::new(v, id, level, file, keyword.clone()) {
             Ok(q) => q,
             Err(e) => {
@@ -587,10 +581,12 @@ impl Console {
                 return;
             }
         };
-        // A second request supersedes any pending waveform rebuild.
-        if let Some(v) = &mut o.view {
-            v.player.supersede_rebuild();
+        if let Err(msg) = v.player.begin_projection_change() {
+            o.notice = msg.into();
+            cx.notify();
+            return;
         }
+        let data = v.data.clone();
         o.busy = true;
         o.notice = "正在筛选…".into();
         cx.notify();

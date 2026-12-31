@@ -214,6 +214,19 @@ pub(super) fn export(
     out.flush()
 }
 
+// A bare apostrophe is ambiguous in older files. Guard spreadsheet formulas
+// with a tagged prefix and escape the prefix itself for lossless re-export.
+const WAVE_GUARD: &str = "'xSerial:wave:";
+
+fn guard_wave_label(label: &str) -> bool {
+    label.trim_start().starts_with(['+', '-', '=', '@']) || label.starts_with(WAVE_GUARD)
+}
+
+pub(crate) fn quote_wave_label(label: &str) -> String {
+    let guard = if guard_wave_label(label) { WAVE_GUARD } else { "" };
+    format!("\"{guard}{}\"", label.replace('"', "\"\""))
+}
+
 // Text CSV is a separate schema. Never reinterpret damaged wire CSV as text.
 fn cells(mut s: &str) -> Option<Vec<String>> {
     let mut fields = Vec::new();
@@ -295,7 +308,7 @@ pub(super) fn read_csv(bytes: &[u8]) -> Result<Trace, String> {
             return Err("CSV 超出 50 万行、单行 256 KiB 或载荷 64 MiB 限制".into());
         }
         let bad = || format!("CSV 第 {} 行 · 请检查时间、方向、引号和列数", j + 2);
-        let values = cells(line)
+        let mut values = cells(line)
             .filter(|v| v.len() == header.len())
             .ok_or_else(bad)?;
         let id = match dir_col
@@ -331,6 +344,11 @@ pub(super) fn read_csv(bytes: &[u8]) -> Result<Trace, String> {
         };
         let mut time = time;
         let wave_row = if wave {
+            for col in [3, 5] {
+                if values[col].strip_prefix(WAVE_GUARD).is_some_and(guard_wave_label) {
+                    values[col].drain(..WAVE_GUARD.len());
+                }
+            }
             if let Some(col) = ns_col {
                 let ns = values[col].parse::<u64>().map_err(|_| bad())?;
                 if (ns / 1_000_000) as i64 != millis {
@@ -444,6 +462,33 @@ pub(super) fn read_csv(bytes: &[u8]) -> Result<Trace, String> {
         capture: None,
         raw,
     })
+}
+
+#[test]
+fn wave_csv_formula_guards_keep_names_and_units_distinct() {
+    let labels = ["+V", "'+V", "=V", " -V", "@V", "'xSerial:wave:+V", "a,\"b\""];
+    for enhanced in [false, true] {
+        let mut file = String::from("time_ms,direction,source_row,channel,value,unit");
+        if enhanced {
+            file.push_str(",record_id,segment_id,gap_before,gap_reason,source_state,time_source,time_ns");
+        }
+        for (i, label) in labels.iter().enumerate() {
+            let quoted = quote_wave_label(label);
+            assert!(!quoted[1..].trim_start().starts_with(['+', '-', '=', '@']));
+            file.push_str(&format!("\n0,RX,1,{quoted},{i},{quoted}"));
+            if enhanced {
+                file.push_str(",1,0,0,,available,replay_ns,0");
+            }
+        }
+        let data = read_csv(file.as_bytes()).unwrap();
+        let timeline = super::timeline::Timeline::build(&data);
+        assert_eq!(timeline.series.len(), labels.len());
+        for (i, series) in timeline.series.iter().enumerate() {
+            assert_eq!(series.name, labels[i]);
+            assert_eq!(series.unit, labels[i]);
+            assert_eq!(series.values.as_slice(), &[(i as u32, i as f64)]);
+        }
+    }
 }
 
 #[test]

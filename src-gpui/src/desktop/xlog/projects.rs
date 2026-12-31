@@ -14,6 +14,30 @@ const REGISTRY_FILE: &str = "projects.json";
 const LOCK_FILE: &str = ".projects.lock";
 const MAX_PROJECTS: usize = 64;
 
+/// A decoder generation can contain several simultaneous project lookups.
+/// Only the latest explicit selection can commit within that generation.
+#[derive(Default)]
+pub(in crate::desktop) struct Selection {
+    serial: u64,
+    pending: bool,
+}
+
+impl Selection {
+    pub(in crate::desktop) fn begin(&mut self) -> u64 {
+        self.serial = self.serial.wrapping_add(1);
+        self.pending = true;
+        self.serial
+    }
+
+    pub(in crate::desktop) fn finish(&mut self, ticket: u64) -> bool {
+        ticket == self.serial && std::mem::take(&mut self.pending)
+    }
+
+    pub(in crate::desktop) fn idle_ticket(&self) -> Option<u64> {
+        (!self.pending).then_some(self.serial)
+    }
+}
+
 fn default_true() -> bool {
     true
 }
@@ -53,6 +77,29 @@ pub(in crate::desktop) struct ProjectEntry {
 }
 
 impl ProjectEntry {
+    pub(in crate::desktop) fn edited(
+        original: Option<&Self>,
+        name: String,
+        til_path: PathBuf,
+        source_root: Option<PathBuf>,
+        auto_load: bool,
+        watch: bool,
+    ) -> Self {
+        let same = original.filter(|p| p.til_path == til_path);
+        Self {
+            name,
+            til_path,
+            li_path: same.and_then(|p| p.li_path.clone()),
+            source_root,
+            auto_load,
+            watch,
+            source: same.map_or(SourceKind::Manual, |p| p.source),
+            // Only build registration can attest to a new digest.
+            last_build_sha: same.and_then(|p| p.last_build_sha.clone()),
+            last_registered_ms: same.map_or(0, |p| p.last_registered_ms),
+        }
+    }
+
     pub(in crate::desktop) fn resolved_li_path(&self) -> Option<PathBuf> {
         if let Some(p) = &self.li_path
             && p.is_file()
@@ -107,6 +154,34 @@ impl Registry {
             "最多登记 {MAX_PROJECTS} 个工程，请先移除不用的工程"
         );
         self.projects.push(entry);
+        Ok(())
+    }
+
+    /// Compare just the edited entry. Independent registrations may have arrived
+    /// while the dialog was open or while the dictionary was being validated.
+    pub(in crate::desktop) fn commit_edit(
+        &mut self,
+        original: Option<&ProjectEntry>,
+        entry: ProjectEntry,
+    ) -> Result<()> {
+        if let Some(old) = original {
+            ensure!(
+                self.get(&old.name) == Some(old),
+                "工程已被其他窗口或编译任务更改，请重新打开"
+            );
+        }
+        ensure!(
+            self.get(&entry.name).is_none_or(|existing| Some(existing) == original),
+            "目标工程已存在，请更换名称"
+        );
+        validate_name(&entry.name)?;
+        let name = entry.name.clone();
+        if let Some(old) = original {
+            *self.get_mut(&old.name).context("工程已移除")? = entry;
+        } else {
+            self.upsert(entry)?;
+        }
+        self.active = Some(name);
         Ok(())
     }
 
@@ -216,6 +291,8 @@ pub(in crate::desktop) struct LoadedProject {
     pub verified_manifest: bool,
     pub source: SourceKind,
     pub build_verified: bool,
+    /// Registration observed at read time, distinct from the digest of the files on disk.
+    pub registration: Arc<ProjectEntry>,
 }
 
 /// Pending incompatible dictionary update waiting for explicit user review.
@@ -313,11 +390,6 @@ pub(in crate::desktop) fn load_registry_at(path: &Path) -> Result<Registry> {
     serde_json::from_slice(&data).context("工程字典清单格式损坏")
 }
 
-pub(in crate::desktop) fn save_registry(reg: &Registry) -> Result<()> {
-    let path = registry_path()?;
-    save_registry_at(&path, reg)
-}
-
 /// Atomically loads, mutates, and persists the project registry under `.projects.lock`
 /// so concurrent `xserial-trice register` or multi-window updates are never overwritten.
 pub(in crate::desktop) fn update_registry(
@@ -336,16 +408,17 @@ pub(in crate::desktop) fn update_registry_at(
     let _lock = acquire_lock(dir)?;
     let mut reg = load_registry_at(path)?;
     mutate(&mut reg)?;
-    let data = serde_json::to_vec_pretty(&reg)?;
-    super::super::atomic_save(path, &data)?;
+    write_registry_locked(path, &reg)?;
     Ok(reg)
 }
 
-pub(in crate::desktop) fn save_registry_at(path: &Path, reg: &Registry) -> Result<()> {
-    let dir = path.parent().context("无效工程字典目录")?;
-    fs::create_dir_all(dir)?;
-    let _lock = acquire_lock(dir)?;
+// Only called while .projects.lock is held. Never write a registry our reader rejects.
+fn write_registry_locked(path: &Path, reg: &Registry) -> Result<()> {
     let data = serde_json::to_vec_pretty(reg)?;
+    ensure!(
+        data.len() as u64 <= MAX_REGISTRY_BYTES,
+        "工程字典清单超过 256 KiB 上限"
+    );
     super::super::atomic_save(path, &data)?;
     Ok(())
 }
@@ -419,6 +492,7 @@ pub(in crate::desktop) fn load_project_profile(entry: &ProjectEntry) -> Result<L
         verified_manifest,
         source: entry.source,
         build_verified,
+        registration: Arc::new(entry.clone()),
     })
 }
 
@@ -499,16 +573,7 @@ pub(in crate::desktop) fn register_from_build_at(
     fs::create_dir_all(dir)?;
     let _lock = acquire_lock(dir)?;
 
-    let mut reg = if reg_path.try_exists()? {
-        let data = fs::read(reg_path)?;
-        if data.is_empty() {
-            Registry::default()
-        } else {
-            serde_json::from_slice(&data).context("工程字典清单格式损坏")?
-        }
-    } else {
-        Registry::default()
-    };
+    let mut reg = load_registry_at(reg_path)?;
 
     let prev = reg.get(name).cloned();
     let mut entry = ProjectEntry {
@@ -525,13 +590,13 @@ pub(in crate::desktop) fn register_from_build_at(
     let mut loaded = load_project_profile(&entry)?;
     entry.last_build_sha = Some(loaded.content_sha.clone());
     loaded.build_verified = true;
+    loaded.registration = Arc::new(entry.clone());
 
     reg.upsert(entry.clone())?;
     if reg.active.is_none() && entry.auto_load {
         reg.active = Some(entry.name.clone());
     }
-    let data = serde_json::to_vec_pretty(&reg)?;
-    super::super::atomic_save(reg_path, &data)?;
+    write_registry_locked(reg_path, &reg)?;
     Ok((entry, loaded))
 }
 
@@ -723,7 +788,7 @@ mod tests {
             last_registered_ms: 0,
         })
         .unwrap();
-        save_registry_at(&reg_path, &reg).unwrap();
+        update_registry_at(&reg_path, |r| { *r = reg; Ok(()) }).unwrap();
 
         // Way B build register updates SHA & source while preserving watch=false
         let (entry, loaded) =
@@ -732,12 +797,43 @@ mod tests {
         assert!(!entry.watch);
         assert!(entry.auto_load);
         assert!(loaded.build_verified);
+        assert_eq!(*loaded.registration, entry);
         assert_eq!(loaded.profile.templates.len(), 1);
         assert_eq!(entry.last_build_sha.as_deref(), Some(loaded.content_sha.as_str()));
 
         let reloaded = load_registry_at(&reg_path).unwrap();
         assert_eq!(reloaded.projects.len(), 1);
         assert_eq!(reloaded.active.as_deref(), Some("DemoBoard"));
+    }
+
+    #[test]
+    fn manual_dictionary_detaches_watcher_and_rejects_late_project_update() {
+        let mut live = super::super::Live::default();
+        live.start();
+        let original = LoadedProject {
+            name: "Demo".into(),
+            profile: parse_inline(r#"{"100":{"Type":"TRICE0","Strg":"before"}}"#, "{}"),
+            content_sha: "old".into(),
+            stamp: FilePairStamp::default(),
+            verified_manifest: false,
+            source: SourceKind::Manual,
+            build_verified: false,
+            registration: Arc::new(ProjectEntry::edited(
+                None, "Demo".into(), "til.json".into(), None, true, true,
+            )),
+        };
+        live.bind_project(original.clone()).unwrap();
+        let changed = LoadedProject {
+            profile: parse_inline(r#"{"100":{"Type":"TRICE0","Strg":"changed"}}"#, "{}"),
+            content_sha: "new".into(),
+            ..original
+        };
+        assert_eq!(live.apply_project_reload(changed.clone()), super::super::ProjectReload::Conflict);
+        let manual = parse_inline(r#"{"101":{"Type":"TRICE0","Strg":"manual"}}"#, "{}");
+        live.select(Some(manual.clone())).unwrap();
+        assert!(live.project.is_none() && live.project_conflict.is_none());
+        assert_eq!(live.apply_project_reload(changed), super::super::ProjectReload::Ignored);
+        assert!(Arc::ptr_eq(live.active_profile().unwrap(), &manual));
     }
 
     #[test]
@@ -771,6 +867,9 @@ mod tests {
             verified_manifest: false,
             source: SourceKind::Manual,
             build_verified: false,
+            registration: Arc::new(ProjectEntry::edited(
+                None, "DemoBoard".into(), "til.json".into(), None, true, true,
+            )),
         };
         live.bind_project(p1.clone()).unwrap();
         assert_eq!(live.active_profile().unwrap().templates.len(), 1);
@@ -834,6 +933,48 @@ mod tests {
             strip_verbatim_prefix(PathBuf::from(r"\\?\UNC\fileserver\share\til.json")),
             PathBuf::from(r"\\fileserver\share\til.json")
         );
+    }
+
+    #[test]
+    fn newest_selection_wins_and_invalidates_automatic_loads() {
+        let mut state = Selection::default();
+        let initial = state.idle_ticket();
+        let first = state.begin();
+        let second = state.begin();
+        assert!(!state.finish(first));
+        assert_eq!(state.idle_ticket(), None);
+        assert!(state.finish(second));
+        assert_ne!(state.idle_ticket(), initial);
+        assert!(!state.finish(second));
+    }
+
+    #[test]
+    fn stale_editor_merges_independent_build_and_rejects_conflicts_without_writing() {
+        let dir = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
+        let path = dir.path().join(REGISTRY_FILE);
+        let entry = |n: &str| ProjectEntry::edited(None, n.into(), "til.json".into(), None, true, true);
+        let mut a = entry("A");
+        a.source = SourceKind::BuildAuto;
+        a.li_path = Some("locations/li.json".into());
+        a.last_build_sha = Some("original".into());
+        update_registry_at(&path, |r| r.upsert(a.clone())).unwrap();
+        let edited = ProjectEntry::edited(Some(&a), "Renamed".into(), a.til_path.clone(), None, true, false);
+        let changed = ProjectEntry::edited(Some(&a), "A".into(), "other.json".into(), None, true, false);
+        assert_eq!(changed.source, SourceKind::Manual);
+        assert!(changed.last_build_sha.is_none() && changed.li_path.is_none());
+        update_registry_at(&path, |r| r.upsert(entry("B"))).unwrap();
+        assert!(update_registry_at(&path, |r| r.commit_edit(Some(&a), entry("b"))).is_err());
+        let saved = update_registry_at(&path, |r| r.commit_edit(Some(&a), edited.clone())).unwrap();
+        assert_eq!(saved.get("B"), Some(&entry("B")));
+        assert_eq!(saved.get("Renamed").unwrap().li_path, a.li_path);
+        assert_eq!(saved.get("Renamed").unwrap().last_build_sha, a.last_build_sha);
+        assert!(update_registry_at(&path, |r| r.commit_edit(Some(&a), a.clone())).is_err());
+        assert!(update_registry_at(&path, |r| r.commit_edit(None, entry("B"))).is_err());
+        assert!(update_registry_at(&path, |r| {
+            r.editor.custom_command = "x".repeat(MAX_REGISTRY_BYTES as usize);
+            Ok(())
+        }).is_err());
+        assert_eq!(load_registry_at(&path).unwrap(), saved);
     }
 
     #[test]

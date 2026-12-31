@@ -57,11 +57,7 @@ impl Console {
                                 "已登记 · 目标状态已变化，未切换字典".into()
                             } else {
                                 match t.trice.select(Some(p)) {
-                                    Ok(()) => {
-                                        t.trice.project = None;
-                                        t.trice.project_conflict = None;
-                                        format!("{name} · 已应用字典")
-                                    }
+                                    Ok(()) => format!("{name} · 已应用字典"),
                                     Err(e) => e.to_string(),
                                 }
                             }

@@ -238,6 +238,10 @@ impl Sender {
 
     pub(in crate::desktop) fn on_written(&mut self, ok: bool, now: Instant) {
         self.write_in_flight = false;
+        if self.state == State::Finished {
+            // The receiver already aborted. A late receipt cannot change that outcome.
+            return;
+        }
         if self.state == State::AbortSending {
             self.finish(Outcome::Stopped);
             return;

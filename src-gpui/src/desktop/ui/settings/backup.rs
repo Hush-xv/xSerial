@@ -93,7 +93,12 @@ impl Observations {
                     paused: r.paused,
                 })
                 .collect(),
-            tracks:s.trend.lanes.snapshot(&lanes::signals(&s.trend)),
+            tracks: {
+                let mut items = lanes::signals(&s.trend);
+                items.retain(|(id, _, _)| !s.binary_ids.contains(id)
+                    && !s.derived.iter().any(|d| d.id == *id));
+                s.trend.lanes.snapshot(&items)
+            },
             numeric: s
                 .trend
                 .channels
@@ -211,6 +216,39 @@ fn safe_portable_path(path: &std::path::Path) -> bool {
 }
 
 impl TriceBackup {
+    fn merge(&self, reg: &mut crate::desktop::xlog::projects::Registry) -> anyhow::Result<()> {
+        use crate::desktop::xlog::projects::{ProjectEntry, SourceKind};
+        use crate::desktop::xlog::source_jump::EditorPreset;
+        self.validate().map_err(anyhow::Error::msg)?;
+        // Never overwrite local custom editor commands from imported backups.
+        if self.editor.preset != EditorPreset::Custom {
+            reg.editor.preset = self.editor.preset;
+        }
+        reg.trigger = self.trigger.clone();
+        for p in &self.projects {
+            if reg.get(&p.name).is_none() {
+                // Force passive defaults so imported paths never auto-poll disk/SMB.
+                reg.upsert(ProjectEntry {
+                    name: p.name.clone(),
+                    til_path: p.til_path.clone(),
+                    li_path: p.li_path.clone(),
+                    source_root: p.source_root.clone(),
+                    auto_load: false,
+                    watch: false,
+                    source: SourceKind::Manual,
+                    last_build_sha: None,
+                    last_registered_ms: 0,
+                })?;
+            }
+        }
+        if reg.active.is_none() {
+            if let Some(name) = &self.active {
+                anyhow::ensure!(reg.get(name).is_some(), "默认工程不存在");
+                reg.active = Some(name.clone());
+            }
+        }
+        Ok(())
+    }
     fn read(reg: &crate::desktop::xlog::projects::Registry) -> Self {
         use crate::desktop::xlog::source_jump::{EditorConfig, EditorPreset};
         // Security boundary: never export arbitrary custom executable commands.
@@ -434,12 +472,30 @@ impl Backup {
                 return Err("Trice 通道不匹配或正在编辑");
             }
         }
+        if t.after.observations.is_some() {
+            let log = s.log();
+            let watch = &log.read(cx).sim().watch;
+            if !watch.rules.is_empty() || !watch.trend.channels.is_empty() {
+                return Err("请在空白观察列表导入，保留已有数据");
+            }
+        }
+        if let Some(tp) = &t.after.trice_projects {
+            let updated = crate::desktop::xlog::projects::update_registry(|reg| tp.merge(reg))
+                .map_err(|e| {
+                    s.offline.notice = format!("保存导入的 Trice 工程清单失败 · {e:#}");
+                    "Trice 工程清单未保存，请检查工程数量、大小和写入权限"
+                })?;
+            s.project_watcher.registry = updated;
+            s.project_watcher.mark_registry_saved();
+            for tab in &mut s.tabs {
+                if !tab.trice.trigger.armed() {
+                    tab.trice.trigger.config = tp.trigger.clone();
+                }
+            }
+        }
         if let Some(obs) = &t.after.observations {
             s.log().update(cx, |l, cx| {
                 let watch = &mut l.sim_mut().watch;
-                if !watch.rules.is_empty() || !watch.trend.channels.is_empty() {
-                    return Err("请在空白观察列表导入，保留已有数据");
-                }
                 for r in &obs.rules {
                     watch.save(r.rule(), true);
                     if watch.worker.is_none() {
@@ -509,52 +565,6 @@ impl Backup {
         }
         if let Some(v) = &t.after.commands {
             s.persist(v.clone(), cx)
-        }
-        if let Some(tp) = &t.after.trice_projects {
-            use crate::desktop::xlog::projects::{self, ProjectEntry, SourceKind};
-            use crate::desktop::xlog::source_jump::EditorPreset;
-            let tp_clone = tp.clone();
-            let apply_to = move |reg: &mut projects::Registry| {
-                // Never overwrite local custom editor commands from imported backups.
-                if tp_clone.editor.preset != EditorPreset::Custom {
-                    reg.editor.preset = tp_clone.editor.preset;
-                }
-                reg.trigger = tp_clone.trigger.clone();
-                for p in &tp_clone.projects {
-                    if reg.get(&p.name).is_none() {
-                        // Force passive defaults so imported paths never auto-poll disk/SMB.
-                        let _ = reg.upsert(ProjectEntry {
-                            name: p.name.clone(),
-                            til_path: p.til_path.clone(),
-                            li_path: p.li_path.clone(),
-                            source_root: p.source_root.clone(),
-                            auto_load: false,
-                            watch: false,
-                            source: SourceKind::Manual,
-                            last_build_sha: None,
-                            last_registered_ms: 0,
-                        });
-                    }
-                }
-                if reg.active.is_none() {
-                    reg.active = tp_clone.active.clone();
-                }
-                Ok(())
-            };
-            match projects::update_registry(apply_to) {
-                Ok(updated) => {
-                    s.project_watcher.registry = updated;
-                    s.project_watcher.mark_registry_saved();
-                }
-                Err(e) => {
-                    s.offline.notice = format!("保存导入的 Trice 工程清单失败 · {e:#}");
-                }
-            }
-            for tab in &mut s.tabs {
-                if !tab.trice.trigger.armed() {
-                    tab.trice.trigger.config = tp.trigger.clone();
-                }
-            }
         }
         self.staged = None;
         cx.notify();
@@ -846,6 +856,31 @@ mod trice_backup_tests {
     }
 
     #[test]
+    fn backup_union_rejects_partial_overflow_without_modifying_registry() {
+        use crate::desktop::xlog::projects::{load_registry_at, update_registry_at};
+        let dir = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
+        let path = dir.path().join("projects.json");
+        let initial = update_registry_at(&path, |reg| {
+            for i in 0..63 {
+                reg.upsert(ProjectEntry::edited(None, format!("p{i}"), "til.json".into(), None, true, true))?;
+            }
+            Ok(())
+        }).unwrap();
+        let mut incoming = TriceBackup::read(&initial);
+        incoming.projects.truncate(2);
+        incoming.projects[0].name = "extra".into();
+        incoming.projects[1].name = "overflow".into();
+        incoming.active = Some("overflow".into());
+        assert!(update_registry_at(&path, |reg| incoming.merge(reg)).is_err());
+        assert_eq!(load_registry_at(&path).unwrap(), initial);
+        incoming.projects[0].name = "P0".into();
+        let merged = update_registry_at(&path, |reg| incoming.merge(reg)).unwrap();
+        assert_eq!(merged.projects.len(), 64);
+        assert_eq!(merged.get("p0"), initial.get("p0"));
+        assert!(!merged.get("overflow").unwrap().watch);
+    }
+
+    #[test]
     fn observations_read_excludes_derived_and_binary_channels_for_compile() {
         use super::Observations;
         use crate::desktop::{trend, watch};
@@ -896,5 +931,6 @@ mod trice_backup_tests {
         let json = serde_json::to_string(&obs).unwrap();
         let roundtrip: Observations = serde_json::from_str(&json).unwrap();
         assert!(roundtrip.compile().is_ok());
+        super::Extra { observations: Some(roundtrip), ..Default::default() }.validate().unwrap();
     }
 }

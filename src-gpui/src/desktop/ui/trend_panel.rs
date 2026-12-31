@@ -2802,25 +2802,15 @@ impl Console {
         let log = self.trend_log();
         let req = log.update(cx, |l, cx| {
             let a = &mut l.sim_mut().watch;
-            let scope = a
-                .trend
-                .pair
-                .and_then(Pair::span)
-                .or(a.trend.range)
-                .or_else(|| a.window())?;
+            let scope = a.measurement_scope()?;
             let id = a.trend.active()?;
             let series = a.series(id)?.clone();
             let window = a.trend.fft_window;
-            let key = (id, scope.0, scope.1, window, series.points.len());
-            a.trend.fft_rev = a.trend.fft_rev.wrapping_add(1);
-            let rev = a.trend.fft_rev;
-            a.trend.fft_key = Some(key);
-            a.trend.fft_busy = true;
-            a.trend.fft_hover = None;
+            let request = a.trend.start_fft(id, scope, &series.points);
             cx.notify();
-            Some((rev, series, scope, window))
+            Some((request, series, scope, window))
         });
-        let Some((rev, series, scope, window)) = req else {
+        let Some((request, series, scope, window)) = req else {
             return;
         };
         cx.spawn(async move |weak, cx| {
@@ -2831,9 +2821,7 @@ impl Console {
                 .await;
             log.update(cx, |l, cx| {
                 let t = &mut l.sim_mut().watch.trend;
-                if t.fft_rev == rev && t.fft_busy {
-                    t.fft_busy = false;
-                    t.fft_result = result;
+                if t.finish_fft(&request, result) {
                     cx.notify();
                 }
             });
@@ -2853,12 +2841,7 @@ impl Console {
             d = d.child(div().text_color(p.sub).child(a.message.clone()));
         }
         let t = &a.trend;
-        let Some(scope) = t
-            .pair
-            .and_then(Pair::span)
-            .or(t.range)
-            .or_else(|| a.window())
-        else {
+        let Some(scope) = a.measurement_scope() else {
             return d.child("等待样本");
         };
         if let Some(pair) = t.pair {
@@ -3309,11 +3292,9 @@ impl Console {
         }
         if t.locked || t.range.is_some() || t.pair.and_then(Pair::span).is_some() {
             let active_ch = t.channels.iter().find(|c| Some(c.map.id) == t.active());
-            let cur_key = active_ch.and_then(|c| {
-                let s = a.series(c.map.id)?;
-                Some((c.map.id, scope.0, scope.1, t.fft_window, s.points.len()))
-            });
-            let stale = cur_key.is_some() && t.fft_key != cur_key;
+            let stale = !a.fft_matches();
+            let computing = !stale && t.fft_busy;
+            let spectrum = a.current_fft().cloned();
             d = d.child(rule(p)).child(
                 row()
                     .child(head("频谱 FFT"))
@@ -3369,7 +3350,7 @@ impl Console {
                                 })),
                         )
                         .child(spacer())
-                        .when_some(t.fft_result.clone(), |r, sp_copy| {
+                        .when_some(spectrum.clone(), |r, sp_copy| {
                             let ch_name = active_ch
                                 .map(|c| c.map.name.clone())
                                 .unwrap_or_else(|| "通道".into());
@@ -3382,6 +3363,12 @@ impl Console {
                                     .when(fft_copied, |b| b.text_color(p.good))
                                     .tooltip("复制 FFT 参数与 Top-3 频峰摘要")
                                     .on_click(cx.listener(move |s, _, _, cx| {
+                                        let owner = s.trend_log();
+                                        if !owner.read(cx).sim().watch.current_fft()
+                                            .is_some_and(|sp| Arc::ptr_eq(sp, &sp_copy))
+                                        {
+                                            return;
+                                        }
                                         let mut out = format!(
                                             "{ch_name} · FFT N={} · {} · fs={:.2} Hz ({})\n",
                                             sp_copy.n,
@@ -3412,15 +3399,15 @@ impl Console {
                         })
                         .child(
                             mark(
-                                btn("nfft-refresh", if t.fft_busy { "计算中…" } else { "刷新" }),
-                                stale && !t.fft_busy,
+                                btn("nfft-refresh", if computing { "计算中…" } else { "刷新" }),
+                                stale,
                                 p,
                             )
-                            .disabled(t.fft_busy)
+                            .disabled(computing)
                             .on_click(cx.listener(|s, _, _, cx| s.compute_fft_async(cx))),
                         ),
                 );
-                if let Some(sp) = t.fft_result.clone() {
+                if let Some(sp) = spectrum {
                     let unit = active_ch.map(|c| c.map.unit.as_str()).unwrap_or("");
                     let basis_line = match sp.basis {
                         serial_core::dsp::TimeBasis::DeviceClock { fs_hz, .. } => div()
@@ -3626,7 +3613,7 @@ impl Console {
                                 ))),
                         );
                     }
-                } else if !t.fft_busy {
+                } else if !stale && !computing {
                     d = d.child(
                         div()
                             .text_size(px(12.))
@@ -3704,6 +3691,7 @@ impl Console {
         .detach()
     }
     fn export_numbers(&self, r: WindowRange, enhanced: bool, cx: &mut Context<Self>) {
+        use crate::desktop::trp::text::quote_wave_label;
         let target = self.trend_log();
         let l = target.read(cx);
         let sim = l.sim();
@@ -3752,7 +3740,7 @@ impl Console {
                                     .map_or(if h.tx{"TX"}else{"RX"},|r|crate::desktop::trp::text::direction(r.id));
                                 let name=trace.as_ref().and_then(|file|file.rows.get(v.record as usize))
                                     .and_then(|r|r.wave.as_ref()).map_or(c.name.as_str(),|w|w.name.as_str());
-                                write!(out,"{},{},{},{},{},{}",h.ms,dir,row,quote(name),v.value,quote(&c.unit))?;
+                                write!(out,"{},{},{},{},{},{}",h.ms,dir,row,quote_wave_label(name),v.value,quote_wave_label(&c.unit))?;
                                 if enhanced{
                                     let state=if row.is_empty(){"unavailable"}else{"available"};
                                     let time_source=if origin.is_some(){"replay_ns"}else{"host_batch"};

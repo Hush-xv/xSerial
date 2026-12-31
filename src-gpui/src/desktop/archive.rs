@@ -313,6 +313,41 @@ pub(super) struct Recorder {
     pruned: Arc<AtomicUsize>,
     commit: Arc<std::sync::atomic::AtomicBool>,
 }
+struct ClosedVolume {
+    path: PathBuf,
+    bytes: u64,
+    modified: std::time::SystemTime,
+}
+
+fn retain_volume(
+    completed: &mut VecDeque<ClosedVolume>,
+    path: PathBuf,
+    cap: usize,
+    pruned: &AtomicUsize,
+) -> io::Result<()> {
+    let meta = std::fs::symlink_metadata(&path)?;
+    completed.push_back(ClosedVolume {
+        path,
+        bytes: meta.len(),
+        modified: meta.modified()?,
+    });
+    while completed.len() > cap {
+        let Some(old) = completed.front() else { break };
+        // Never advance past a blocked or changed volume to delete a newer one.
+        match std::fs::symlink_metadata(&old.path) {
+            Ok(m) if m.is_file() && m.len() == old.bytes && m.modified()? == old.modified => {
+                std::fs::remove_file(&old.path)?;
+                pruned.fetch_add(1, Ordering::Relaxed);
+            }
+            Ok(_) => return Err(io::Error::other("历史分卷已被替换或修改，保留文件")),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+        completed.pop_front();
+    }
+    Ok(())
+}
+
 impl Recorder {
     #[cfg(test)]
     fn start(dir: PathBuf, limit: usize, direction: usize, csv: bool) -> io::Result<Self> {
@@ -346,17 +381,14 @@ impl Recorder {
                     let key = recording_key();
                     let ext = if csv { "csv" } else { "bin" };
                     let mut number = 0usize;
-                    let mut completed: VecDeque<PathBuf> = VecDeque::new();
-                    let prune = |completed: &mut VecDeque<PathBuf>| {
+                    let mut completed = VecDeque::new();
+                    let mut publish_volume = |w| -> io::Result<()> {
+                        let finished = finish_volume(w, &active)?;
                         if let Some(cap) = max_volumes {
-                            while completed.len() > cap {
-                                if let Some(old) = completed.pop_front()
-                                    && std::fs::remove_file(&old).is_ok()
-                                {
-                                    pruned_count.fetch_add(1, Ordering::Relaxed);
-                                }
-                            }
+                            retain_volume(&mut completed, finished, cap, &pruned_count)
+                                .map_err(|e| io::Error::other(format!("滚动清理失败 · {e}")))?;
                         }
+                        Ok(())
                     };
                     let mut next_file = || -> io::Result<_> {
                         number += 1;
@@ -423,9 +455,7 @@ impl Recorder {
                             {
                                 w.flush()?;
                                 flushed.store(total, Ordering::Release);
-                                let finished = finish_volume(w, &active)?;
-                                completed.push_back(finished);
-                                prune(&mut completed);
+                                publish_volume(w)?;
                                 volume_bytes = 0;
                                 rows = 0;
                                 deadline = None;
@@ -477,9 +507,7 @@ impl Recorder {
                                     if let Some(mut w) = writer.take() {
                                         w.flush()?;
                                         flushed.store(total, Ordering::Release);
-                                        let finished = finish_volume(w, &active)?;
-                                        completed.push_back(finished);
-                                        prune(&mut completed);
+                                        publish_volume(w)?;
                                     }
                                     writer = Some(next_file()?);
                                     volume_started = Instant::now();
@@ -513,9 +541,7 @@ impl Recorder {
                                 if let Some(mut w) = writer.take() {
                                     w.flush()?;
                                     flushed.store(total, Ordering::Release);
-                                    let finished = finish_volume(w, &active)?;
-                                    completed.push_back(finished);
-                                    prune(&mut completed);
+                                    publish_volume(w)?;
                                 }
                                 writer = Some(next_file()?);
                                 volume_started = Instant::now();
@@ -545,9 +571,7 @@ impl Recorder {
                     }
                     if let Some(file)=diagnostics {file.get_ref().sync_all()?;}
                     if let Some(w) = writer.take() {
-                        let finished = finish_volume(w, &active)?;
-                        completed.push_back(finished);
-                        prune(&mut completed);
+                        publish_volume(w)?;
                     }
                     Ok(total)
                 };
@@ -955,6 +979,49 @@ mod tests {
             assert_eq!(doc.rows.len(), 1);
         }
     }
+    #[test]
+    fn retention_error_does_not_advance_the_queue_or_delete_newer_volumes() {
+        use super::{AtomicUsize, Ordering, VecDeque, retain_volume};
+        let d = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
+        let old = d.path().join("old.bin");
+        let new = d.path().join("new.bin");
+        std::fs::write(&old, b"a").unwrap();
+        std::fs::write(&new, b"b").unwrap();
+        let count = AtomicUsize::new(0);
+        let mut queue = VecDeque::new();
+        retain_volume(&mut queue, old.clone(), 1, &count).unwrap();
+        std::fs::write(&old, b"changed").unwrap();
+        assert!(retain_volume(&mut queue, new.clone(), 1, &count).is_err());
+        assert_eq!(queue.front().unwrap().path, old);
+        assert_eq!(count.load(Ordering::Relaxed), 0);
+        assert_eq!(std::fs::read(&old).unwrap(), b"changed");
+        assert_eq!(std::fs::read(&new).unwrap(), b"b");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn locked_volume_propagates_a_retention_failure_to_the_recorder() {
+        let d = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
+        let mut r = Recorder::start_with_policy(d.path().into(), 4, 0, false, None, Some(1)).unwrap();
+        r.write(1, false, b"AAAAB");
+        r.submit();
+        let deadline = std::time::Instant::now() + Duration::from_secs(3);
+        while r.progress().is_none_or(|p| p.volume < 2) {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let old = std::fs::read_dir(d.path()).unwrap().flatten().map(|p| p.path())
+            .find(|p| p.extension().is_some_and(|s| s == "bin")).unwrap();
+        let _hold = {
+            use std::os::windows::fs::OpenOptionsExt;
+            std::fs::OpenOptions::new().read(true).share_mode(1).open(&old).unwrap()
+        };
+        let error = stop(&mut r).unwrap_err();
+        assert!(error.to_string().contains("滚动清理失败"), "{error}");
+        assert_eq!(r.progress().unwrap().pruned, 0);
+        assert_eq!(std::fs::read(old).unwrap(), b"AAAA");
+    }
+
     #[test]
     fn rolling_retention_prunes_only_oldest_session_volumes_and_preserves_other_files() {
         let d = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();

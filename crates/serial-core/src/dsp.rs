@@ -49,6 +49,7 @@ pub fn analyze_interval(series: &Series, range: (Instant, Instant)) -> Option<In
     let mut vals = Vec::with_capacity(hi - lo);
     let mut samples = Vec::with_capacity(hi - lo);
     // Scaled Welford variance to avoid catastrophic cancellation on large DC offsets.
+    let mut scale = 0.0f64;
     let mut mean = 0.0f64;
     let mut m2 = 0.0f64;
     let mut count = 0usize;
@@ -58,16 +59,23 @@ pub fn analyze_interval(series: &Series, range: (Instant, Instant)) -> Option<In
             continue;
         }
         count += 1;
-        let delta = s.value - mean;
+        if s.value.abs() > scale {
+            let ratio = scale / s.value.abs();
+            mean *= ratio;
+            m2 *= ratio * ratio;
+            scale = s.value.abs();
+        }
+        let value = if scale == 0. { 0. } else { s.value / scale };
+        let delta = value - mean;
         mean += delta / count as f64;
-        m2 += delta * (s.value - mean);
+        m2 += delta * (value - mean);
         vals.push(s.value);
         samples.push(s);
     }
     if count == 0 {
         return None;
     }
-    let ac_rms = (m2 / count as f64).max(0.0).sqrt();
+    let ac_rms = scale * (m2 / count as f64).clamp(0.0, 1.0).sqrt();
 
     let mut scratch = vals.clone();
     let p5 = percentile_in_place(&mut scratch, 0.05);
@@ -88,8 +96,8 @@ pub fn analyze_interval(series: &Series, range: (Instant, Instant)) -> Option<In
     // Partition by contiguous non-gap segments so disconnects/drops never dilute frequency.
     let spread = p95 - p5;
     let (zero_cross_hz, duty_cycle) = if count >= 8 && spread > 1e-12 {
-        let mid = 0.5 * (p5 + p95);
-        let hyst = spread * 0.08;
+        let mid = 0.5 * p5 + 0.5 * p95;
+        let hyst = p95 * 0.08 - p5 * 0.08;
         let hi_th = mid + hyst;
         let lo_th = mid - hyst;
         let mut high = vals[0] >= mid;
@@ -916,6 +924,15 @@ mod tests {
             "got {:.4}",
             sp_ft.peaks[1].amplitude
         );
+    }
+
+    #[test]
+    fn interval_ac_rms_is_finite_at_extreme_input_scales() {
+        for scale in [1e308, f64::MAX, 1e-300] {
+            let (s, t0) = make_series(&[scale, -scale, scale, -scale], 1000., true);
+            let m = analyze_interval(&s, (t0, t0 + Duration::from_secs(1))).unwrap();
+            assert!((m.ac_rms / scale - 1.).abs() < 1e-12, "{}", m.ac_rms);
+        }
     }
 
     #[test]

@@ -111,9 +111,9 @@ pub(super) fn read_part(path: &Path) -> Result<Vec<u8>> {
     let mut data = Vec::new();
     fs::File::open(path)
         .with_context(|| format!("无法打开 {}", path.display()))?
-        .take(4 * MIB as u64 + 1)
+        .take(MAX_DICTIONARY_PART as u64 + 1)
         .read_to_end(&mut data)?;
-    ensure!(data.len() <= 4 * MIB, "字典文件超过 4 MiB");
+    ensure!(data.len() <= MAX_DICTIONARY_PART, "字典文件超过 4 MiB");
     Ok(data)
 }
 fn migrate_legacy_root(target: &Path, legacy: &Path) {

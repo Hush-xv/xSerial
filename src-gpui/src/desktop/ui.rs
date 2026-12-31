@@ -1399,7 +1399,6 @@ impl Console {
                         .child(
                             segment(btn("text", settings::tr("文本")), view_slot == 0, p).on_click(cx.listener(
                                 |s, _, w, cx| {
-                                    s.set_terminal_mode(false, w, cx);
                                     s.set_mode(if s.tab().wrap { Mode::Flow } else { Mode::B }, w, cx)
                                 },
                             )),
@@ -1407,7 +1406,6 @@ impl Console {
                         .child(
                             segment(btn("hex", "HEX"), view_slot == 1, p)
                                 .on_click(cx.listener(|s, _, w, cx| {
-                                    s.set_terminal_mode(false, w, cx);
                                     s.set_mode(Mode::Hex, w, cx)
                                 })),
                         )
