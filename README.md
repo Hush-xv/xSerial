@@ -11,7 +11,7 @@
 [![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D6?style=flat-square)](#环境与构建)
 [![Language](https://img.shields.io/badge/Rust-2024%20Edition-DEA584?style=flat-square)](#环境与构建)
 [![Renderer](https://img.shields.io/badge/UI-GPUI%20%2B%20D3D11-2D7D9A?style=flat-square)](#界面展示)
-[![Tests](https://img.shields.io/badge/Workspace%20Tests-339%20Passing-2EA043?style=flat-square)](#环境与构建)
+[![Tests](https://img.shields.io/badge/Workspace%20Tests-367%20Passing-2EA043?style=flat-square)](#环境与构建)
 
 [核心特性](#核心特性) · [界面展示](#界面展示) · [快速上手与演示](#快速上手与演示) · [快捷键速查](#快捷键速查) · [源码构建](#环境与构建) · [开源致谢](#许可与致谢)
 
