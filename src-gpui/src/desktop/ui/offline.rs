@@ -86,6 +86,17 @@ pub(in crate::desktop) struct Offline {
     pub(super) focus: FocusHandle,
     cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
 }
+// Publish the filter and its waveform snapshot together. Until then the previous
+// projection remains usable for navigation, analysis and export.
+struct FilterProjection {
+    id: usize,
+    level: usize,
+    file: usize,
+    keyword: String,
+    shown: Arc<Vec<usize>>,
+    columns: usize,
+}
+
 pub(in crate::desktop) struct TraceView {
     pub(in crate::desktop) scope:Option<crate::desktop::scope::Scope>,
     player: Player,
@@ -161,6 +172,31 @@ impl TraceView {
             Grid::Xlog
         } else {
             Grid::Trp
+        }
+    }
+
+    fn apply_filter(&mut self, next: FilterProjection) {
+        self.id = next.id;
+        self.level = next.level;
+        self.file = next.file;
+        if let Some(volumes) = &mut self.volumes {
+            volumes.clear()
+        }
+        let source = self.player.record.get();
+        self.shown = next.shown;
+        self.player.visible = self.shown.clone();
+        self.selected = self.shown.partition_point(|&i| i < source)
+            .min(self.shown.len().saturating_sub(1));
+        self.player.last = None;
+        self.player.drag = false;
+        self.player.pending_seek = None;
+        self.keyword = next.keyword;
+        self.columns = next.columns;
+        self.selection = Selection::default();
+        self.export = None;
+        self.scroll = UniformListScrollHandle::new();
+        if !self.shown.is_empty() {
+            self.scroll.scroll_to_item(self.selected, ScrollStrategy::Center);
         }
     }
 
@@ -552,6 +588,10 @@ impl Console {
                 return;
             }
         };
+        // A second request supersedes any pending waveform rebuild.
+        if let Some(v) = &mut o.view {
+            v.player.supersede_rebuild();
+        }
         o.busy = true;
         o.notice = "正在筛选…".into();
         cx.notify();
@@ -567,26 +607,14 @@ impl Console {
                 s.offline.busy = false;
                 s.offline.notice.clear();
                 if let Some(v) = &mut s.offline.view {
-                    v.id = id;
-                    v.level = level;
-                    v.file = file;
-                    if let Some(volumes) = &mut v.volumes {
-                        volumes.clear()
+                    let next = FilterProjection {
+                        id, level, file, keyword, shown: Arc::new(shown), columns,
+                    };
+                    if v.player.filtered {
+                        v.reload_visible(true, Some(next), cx);
+                    } else {
+                        v.apply_filter(next);
                     }
-                    let source=v.player.record.get();
-                    v.shown=Arc::new(shown);
-                    v.player.visible=v.shown.clone();
-                    v.player.last=None;
-                    v.player.drag=false;
-                    v.player.pending_seek=None;
-                    v.selected=v.shown.partition_point(|&i|i<source).min(v.shown.len().saturating_sub(1));
-                    v.keyword=keyword;
-                    v.columns=columns;
-                    v.selection=Selection::default();
-                    v.export=None;
-                    v.scroll=UniformListScrollHandle::new();
-                    if !v.shown.is_empty(){v.scroll.scroll_to_item(v.selected,ScrollStrategy::Center);}
-                    if v.player.filtered {v.reload_visible(cx);}
                 }
                 s.regions.refresh(&[Part::Rail,Part::Offline,Part::Playback,Part::Trend],cx);
                 cx.notify()

@@ -4,13 +4,21 @@ use super::*;
 const SPEEDS: [f64; 12] = [0.1, 0.25, 0.5, 1., 2., 4., 5., 10., 20., 25., 50., 100.];
 const FRAME: Duration = Duration::from_millis(33);
 
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+
+struct Rebuild {
+    filtered: bool,
+    projection: Option<FilterProjection>,
+}
+
 pub(super) struct Player {
     timeline: Timeline,
     // Position is in ns. A separate source cursor disambiguates rows in one batch.
     position: f64,
     pub(super) visible: Arc<Vec<usize>>,
     pub(super) record: Rc<std::cell::Cell<usize>>,
-    job: Arc<std::sync::atomic::AtomicUsize>,
+    job: Arc<AtomicUsize>,
+    rebuilding: bool,
     pub(super) filtered: bool,
     pub(super) last: Option<Instant>,
     speed: usize,
@@ -35,6 +43,7 @@ impl Player {
             visible,
             filtered: false,
             job: Default::default(),
+            rebuilding: false,
             timeline,
             position: 0.,
             last: None,
@@ -53,16 +62,56 @@ impl Player {
         }
     }
     pub(super) fn replace(&mut self, timeline: Timeline, visible: Arc<Vec<usize>>) {
-        self.job
-            .store(usize::MAX, std::sync::atomic::Ordering::Relaxed);
+        self.retire_job();
         self.visible = visible;
-        self.loading = false;
         self.checked.clear();
         self.loop_range = None;
         self.pending_seek = None;
         self.timeline = timeline;
         self.pause_at(self.first());
     }
+    fn retire_job(&mut self) {
+        self.job.store(usize::MAX, Relaxed);
+        self.loading = false;
+        self.rebuilding = false;
+    }
+
+    pub(super) fn supersede_rebuild(&mut self) {
+        if self.rebuilding {
+            self.retire_job();
+        }
+    }
+
+    fn start_job(&mut self, rebuilding: bool) -> Arc<AtomicUsize> {
+        self.retire_job();
+        self.loading = true;
+        self.rebuilding = rebuilding;
+        self.job = Arc::default();
+        self.job.clone()
+    }
+
+    // A cancellation can arrive after the worker has produced its last block.
+    // Consume a matching completion just once and never publish stale work.
+    fn finish_job<T>(
+        &mut self,
+        token: &std::sync::Weak<AtomicUsize>,
+        result: Result<T, &'static str>,
+        filtered: bool,
+    ) -> Option<Result<T, &'static str>> {
+        if !self.loading || !token.ptr_eq(&Arc::downgrade(&self.job)) {
+            return None;
+        }
+        self.loading = false;
+        self.rebuilding = false;
+        if self.job.load(Relaxed) == usize::MAX {
+            return Some(Err("已取消载入曲线"));
+        }
+        if result.is_ok() {
+            self.filtered = filtered;
+        }
+        Some(result)
+    }
+
     pub(super) fn pause_at(&mut self, row: usize) {
         self.last = None;
         self.drag = false;
@@ -221,7 +270,12 @@ impl TraceView {
         self.add_fields(ids, cx);
     }
 
-    pub(super) fn reload_visible(&mut self, cx: &mut Context<Console>) {
+    pub(super) fn reload_visible(
+        &mut self,
+        filtered: bool,
+        projection: Option<FilterProjection>,
+        cx: &mut Context<Console>,
+    ) {
         let ids = self
             .trend_log
             .read(cx)
@@ -232,19 +286,29 @@ impl TraceView {
             .iter()
             .map(|c| c.map.id as usize - 1)
             .collect();
-        self.player
-            .job
-            .store(usize::MAX, std::sync::atomic::Ordering::Relaxed);
-        self.player.loading = false;
-        self.build_fields(ids, true, cx);
+        self.player.retire_job();
+        self.build_fields(
+            ids,
+            Some(Rebuild {
+                filtered,
+                projection,
+            }),
+            cx,
+        );
     }
     fn add_fields(&mut self, ids: Vec<usize>, cx: &mut Context<Console>) {
-        self.build_fields(ids, false, cx)
+        self.build_fields(ids, None, cx)
     }
-    fn build_fields(&mut self, ids: Vec<usize>, replace: bool, cx: &mut Context<Console>) {
+    fn build_fields(
+        &mut self,
+        ids: Vec<usize>,
+        rebuild: Option<Rebuild>,
+        cx: &mut Context<Console>,
+    ) {
         if self.player.loading {
             return;
         }
+        let replace = rebuild.is_some();
         let session = &self.trend_log.read(cx).sim().watch;
         let fields: Vec<_> = ids
             .into_iter()
@@ -257,17 +321,26 @@ impl TraceView {
             })
             .collect();
         if fields.is_empty() {
+            if let Some(request) = rebuild {
+                self.player.filtered = request.filtered;
+                if let Some(next) = request.projection {
+                    self.apply_filter(next);
+                }
+            }
             return;
         }
-        self.player.loading = true;
         let data = self.data.clone();
-        let shown = self.shown.clone();
+        let shown = rebuild
+            .as_ref()
+            .and_then(|b| b.projection.as_ref())
+            .map_or_else(|| self.shown.clone(), |p| p.shown.clone());
         let times = self.player.timeline.times.clone();
         let base = self.player.base;
         let cuts = self.player.timeline.cuts.clone();
-        let filtered = self.player.filtered;
-        let progress = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        self.player.job = progress.clone();
+        let filtered = rebuild
+            .as_ref()
+            .map_or(self.player.filtered, |b| b.filtered);
+        let progress = self.player.start_job(replace);
         let monitor = Arc::downgrade(&progress);
         cx.spawn(async move |weak, cx| {
             loop {
@@ -299,7 +372,6 @@ impl TraceView {
                         numeric::{Mapping, Sample, Series},
                         watch::Hit,
                     };
-                    use std::sync::atomic::Ordering::Relaxed;
                     let end = base
                         .checked_add(Duration::from_nanos(
                             times.last().copied().unwrap_or_default().max(10_000_000),
@@ -336,11 +408,11 @@ impl TraceView {
                             }
                             trp::timeline::visit(&data, row, |name, value, _| {
                                 trp::timeline::field_name(&data, row, name, &mut key);
-                                if let Some(&idx) = missing.get(&key) {
-                                    if !filtered || shown.binary_search(&row).is_ok() {
-                                        Arc::make_mut(&mut fields[idx].1.values)
-                                            .push((row as u32, value));
-                                    }
+                                if let Some(&idx) = missing.get(&key)
+                                    && (!filtered || shown.binary_search(&row).is_ok())
+                                {
+                                    Arc::make_mut(&mut fields[idx].1.values)
+                                        .push((row as u32, value));
                                 }
                             });
                         }
@@ -456,18 +528,14 @@ impl TraceView {
                 .await;
             let _ = weak.update(cx, |s, cx| {
                 let Some(v) = &mut s.offline.view else { return };
-                if !projection.ptr_eq(&Arc::downgrade(&v.player.job)) {
+                let Some(result) = v.player.finish_job(&projection, result, filtered) else {
                     return;
-                }
-                v.player.loading = false;
-                let result =
-                    if v.player.job.load(std::sync::atomic::Ordering::Relaxed) == usize::MAX {
-                        Err("已取消载入曲线")
-                    } else {
-                        result
-                    };
+                };
                 match result {
                     Ok((end, curves)) => {
+                        if let Some(next) = rebuild.and_then(|request| request.projection) {
+                            v.apply_filter(next);
+                        }
                         v.trend_log.update(cx, |l, cx| {
                             let a = &mut l.sim_mut().watch;
                             let file = a.replay.get_or_insert_with(|| trend::Replay {
@@ -517,28 +585,11 @@ impl TraceView {
                         v.player.wanted.clear();
                     }
                     Err(msg) => {
-                        // A failed filter rebuild must never present the old selection as current.
-                        if replace {
-                            v.player.checked.extend(
-                                v.trend_log
-                                    .read(cx)
-                                    .sim()
-                                    .watch
-                                    .trend
-                                    .channels
-                                    .iter()
-                                    .filter_map(|c| c.map.id.checked_sub(1).map(|id| id as usize)),
-                            );
-                            v.trend_log.update(cx, |l, cx| {
-                                let a = &mut l.sim_mut().watch;
-                                a.replay = None;
-                                a.trend = Default::default();
-                                cx.notify();
-                            });
-                            s.offline.notice = format!("{msg} · 已保留勾选，请重新添加波形");
+                        s.offline.notice = if replace {
+                            format!("{msg} · 筛选和波形保持不变")
                         } else {
-                            s.offline.notice = msg.into();
-                        }
+                            msg.into()
+                        };
                     }
                 }
                 s.regions
@@ -575,24 +626,25 @@ impl TraceView {
         let Some(range) = range else { return menu };
         let mut ids = Vec::new();
         let mut key = String::new();
-        for (name, token, _) in trp::timeline::message_fields(text) {
-            trp::timeline::field_name(
-                &self.data,
-                i,
-                record.wave.as_ref().map_or(name, |w| w.name.as_str()),
-                &mut key,
-            );
-            if token.start < range.end
-                && range.start < token.end
-                && let Some(id) = self
-                    .player
-                    .timeline
-                    .series
-                    .iter()
-                    .position(|s| s.name == key)
-                && !ids.contains(&id)
-            {
+        if record.wave.is_some() {
+            if let Some(id) = self.player.timeline.wave_channel(i) {
                 ids.push(id);
+            }
+        } else {
+            for (name, token, _) in trp::timeline::message_fields(text) {
+                trp::timeline::field_name(&self.data, i, name, &mut key);
+                if token.start < range.end
+                    && range.start < token.end
+                    && let Some(id) = self
+                        .player
+                        .timeline
+                        .series
+                        .iter()
+                        .position(|s| s.name == key)
+                    && !ids.contains(&id)
+                {
+                    ids.push(id);
+                }
             }
         }
         if ids.is_empty() {
@@ -1142,26 +1194,24 @@ impl Console {
             }
             Some(((h as f64 * 3600. + m as f64 * 60. + s) * 1e9).round() as u64)
         };
+        let active = v.trend_log.read(cx).sim().watch.trend.active();
         let index = if let Ok(n) = text.parse::<usize>() {
-            if v.data.source_rows.is_empty() {
-                n.checked_sub(1).filter(|&i| i < v.data.rows.len())
-            } else {
-                v.data.source_rows.iter().position(|&i| i == n)
-            }
+            v.player
+                .timeline
+                .source_record(&v.data, n, &v.shown, active)
         } else {
-            time().and_then(|ns| {
-                let i = v.player.timeline.times.partition_point(|t| *t < ns);
-                (i < v.data.rows.len()).then_some(i.max(v.player.timeline.origin))
-            })
+            time()
+                .ok_or("请输入有效源行或相对时间 HH:MM:SS.fff")
+                .and_then(|ns| v.player.timeline.time_record(ns, &v.shown, active))
         };
         self.offline.notice = match index {
-            Some(i) if v.locate(i) => {
+            Ok(i) if v.locate(i) => {
                 v.follow_head(cx);
                 self.offline.focus.focus(w, cx);
                 String::new()
             }
-            Some(_) => "源行已隐藏，请重置筛选".into(),
-            None => "请输入有效源行或相对时间 HH:MM:SS.fff".into(),
+            Ok(_) => "源行已隐藏，请重置筛选".into(),
+            Err(msg) => msg.into(),
         };
         self.refresh_replay(true, cx);
         cx.notify()
@@ -1351,8 +1401,8 @@ impl Console {
                         && !s.offline.busy
                         && v.player.filtered != (i == 1)
                     {
-                        v.player.filtered = i == 1;
-                        v.reload_visible(cx);
+                        s.offline.notice.clear();
+                        v.reload_visible(i == 1, None, cx);
                         s.regions.refresh(&[Part::Rail, Part::Playback], cx);
                         cx.notify()
                     }
@@ -1371,9 +1421,7 @@ impl Console {
                 )
                 .on_click(cx.listener(|s, _, _, cx| {
                     if let Some(v) = &s.offline.view {
-                        v.player
-                            .job
-                            .store(usize::MAX, std::sync::atomic::Ordering::Relaxed);
+                        v.player.job.store(usize::MAX, Relaxed);
                         cx.notify()
                     }
                 }))
@@ -1434,5 +1482,69 @@ impl Console {
                         ),
                 )
             })
+    }
+}
+
+#[cfg(test)]
+mod reliability_tests {
+    use super::{Arc, Player, Relaxed, Timeline};
+
+    fn player() -> Player {
+        let timeline = Timeline::from_test_csv(
+            b"time_ms,direction,source_row,channel,value,unit\n0,RX,1,V,5,V\n1,RX,2,V,6,V\n",
+        );
+        Player::new(timeline, Arc::new(vec![0, 1]))
+    }
+
+    #[test]
+    fn cancelled_after_worker_completion_preserves_projection_and_position() {
+        let mut p = player();
+        p.pause_at(1);
+        let visible = p.visible.clone();
+        p.checked.insert(0);
+        let job = p.start_job(true);
+        job.store(usize::MAX, Relaxed);
+        let token = Arc::downgrade(&job);
+        assert_eq!(
+            p.finish_job(&token, Ok(()), true),
+            Some(Err("已取消载入曲线"))
+        );
+        assert!(!p.filtered && !p.loading && !p.rebuilding);
+        assert!(Arc::ptr_eq(&p.visible, &visible));
+        assert_eq!((p.record.get(), p.position), (1, 1_000_000.));
+        assert!(p.checked.contains(&0));
+        assert_eq!(p.finish_job(&token, Ok(()), true), None);
+    }
+
+    #[test]
+    fn failed_rebuild_keeps_scope_and_retry_commits_only_on_success() {
+        let mut p = player();
+        p.filtered = true;
+        let token = Arc::downgrade(&p.start_job(true));
+        assert_eq!(
+            p.finish_job::<()>(&token, Err("内存不足"), false),
+            Some(Err("内存不足"))
+        );
+        assert!(p.filtered);
+        let retry = Arc::downgrade(&p.start_job(true));
+        assert!(p.filtered);
+        assert_eq!(p.finish_job(&retry, Ok(3), false), Some(Ok(3)));
+        assert!(!p.filtered);
+    }
+
+    #[test]
+    fn superseded_job_cannot_finish_new_projection_or_replaced_file() {
+        let mut p = player();
+        let old = p.start_job(true);
+        p.supersede_rebuild();
+        assert_eq!(old.load(Relaxed), usize::MAX);
+        let current = Arc::downgrade(&p.start_job(true));
+        assert_eq!(p.finish_job(&Arc::downgrade(&old), Ok(()), true), None);
+        assert!(p.loading && !p.filtered);
+        assert_eq!(p.finish_job(&current, Ok(()), true), Some(Ok(())));
+        let old = Arc::downgrade(&p.start_job(true));
+        p.replace(player().timeline, Arc::new(vec![0, 1]));
+        assert_eq!(p.finish_job(&old, Ok(()), false), None);
+        assert!(p.filtered);
     }
 }

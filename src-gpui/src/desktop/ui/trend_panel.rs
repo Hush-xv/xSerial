@@ -3750,7 +3750,9 @@ impl Console {
                                     else{source(&doc,total,v).map(|(i,_)|(i+1).to_string()).unwrap_or_default()};
                                 let dir=trace.as_ref().and_then(|file|file.rows.get(v.record as usize).filter(|_|file.text_encoding.is_some() || file.serial_csv))
                                     .map_or(if h.tx{"TX"}else{"RX"},|r|crate::desktop::trp::text::direction(r.id));
-                                write!(out,"{},{},{},{},{},{}",h.ms,dir,row,quote(&c.name),v.value,quote(&c.unit))?;
+                                let name=trace.as_ref().and_then(|file|file.rows.get(v.record as usize))
+                                    .and_then(|r|r.wave.as_ref()).map_or(c.name.as_str(),|w|w.name.as_str());
+                                write!(out,"{},{},{},{},{},{}",h.ms,dir,row,quote(name),v.value,quote(&c.unit))?;
                                 if enhanced{
                                     let state=if row.is_empty(){"unavailable"}else{"available"};
                                     let time_source=if origin.is_some(){"replay_ns"}else{"host_batch"};
