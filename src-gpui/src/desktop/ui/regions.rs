@@ -89,6 +89,9 @@ struct LogSnap {
     searching: bool,
     selected: Option<usize>,
     pan_bits: u32,
+    bookmarks: usize,
+    tx_latency: bool,
+    tx_timeout_ms: u64,
 }
 impl LogSnap {
     fn read(tab: &Tab, cx: &App) -> Self {
@@ -119,6 +122,9 @@ impl LogSnap {
             searching: a.progress.is_some(),
             selected: a.selected,
             pan_bits: a.pan.get().to_bits(),
+            bookmarks: a.bookmarks.len(),
+            tx_latency: a.tx_latency,
+            tx_timeout_ms: a.tx_timeout_ms,
         }
     }
 }
@@ -230,7 +236,10 @@ impl Regions {
         let header_changed = prev.displayed != next.displayed
             || prev.lines != next.lines
             || prev.pan_bits != next.pan_bits
-            || prev.has_pan != next.has_pan;
+            || prev.has_pan != next.has_pan
+            || prev.bookmarks != next.bookmarks
+            || prev.tx_latency != next.tx_latency
+            || prev.tx_timeout_ms != next.tx_timeout_ms;
         let toolbar_changed = prev.follow != next.follow
             || prev.live != next.live
             || (prev.paused_bytes > 0) != (next.paused_bytes > 0)

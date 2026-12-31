@@ -1761,6 +1761,12 @@ impl Console {
                             cx.notify();
                         });
                         s.regions.batch(cx);
+                    } else {
+                        t.log.update(cx, |l, cx| {
+                            l.status = "正在发送，编码未切换，请稍后重试".into();
+                            cx.notify();
+                        });
+                        s.regions.status(cx);
                     }
                     return;
                 }
