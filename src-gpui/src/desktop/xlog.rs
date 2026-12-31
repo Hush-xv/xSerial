@@ -320,7 +320,9 @@ fn row(ns: u64, event: Event, payload: std::ops::Range<usize>) -> Result<Record>
         dt.second(),
         dt.millisecond()
     );
+    let time = if !ns.is_multiple_of(1_000_000) { format!("{time}{:06}",ns%1_000_000) } else { time };
     Ok(Record {
+        wave: None,
         time,
         millis: (ns / 1_000_000) as i64,
         // X0 has no ID; keep its filter key outside the validated 14-bit namespace.

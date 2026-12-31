@@ -277,7 +277,7 @@ impl Console {
                     let shown = query.project(&data);
                     let columns = message_columns(&data, &shown);
                     volumes.at = at;
-                    Ok((volumes, Timeline::build(&data, &shown), data, shown, columns))
+                    Ok((volumes, Timeline::build(&data), data, shown, columns))
                 })
                 .await;
             let _ = weak.update(cx, |s, cx| {

@@ -1,3 +1,4 @@
+use super::super::trend_panel::{head, rule};
 use super::*;
 
 const SPEEDS: [f64; 12] = [0.1, 0.25, 0.5, 1., 2., 4., 5., 10., 20., 25., 50., 100.];
@@ -5,22 +6,35 @@ const FRAME: Duration = Duration::from_millis(33);
 
 pub(super) struct Player {
     timeline: Timeline,
+    // Position is in ns. A separate source cursor disambiguates rows in one batch.
     position: f64,
+    pub(super) visible: Arc<Vec<usize>>,
+    pub(super) record: Rc<std::cell::Cell<usize>>,
+    job: Arc<std::sync::atomic::AtomicUsize>,
+    pub(super) filtered: bool,
     pub(super) last: Option<Instant>,
     speed: usize,
     repeat: bool,
     skip: bool,
-    drag: bool,
+    pub(super) drag: bool,
     base: Instant,
     playhead: Rc<std::cell::Cell<Instant>>,
     loading: bool,
     wanted: Vec<String>,
+    checked: std::collections::BTreeSet<usize>,
+    pub(super) detail: bool,
+    pub(super) pending_seek: Option<f64>,
+    loop_range: Option<(f64, f64)>,
 }
 
 impl Player {
-    pub(super) fn new(timeline: Timeline) -> Self {
+    pub(super) fn new(timeline: Timeline, visible: Arc<Vec<usize>>) -> Self {
         let base = Instant::now();
         Self {
+            record: Rc::new(std::cell::Cell::new(timeline.origin)),
+            visible,
+            filtered: false,
+            job: Default::default(),
             timeline,
             position: 0.,
             last: None,
@@ -32,23 +46,36 @@ impl Player {
             drag: false,
             loading: false,
             wanted: Vec::new(),
+            checked: Default::default(),
+            detail: true,
+            pending_seek: None,
+            loop_range: None,
         }
     }
-    pub(super) fn replace(&mut self, timeline: Timeline) {
+    pub(super) fn replace(&mut self, timeline: Timeline, visible: Arc<Vec<usize>>) {
+        self.job
+            .store(usize::MAX, std::sync::atomic::Ordering::Relaxed);
+        self.visible = visible;
         self.loading = false;
+        self.checked.clear();
+        self.loop_range = None;
+        self.pending_seek = None;
         self.timeline = timeline;
-        self.pause_at(self.timeline.origin);
+        self.pause_at(self.first());
     }
     pub(super) fn pause_at(&mut self, row: usize) {
         self.last = None;
         self.drag = false;
-        self.position = self.timeline.times.get(row).copied().unwrap_or(0) as f64;
+        self.pending_seek = None;
+        let source = self.visible.get(row).copied().unwrap_or(0);
+        self.position = self.timeline.times.get(source).copied().unwrap_or(0) as f64;
+        self.record.set(source);
         self.sync_time();
     }
     fn sync_time(&self) {
         if let Some(at) = self
             .base
-            .checked_add(Duration::from_millis(self.position as u64))
+            .checked_add(Duration::from_nanos(self.position as u64))
         {
             self.playhead.set(at);
         }
@@ -56,13 +83,23 @@ impl Player {
     fn duration(&self) -> f64 {
         self.timeline.times.last().copied().unwrap_or(0) as f64
     }
+    pub(super) fn first(&self) -> usize {
+        self.visible
+            .partition_point(|&r| r < self.timeline.origin)
+            .min(self.visible.len().saturating_sub(1))
+    }
     fn row(&self) -> usize {
-        if self.position <= 0. {
-            return self.timeline.origin;
-        }
-        self.timeline
-            .times
-            .partition_point(|&t| t as f64 <= self.position)
+        let source = if self.position <= 0. {
+            self.timeline.origin
+        } else {
+            self.timeline
+                .times
+                .partition_point(|&t| t as f64 <= self.position)
+                .saturating_sub(1)
+        };
+        self.record.set(source);
+        self.visible
+            .partition_point(|&i| i <= source)
             .saturating_sub(1)
     }
     // Piecewise linear mapping keeps the seek bar in source time even when
@@ -85,6 +122,11 @@ impl Player {
             return None;
         }
         self.last = Some(now);
+        if self.duration() == 0. {
+            self.last = None;
+            self.record.set(self.timeline.times.len().saturating_sub(1));
+            return Some(self.visible.len().saturating_sub(1));
+        }
         let t = &self.timeline.times;
         let compressed = &self.timeline.compact;
         let mut position = if self.skip {
@@ -97,7 +139,20 @@ impl Player {
         } else {
             self.duration()
         };
-        position += now.duration_since(last).as_secs_f64() * 1000. * SPEEDS[self.speed];
+        position += now.duration_since(last).as_secs_f64() * 1e9 * SPEEDS[self.speed];
+        if let Some((lo, hi)) = self.loop_range {
+            let adjust = |x| {
+                if self.skip {
+                    Self::map(x, t, compressed)
+                } else {
+                    x
+                }
+            };
+            let (start, stop) = (adjust(lo), adjust(hi));
+            if stop > start && (position >= stop || position < start) {
+                position = start + (position - start).max(0.) % (stop - start);
+            }
+        }
         if position >= end {
             if self.repeat && end > 0. {
                 position %= end
@@ -166,7 +221,27 @@ impl TraceView {
         self.add_fields(ids, cx);
     }
 
+    pub(super) fn reload_visible(&mut self, cx: &mut Context<Console>) {
+        let ids = self
+            .trend_log
+            .read(cx)
+            .sim()
+            .watch
+            .trend
+            .channels
+            .iter()
+            .map(|c| c.map.id as usize - 1)
+            .collect();
+        self.player
+            .job
+            .store(usize::MAX, std::sync::atomic::Ordering::Relaxed);
+        self.player.loading = false;
+        self.build_fields(ids, true, cx);
+    }
     fn add_fields(&mut self, ids: Vec<usize>, cx: &mut Context<Console>) {
+        self.build_fields(ids, false, cx)
+    }
+    fn build_fields(&mut self, ids: Vec<usize>, replace: bool, cx: &mut Context<Console>) {
         if self.player.loading {
             return;
         }
@@ -175,7 +250,7 @@ impl TraceView {
             .into_iter()
             .filter_map(|i| {
                 let id = i as u64 + 1;
-                if session.series(id).is_some() {
+                if !replace && session.series(id).is_some() {
                     return None;
                 }
                 Some((id, self.player.timeline.series.get(i)?.clone()))
@@ -189,37 +264,149 @@ impl TraceView {
         let shown = self.shown.clone();
         let times = self.player.timeline.times.clone();
         let base = self.player.base;
-        let limited = self.player.timeline.limited;
+        let cuts = self.player.timeline.cuts.clone();
+        let filtered = self.player.filtered;
+        let progress = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        self.player.job = progress.clone();
+        let monitor = Arc::downgrade(&progress);
         cx.spawn(async move |weak, cx| {
-            let projection = Arc::downgrade(&shown);
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(150))
+                    .await;
+                if !weak
+                    .update(cx, |s, cx| {
+                        if !s.offline.view.as_ref().is_some_and(|v| {
+                            v.player.loading && monitor.ptr_eq(&Arc::downgrade(&v.player.job))
+                        }) {
+                            return false;
+                        }
+                        s.regions.refresh(&[Part::Rail, Part::Playback], cx);
+                        true
+                    })
+                    .unwrap_or(false)
+                {
+                    break;
+                }
+            }
+        })
+        .detach();
+        cx.spawn(async move |weak, cx| {
+            let projection = Arc::downgrade(&progress);
             let result = cx
                 .background_spawn(async move {
                     use serial_core::{
                         numeric::{Mapping, Sample, Series},
                         watch::Hit,
                     };
+                    use std::sync::atomic::Ordering::Relaxed;
                     let end = base
-                        .checked_add(Duration::from_millis(
-                            times.last().copied().unwrap_or_default().max(10),
+                        .checked_add(Duration::from_nanos(
+                            times.last().copied().unwrap_or_default().max(10_000_000),
                         ))
                         .ok_or("文件时间跨度超出可绘制范围")?;
-                    let mut curves = Vec::new();
-                    for (id, field) in fields {
-                        if Arc::strong_count(&shown) == 1 {
-                            return Err("日志已更换");
+                    // Only re-scan fields with incomplete indexes. Dispatch all requested keys in one pass.
+                    let mut fields = fields;
+                    let mut missing = std::collections::HashMap::new();
+                    for (idx, (_, field)) in fields.iter_mut().enumerate() {
+                        if !field.complete {
+                            missing.insert(field.name.clone(), idx);
+                            field.values = Arc::default();
                         }
-                        let sample = |(j, value): (u32, f64)| {
-                            let row = shown[j as usize];
-                            let ms = times[j as usize];
-                            let tx = (data.serial_csv || data.text_encoding.is_some())
-                                && data.rows[row].id == 1;
-                            Sample {
+                    }
+                    let cancelled = || {
+                        progress.load(Relaxed) == usize::MAX || Arc::strong_count(&progress) == 1
+                    };
+                    if !missing.is_empty() {
+                        let mut key = String::new();
+                        for row in 0..data.rows.len() {
+                            if row % 2048 == 0 {
+                                if cancelled() {
+                                    return Err("已取消载入曲线");
+                                }
+                                progress.fetch_max(90 * row / data.rows.len(), Relaxed);
+                                if !Series::replay_fits(
+                                    fields
+                                        .iter()
+                                        .filter(|(_, f)| !filtered || !f.complete)
+                                        .map(|(_, f)| f.values.len()),
+                                ) {
+                                    return Err("离线波形内存不足，请减少通道或筛选日志");
+                                }
+                            }
+                            trp::timeline::visit(&data, row, |name, value, _| {
+                                trp::timeline::field_name(&data, row, name, &mut key);
+                                if let Some(&idx) = missing.get(&key) {
+                                    if !filtered || shown.binary_search(&row).is_ok() {
+                                        Arc::make_mut(&mut fields[idx].1.values)
+                                            .push((row as u32, value));
+                                    }
+                                }
+                            });
+                        }
+                    }
+                    if !Series::replay_fits(fields.iter().map(|(_, f)| {
+                        if filtered && f.complete {
+                            f.values.len().min(shown.len())
+                        } else {
+                            f.values.len()
+                        }
+                    })) {
+                        return Err("离线波形内存不足，请减少通道或筛选日志");
+                    }
+                    let mut curves = Vec::new();
+                    let count = fields.len();
+                    for (k, (id, field)) in fields.into_iter().enumerate() {
+                        if cancelled() {
+                            return Err("已取消载入曲线");
+                        }
+                        progress.fetch_max(
+                            if missing.is_empty() {
+                                100 * k / count
+                            } else {
+                                90 + 10 * k / count
+                            },
+                            Relaxed,
+                        );
+                        let mut cut = 0;
+                        let mut shown_idx = 0;
+                        let mut previous_segment = None;
+                        let sample = |(_, &(j, value)): (usize, &(u32, f64))| {
+                            let row = j as usize;
+                            if filtered && field.complete {
+                                while shown_idx < shown.len() && shown[shown_idx] < row {
+                                    shown_idx += 1;
+                                }
+                                if shown.get(shown_idx) != Some(&row) {
+                                    return None;
+                                }
+                            }
+                            let mut reasons = 0;
+                            while cut < cuts.len() && cuts[cut].0 <= j {
+                                reasons |= cuts[cut].1;
+                                cut += 1;
+                            }
+                            let r = &data.rows[row];
+                            let segment = r.wave.as_ref().map_or(cut, |w| {
+                                reasons |= w.reasons;
+                                w.segment
+                            });
+                            if previous_segment
+                                .replace(segment)
+                                .is_some_and(|old| old != segment)
+                                && reasons == 0
+                            {
+                                reasons = serial_core::numeric::DISCONNECT;
+                            }
+                            let tx = (data.serial_csv || data.text_encoding.is_some()) && r.id == 1;
+                            let ns = times[row];
+                            Some(Sample {
                                 record: row as u64,
                                 document_end: row as u64 + 1,
                                 split_source: false,
                                 hit: Hit {
-                                    time: base + Duration::from_millis(ms),
-                                    ms,
+                                    time: base + Duration::from_nanos(ns),
+                                    ms: ns / 1_000_000,
                                     end: row as u64 + 1,
                                     tx,
                                     delta: None,
@@ -227,34 +414,28 @@ impl TraceView {
                                 },
                                 value,
                                 len: 1,
-                                gap: false,
-                                segment: 0,
-                                reasons: 0,
+                                gap: reasons != 0,
+                                segment,
+                                reasons,
                                 device_us: None,
-                            }
+                            })
                         };
-                        // The file-wide index has a fixed budget. If it overflowed,
-                        // scan the selected field to EOF rather than plotting a prefix.
-                        let series = if limited {
-                            Series::from_replay(
-                                shown
-                                    .iter()
-                                    .enumerate()
-                                    .flat_map(|(j, &i)| {
-                                        trp::timeline::values(&data, i)
-                                            .filter(|(name, _)| *name == field.name)
-                                            .map(move |(_, value)| (j as u32, value))
-                                    })
-                                    .map(sample),
-                            )
-                        } else {
-                            Series::from_replay(field.values.iter().copied().map(sample))
-                        }?;
+                        let series = Series::from_replay(
+                            field
+                                .values
+                                .iter()
+                                .enumerate()
+                                .take_while(|(i, _)| i % 2048 != 0 || !cancelled())
+                                .filter_map(sample),
+                        )?;
+                        if cancelled() {
+                            return Err("已取消载入曲线");
+                        }
                         let map = Mapping {
                             id,
                             group: field.name.clone(),
                             name: field.name,
-                            unit: String::new(),
+                            unit: field.unit,
                             scale: 1.,
                             offset: 0.,
                         };
@@ -266,6 +447,7 @@ impl TraceView {
                                 tx: false,
                                 visible: true,
                             },
+                            trend::summarize(&series),
                             series,
                         ));
                     }
@@ -274,10 +456,16 @@ impl TraceView {
                 .await;
             let _ = weak.update(cx, |s, cx| {
                 let Some(v) = &mut s.offline.view else { return };
-                if !projection.ptr_eq(&Arc::downgrade(&v.shown)) {
+                if !projection.ptr_eq(&Arc::downgrade(&v.player.job)) {
                     return;
                 }
                 v.player.loading = false;
+                let result =
+                    if v.player.job.load(std::sync::atomic::Ordering::Relaxed) == usize::MAX {
+                        Err("已取消载入曲线")
+                    } else {
+                        result
+                    };
                 match result {
                     Ok((end, curves)) => {
                         v.trend_log.update(cx, |l, cx| {
@@ -286,25 +474,75 @@ impl TraceView {
                                 channels: Vec::new(),
                                 bounds: (base, end),
                                 playhead: v.player.playhead.clone(),
+                                record: v.player.record.clone(),
                             });
                             let t = &mut a.trend;
                             if t.channels.is_empty() {
                                 t.view = Some(file.bounds);
                             }
-                            t.single = false;
-                            t.lanes.solo = None;
-                            for (channel, series) in curves {
+                            if !replace {
+                                t.single = false;
+                                t.lanes.solo = None;
+                            }
+                            for (channel, blocks, series) in curves {
+                                trend::attach_summaries(&series, blocks);
+                                let meta = &v.player.timeline.series[channel.map.id as usize - 1];
+                                t.styles
+                                    .entry(channel.map.id)
+                                    .or_insert(trend::ChannelStyle {
+                                        format: usize::from(meta.hex),
+                                        ..Default::default()
+                                    });
+                                v.player.checked.remove(&(channel.map.id as usize - 1));
+                                if replace {
+                                    if let Some((_, old)) =
+                                        file.channels.iter_mut().find(|(i, _)| *i == channel.map.id)
+                                    {
+                                        *old = series
+                                    }
+                                    continue;
+                                }
                                 t.selected = Some(channel.map.id);
                                 file.channels.push((channel.map.id, series));
                                 t.channels.push(channel);
                             }
-                            t.open = true;
+                            if !replace {
+                                t.open = true;
+                            } else {
+                                t.fft_rev = t.fft_rev.wrapping_add(1);
+                                t.fft_key = None;
+                            }
                             cx.notify();
                         });
                         v.player.wanted.clear();
                     }
-                    Err(msg) => s.offline.notice = msg.into(),
+                    Err(msg) => {
+                        // A failed filter rebuild must never present the old selection as current.
+                        if replace {
+                            v.player.checked.extend(
+                                v.trend_log
+                                    .read(cx)
+                                    .sim()
+                                    .watch
+                                    .trend
+                                    .channels
+                                    .iter()
+                                    .filter_map(|c| c.map.id.checked_sub(1).map(|id| id as usize)),
+                            );
+                            v.trend_log.update(cx, |l, cx| {
+                                let a = &mut l.sim_mut().watch;
+                                a.replay = None;
+                                a.trend = Default::default();
+                                cx.notify();
+                            });
+                            s.offline.notice = format!("{msg} · 已保留勾选，请重新添加波形");
+                        } else {
+                            s.offline.notice = msg.into();
+                        }
+                    }
                 }
+                s.regions
+                    .refresh(&[Part::Rail, Part::Playback, Part::Offline], cx);
                 s.regions.waveforms(cx);
                 cx.notify();
             });
@@ -336,7 +574,14 @@ impl TraceView {
         };
         let Some(range) = range else { return menu };
         let mut ids = Vec::new();
+        let mut key = String::new();
         for (name, token, _) in trp::timeline::message_fields(text) {
+            trp::timeline::field_name(
+                &self.data,
+                i,
+                record.wave.as_ref().map_or(name, |w| w.name.as_str()),
+                &mut key,
+            );
             if token.start < range.end
                 && range.start < token.end
                 && let Some(id) = self
@@ -344,7 +589,7 @@ impl TraceView {
                     .timeline
                     .series
                     .iter()
-                    .position(|s| s.name == name)
+                    .position(|s| s.name == key)
                 && !ids.contains(&id)
             {
                 ids.push(id);
@@ -427,17 +672,30 @@ impl TraceView {
             return;
         }
         if self.player.position >= self.player.duration() {
-            self.jump(self.player.timeline.origin)
+            self.jump(self.player.first())
         }
         self.selection = Selection::default();
         self.player.last = Some(Instant::now());
     }
-    fn seek(&mut self, ratio: f64) {
+    fn seek(&mut self, ratio: f64) -> bool {
         self.player.last = None;
         self.player.position = ratio.clamp(0., 1.) * self.player.duration();
-        let row = self.player.row();
+        let row = if self.player.duration() == 0. {
+            let row =
+                (ratio.clamp(0., 1.) * self.shown.len().saturating_sub(1) as f64).round() as usize;
+            self.player
+                .record
+                .set(self.shown.get(row).copied().unwrap_or(0));
+            row
+        } else {
+            self.player.row()
+        };
         self.player.sync_time();
-        self.follow_playback(row)
+        if row == self.selected {
+            return false;
+        }
+        self.follow_playback(row);
+        true
     }
 }
 impl Offline {
@@ -446,6 +704,13 @@ impl Offline {
     }
 }
 
+pub(in crate::desktop::ui) fn precise_duration(ns: u64) -> String {
+    let mut s = duration((ns / 1_000_000) as f64);
+    if !ns.is_multiple_of(1_000_000) {
+        s.push_str(&format!("{:06}", ns % 1_000_000));
+    }
+    s
+}
 pub(in crate::desktop::ui) fn duration(ms: f64) -> String {
     let t = ms as u64;
     format!(
@@ -464,27 +729,44 @@ impl Console {
         if v.player.last.is_none() {
             return;
         }
+        let mut moved = false;
         if !offline.visible || offline.busy || self.exiting {
             v.player.last = None;
         } else if let Some(row) = v.player.advance(now) {
             if v.selected != row {
+                moved = true;
                 v.follow_playback(row);
             }
         } else {
             return;
         }
-        self.regions
-            .refresh(&[Part::Offline, Part::Scope, Part::Trend], cx);
+        self.refresh_replay(moved, cx);
+    }
+    pub(super) fn refresh_replay(&self, moved: bool, cx: &mut Context<Self>) {
+        if moved {
+            self.regions.refresh(&[Part::Offline, Part::Scope], cx);
+        }
+        self.regions.refresh(&[Part::Playback, Part::Trend], cx);
     }
 
     fn seek_track(&self, v: &TraceView, p: Palette, cx: &Context<Self>) -> Stateful<Div> {
         let player = &v.player;
         let end = player.duration().max(1.);
-        let ratio = (player.position / end) as f32;
+        let ratio = if player.duration() == 0. {
+            v.selected as f32 / v.shown.len().saturating_sub(1).max(1) as f32
+        } else {
+            (player.position / end) as f32
+        };
+        let cuts = player.timeline.cuts.clone();
+        let times = player.timeline.times.clone();
         let bounds = Rc::new(std::cell::Cell::new((0., 0.)));
         let measure = bounds.clone();
         let source = Arc::downgrade(&v.shown);
-        let seek = move |s: &mut Console, x: Pixels, start: bool, cx: &mut Context<Console>| {
+        let seek = move |s: &mut Console,
+                         x: Pixels,
+                         start: bool,
+                         w: &mut Window,
+                         cx: &mut Context<Console>| {
             let (left, width) = bounds.get();
             if width <= 0. || s.offline.busy || !s.offline.visible {
                 return;
@@ -495,18 +777,41 @@ impl Console {
             }
             if start {
                 v.follow_head(cx);
+                v.player.pending_seek = None;
                 v.player.drag = true
             }
             if v.player.drag {
-                v.seek(((f32::from(x) - left) / width) as f64);
-                cx.notify();
+                let ratio = ((f32::from(x) - left) / width) as f64;
+                if !start {
+                    if v.player.pending_seek.replace(ratio).is_none() {
+                        let owner = cx.weak_entity();
+                        w.on_next_frame(move |_, cx| {
+                            let _ = owner.update(cx, |s, cx| {
+                                if let Some(v) = &mut s.offline.view
+                                    && v.player.drag
+                                    && let Some(r) = v.player.pending_seek.take()
+                                {
+                                    let moved = v.seek(r);
+                                    s.refresh_replay(moved, cx)
+                                }
+                            });
+                        });
+                    }
+                    return;
+                }
+                let moved = v.seek(ratio);
+                s.refresh_replay(moved, cx);
             }
         };
         let start = seek.clone();
         let release =
-            |s: &mut Console, _: &MouseUpEvent, _: &mut Window, _: &mut Context<Console>| {
+            |s: &mut Console, _: &MouseUpEvent, _: &mut Window, cx: &mut Context<Console>| {
                 if let Some(v) = &mut s.offline.view {
                     v.player.drag = false;
+                    if let Some(r) = v.player.pending_seek.take() {
+                        let moved = v.seek(r);
+                        s.refresh_replay(moved, cx);
+                    }
                 }
             };
         div()
@@ -538,6 +843,27 @@ impl Console {
                                 .corner_radii(px(2.)),
                             );
                         }
+                        // Bound marker work to the track resolution, even on corrupt streams.
+                        let mut i = 0;
+                        while let Some(&(j, _)) = cuts.get(i) {
+                            let pos = (times[j as usize] as f64 / end * f64::from(dx)).floor();
+                            w.paint_quad(fill(
+                                Bounds::new(
+                                    point(x0 + px(pos as f32), mid - px(4.)),
+                                    size(px(1.), px(8.)),
+                                ),
+                                p.bad,
+                            ));
+                            i += 1;
+                            let edge = (pos + 1.) * end / f64::from(dx);
+                            if cuts
+                                .get(i)
+                                .is_some_and(|&(k, _)| (times[k as usize] as f64) < edge)
+                            {
+                                i += cuts[i..]
+                                    .partition_point(|&(k, _)| (times[k as usize] as f64) < edge);
+                            }
+                        }
                         w.paint_quad(
                             fill(
                                 Bounds::new(
@@ -556,12 +882,12 @@ impl Console {
                 MouseButton::Left,
                 cx.listener(move |s, e: &MouseDownEvent, w, cx| {
                     s.offline.focus.focus(w, cx);
-                    start(s, e.position.x, true, cx);
+                    start(s, e.position.x, true, w, cx);
                 }),
             )
-            .on_mouse_move(cx.listener(move |s, e: &MouseMoveEvent, _, cx| {
+            .on_mouse_move(cx.listener(move |s, e: &MouseMoveEvent, w, cx| {
                 if e.pressed_button == Some(MouseButton::Left) {
-                    seek(s, e.position.x, false, cx);
+                    seek(s, e.position.x, false, w, cx);
                 }
             }))
             .on_mouse_up(MouseButton::Left, cx.listener(release))
@@ -580,6 +906,8 @@ impl Console {
         let play = player.last.is_some();
         let short = width < 1030. * settings::with_current(|a| a.scale());
         let series = &player.timeline.series;
+        // The transport strip redraws during playback. Large lists belong in the searchable rail.
+        let use_rail = series.len() > 32;
         let trend = &v.trend_log.read(cx).sim().watch.trend;
         let btn_action = |id: &'static str,
                           name: &'static str,
@@ -599,6 +927,10 @@ impl Console {
                             v.follow_head(cx);
                         }
                         s.offline.focus.focus(w, cx);
+                        s.refresh_replay(true, cx);
+                        if id == "replay-loop" {
+                            s.regions.refresh(&[Part::Rail], cx);
+                        }
                         cx.notify();
                     }
                 }))
@@ -650,7 +982,7 @@ impl Console {
                 "停止并返回起点",
                 false,
                 false,
-                |v| v.jump(v.player.timeline.origin),
+                |v| v.jump(v.player.first()),
             ))
             .child(choices(
                 self.log(),
@@ -676,8 +1008,18 @@ impl Console {
             .child(
                 mono(format!(
                     "{} / {}",
-                    duration(player.position),
-                    duration(player.duration())
+                    if play
+                        || player
+                            .timeline
+                            .times
+                            .get(player.record.get())
+                            .is_none_or(|&t| t as f64 != player.position)
+                    {
+                        duration(player.position / 1e6)
+                    } else {
+                        precise_duration(player.position as u64)
+                    },
+                    precise_duration(player.duration() as u64)
                 ))
                 .text_color(p.sub),
             )
@@ -687,7 +1029,10 @@ impl Console {
                 "到达末尾后从头播放",
                 player.repeat,
                 v.shown.len() < 2,
-                |v| v.player.repeat = !v.player.repeat,
+                |v| {
+                    v.player.loop_range = None;
+                    v.player.repeat = !v.player.repeat
+                },
             ))
             .child(btn_action(
                 "replay-skip",
@@ -698,7 +1043,7 @@ impl Console {
                 |v| v.player.skip = !v.player.skip,
             ))
             .child(choices(
-                self.log(),
+                self.trend_log(),
                 btn(
                     "replay-chart",
                     if player.loading {
@@ -716,20 +1061,29 @@ impl Console {
                 })
                 .disabled(busy || player.loading || series.is_empty() || v.scope.is_some()),
                 std::iter::once(
-                    if trend.open {
+                    if trend.channels.is_empty() {
+                        "选择数值通道…"
+                    } else if trend.open {
                         "收起数值趋势"
                     } else {
                         "显示数值趋势"
                     }
                     .to_owned(),
                 )
-                .chain(series.iter().enumerate().map(|(j, f)| {
-                    if trend.channels.iter().any(|c| c.map.id == j as u64 + 1) {
-                        format!("移除 · {}", f.name)
-                    } else {
-                        format!("添加 · {}", f.name)
-                    }
-                }))
+                .chain(
+                    series
+                        .iter()
+                        .take(if use_rail { 0 } else { series.len() })
+                        .enumerate()
+                        .map(|(j, f)| {
+                            if trend.channels.iter().any(|c| c.map.id == j as u64 + 1) {
+                                format!("移除 · {}", f.name)
+                            } else {
+                                format!("添加 · {}", f.name)
+                            }
+                        }),
+                )
+                .chain((use_rail && !trend.channels.is_empty()).then(|| "选择数值通道…".to_owned()))
                 .collect(),
                 usize::MAX,
                 cx,
@@ -739,7 +1093,12 @@ impl Console {
                     }
                     let Some(v) = &mut s.offline.view else { return };
                     let a = &v.trend_log.read(cx).sim().watch;
-                    if i == 0 && !a.trend.channels.is_empty() {
+                    if (i == 0 && a.trend.channels.is_empty()) || (use_rail && i == 1) {
+                        s.collapsed = false;
+                        s.zen = false;
+                        s.regions.refresh(&[Part::Rail], cx);
+                        cx.notify();
+                    } else if i == 0 {
                         s.trend_change(cx, |a| {
                             a.trend.open ^= true;
                             a.trend.focus = false;
@@ -759,6 +1118,321 @@ impl Console {
             .child(bar)
             .when(short, |d| {
                 d.child(band(p, 24.).child(self.seek_track(v, p, cx)))
+            })
+    }
+}
+
+impl Console {
+    pub(super) fn jump_input(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.offline.busy {
+            return;
+        }
+        let input = self.offline.jump_query.read(cx).value();
+        let text = input.trim();
+        let Some(v) = &mut self.offline.view else {
+            return;
+        };
+        let time = || {
+            let mut parts = text.split(':');
+            let h = parts.next()?.parse::<u32>().ok()?;
+            let m = parts.next()?.parse::<u32>().ok()?;
+            let s = parts.next()?.parse::<f64>().ok()?;
+            if parts.next().is_some() || m >= 60 || !(0.0..60.).contains(&s) {
+                return None;
+            }
+            Some(((h as f64 * 3600. + m as f64 * 60. + s) * 1e9).round() as u64)
+        };
+        let index = if let Ok(n) = text.parse::<usize>() {
+            if v.data.source_rows.is_empty() {
+                n.checked_sub(1).filter(|&i| i < v.data.rows.len())
+            } else {
+                v.data.source_rows.iter().position(|&i| i == n)
+            }
+        } else {
+            time().and_then(|ns| {
+                let i = v.player.timeline.times.partition_point(|t| *t < ns);
+                (i < v.data.rows.len()).then_some(i.max(v.player.timeline.origin))
+            })
+        };
+        self.offline.notice = match index {
+            Some(i) if v.locate(i) => {
+                v.follow_head(cx);
+                self.offline.focus.focus(w, cx);
+                String::new()
+            }
+            Some(_) => "源行已隐藏，请重置筛选".into(),
+            None => "请输入有效源行或相对时间 HH:MM:SS.fff".into(),
+        };
+        self.refresh_replay(true, cx);
+        cx.notify()
+    }
+
+    pub(in crate::desktop::ui) fn file_rail(&self, p: Palette, cx: &Context<Self>) -> Div {
+        let Some(v) = &self.offline.view else {
+            return div();
+        };
+        let o = &self.offline;
+        let pl = &v.player;
+        let t = &v.trend_log.read(cx).sim().watch.trend;
+        let query = o.field_query.read(cx).value().trim().to_lowercase();
+        let busy = o.busy || pl.loading || v.scope.is_some();
+        let mut list = div()
+            .id("file-fields")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll();
+        let mut fields = pl
+            .timeline
+            .series
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| query.is_empty() || f.name.to_lowercase().contains(&query))
+            .collect::<Vec<_>>();
+        fields.sort_by_key(|(_, f)| &f.name);
+        if fields.is_empty() {
+            list = list.child("无匹配字段");
+        }
+        let mut group = "";
+        for (i, f) in fields {
+            let (src, short) = f.name.rsplit_once(' ').unwrap_or(("其他", &f.name));
+            if group != src {
+                group = src;
+                list = list.child(div().py_1().text_color(p.sub).child(group.to_owned()));
+            }
+            let id = i as u64 + 1;
+            let added = t.channels.iter().any(|c| c.map.id == id);
+            let selected = pl.checked.contains(&i);
+            let target = v.trend_log.clone();
+            let entry = mark(btn(("field", i), short.to_owned()), added || selected, p)
+                .disabled(busy)
+                .tooltip(if added {
+                    "设为活动通道"
+                } else {
+                    "勾选后批量添加"
+                })
+                .on_click(cx.listener(move |s, _, _, cx| {
+                    let Some(v) = &mut s.offline.view else { return };
+                    if v.trend_log != target {
+                        return;
+                    }
+                    if added {
+                        s.trend_change(cx, |a| {
+                            a.trend.selected = Some(id);
+                            a.trend.open = true;
+                            a.trend.set_channel_visible(id, true);
+                        })
+                    } else {
+                        if !v.player.checked.remove(&i) {
+                            v.player.checked.insert(i);
+                        }
+                        s.regions.refresh(&[Part::Rail], cx);
+                    }
+                }));
+            let info = if added {
+                "已添加".to_owned()
+            } else if selected {
+                "已选".into()
+            } else if f.complete {
+                f.values.len().to_string()
+            } else {
+                "按需".into()
+            };
+            list = list.child(
+                row()
+                    .h(px(30.))
+                    .child(entry)
+                    .child(spacer())
+                    .child(mono(info).text_color(p.sub)),
+            );
+        }
+        let active = t.active();
+        let style = active
+            .and_then(|id| t.styles.get(&id).copied())
+            .unwrap_or_default();
+        let range = t
+            .pair
+            .and_then(trend::Pair::span)
+            .or(t.range)
+            .filter(|(a, b)| a < b);
+        let log = v.trend_log.clone();
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(p.panel)
+            .px_3()
+            .py_2()
+            .gap_2()
+            .child(
+                row().child(head("文件分析")).child(spacer()).child(
+                    tool("file-hide", I::ChevronLeft, "折叠 · Ctrl+B")
+                        .on_click(cx.listener(|s, _, w, cx| s.toggle_rail(w, cx))),
+                ),
+            )
+            .child(div().truncate().text_color(p.sub).child(format!(
+                "{} 行 · {}",
+                v.data.rows.len(),
+                duration(pl.duration() / 1e6)
+            )))
+            .child(
+                row()
+                    .gap_1()
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex_1()
+                            .child(widgets::input(&o.jump_query).small()),
+                    )
+                    .child(
+                        btn("file-jump", "定位")
+                            .disabled(o.busy)
+                            .on_click(cx.listener(|s, _, w, cx| s.jump_input(w, cx))),
+                    ),
+            )
+            .child(
+                row()
+                    .child(
+                        mark(btn("file-range", "区间循环"), pl.loop_range.is_some(), p)
+                            .disabled(range.is_none() && pl.loop_range.is_none())
+                            .tooltip("循环播放 A/B 或拖选区间")
+                            .on_click(cx.listener(move |s, _, _, cx| {
+                                if let Some(v) = &mut s.offline.view {
+                                    let pl = &mut v.player;
+                                    if pl.loop_range.take().is_none()
+                                        && let Some((a, b)) = range
+                                    {
+                                        let lo =
+                                            a.saturating_duration_since(pl.base).as_nanos() as f64;
+                                        let hi =
+                                            b.saturating_duration_since(pl.base).as_nanos() as f64;
+                                        pl.repeat = false;
+                                        pl.loop_range = Some((lo, hi));
+                                        pl.position = lo;
+                                        pl.sync_time();
+                                        let row = pl.row();
+                                        v.follow_playback(row);
+                                    }
+                                    s.refresh_replay(true, cx);
+                                    s.regions.refresh(&[Part::Rail], cx);
+                                    cx.notify()
+                                }
+                            })),
+                    )
+                    .child(spacer())
+                    .child(
+                        mark(btn("file-detail", "详情"), pl.detail, p).on_click(cx.listener(
+                            |s, _, _, cx| {
+                                if let Some(v) = &mut s.offline.view {
+                                    v.player.detail ^= true;
+                                    s.regions.refresh(&[Part::Rail, Part::Offline], cx);
+                                    cx.notify()
+                                }
+                            },
+                        )),
+                    ),
+            )
+            .child(rule(p))
+            .child(row().child(head("数值通道")).child(spacer()).child(choices(
+                log.clone(),
+                btn(
+                    "file-filter",
+                    if pl.filtered {
+                        "跟随筛选"
+                    } else {
+                        "完整日志"
+                    },
+                ),
+                vec!["完整日志".into(), "跟随筛选".into()],
+                usize::from(pl.filtered),
+                cx,
+                |s, i, _, cx| {
+                    if let Some(v) = &mut s.offline.view
+                        && !v.player.loading
+                        && !s.offline.busy
+                        && v.player.filtered != (i == 1)
+                    {
+                        v.player.filtered = i == 1;
+                        v.reload_visible(cx);
+                        s.regions.refresh(&[Part::Rail, Part::Playback], cx);
+                        cx.notify()
+                    }
+                },
+            )))
+            .child(widgets::input(&o.field_query).small())
+            .when(pl.timeline.limited, |d| d.child("已达到 1024 个字段上限"))
+            .child(list)
+            .child(if pl.loading {
+                btn(
+                    "cancel-curves",
+                    format!(
+                        "取消载入 · {}%",
+                        pl.job.load(std::sync::atomic::Ordering::Relaxed).min(100)
+                    ),
+                )
+                .on_click(cx.listener(|s, _, _, cx| {
+                    if let Some(v) = &s.offline.view {
+                        v.player
+                            .job
+                            .store(usize::MAX, std::sync::atomic::Ordering::Relaxed);
+                        cx.notify()
+                    }
+                }))
+            } else {
+                btn("file-add", format!("添加到波形 · {}", pl.checked.len()))
+                    .outline()
+                    .disabled(busy || pl.checked.is_empty())
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        if let Some(v) = &mut s.offline.view {
+                            v.add_fields(v.player.checked.iter().copied().collect(), cx);
+                            cx.notify()
+                        }
+                    }))
+            })
+            .when_some(active, |d, id| {
+                let label = t
+                    .channels
+                    .iter()
+                    .find(|c| c.map.id == id)
+                    .map(|c| c.map.name.clone())
+                    .unwrap_or_default();
+                let formats = ["自动", "HEX", "BIN", "定点", "科学", "十进制"];
+                let shapes = ["折线", "阶梯", "散点"];
+                d.child(rule(p)).child(div().truncate().child(label)).child(
+                    row()
+                        .child(choices(
+                            log.clone(),
+                            btn("file-format", formats[style.format]),
+                            formats.map(String::from).to_vec(),
+                            style.format,
+                            cx,
+                            move |s, i, _, cx| {
+                                s.trend_change(cx, |a| {
+                                    a.trend.styles.entry(id).or_default().format = i
+                                })
+                            },
+                        ))
+                        .child(choices(
+                            log,
+                            btn("file-shape", shapes[style.shape]),
+                            shapes.map(String::from).to_vec(),
+                            style.shape,
+                            cx,
+                            move |s, i, _, cx| {
+                                s.trend_change(cx, |a| {
+                                    a.trend.styles.entry(id).or_default().shape = i
+                                })
+                            },
+                        ))
+                        .child(
+                            mark(btn("file-fill", "填充"), !style.no_fill, p)
+                                .disabled(style.shape == 2)
+                                .on_click(cx.listener(move |s, _, _, cx| {
+                                    s.trend_change(cx, |a| {
+                                        a.trend.styles.entry(id).or_default().no_fill ^= true
+                                    })
+                                })),
+                        ),
+                )
             })
     }
 }

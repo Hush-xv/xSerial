@@ -4351,11 +4351,14 @@ impl Render for Console {
         if off {
             let root = root.children(self.offline.search_composer(w));
             let body = self.region(Part::Offline, fill_style(), cx, move |s, _, cx| {
-                if focused && let Some(v)=&s.offline.view {
-                    return div().w_full().track_focus(&s.offline.focus)
-                        .child(s.playback_bar(v,p,usable,cx)).into_any_element()
+                let height=if usable<1030.*settings::with_current(|a|a.scale()){64.}else{40.};
+                let bar=s.region(Part::Playback,band_style(height),cx,move |s,_,cx|{
+                    div().size_full().children(s.offline.view.as_ref().map(|v|s.playback_bar(v,p,usable,cx))).into_any_element()
+                });
+                if focused {
+                    return div().w_full().track_focus(&s.offline.focus).child(bar).into_any_element()
                 }
-                div().size_full().flex().bg(p.bg).child(s.trace_body(p, usable, cx)).into_any_element()
+                div().size_full().flex().bg(p.bg).child(s.trace_body(p, usable,bar,cx)).into_any_element()
             });
             // Only the log source changes. Do not mount live send controls or
             // the interactive terminal while the file owns the keyboard.
@@ -4592,7 +4595,9 @@ impl Console {
             .when(rail_progress > 0. || rail > 0., |d| {
                 let panel = self.rail.min(Self::rail_limit(width));
                 let body = self.region(Part::Rail,StyleRefinement::default().size_full(),cx,move |s,w,cx|
-                    s.rail_panel(p,panel,h<660.,w,cx).into_any_element());
+                    if s.offline.visible && s.offline.view.is_some(){
+                        s.file_rail(p,cx).into_any_element()
+                    }else{s.rail_panel(p,panel,h<660.,w,cx).into_any_element()});
                 d.child(motion::drawer(body, panel, rail_progress, true, rail > 0., p))
             })
             .when(rail > 0. && rail_progress >= 1., |d| {

@@ -19,6 +19,7 @@ pub(super) enum Part {
     Trend,
     Channels,
     Offline,
+    Playback,
     Scope,
     DockedScope,
     Status,
@@ -210,6 +211,7 @@ impl Regions {
     // replay skips mounting nested regions, so check the outer owner.
     fn visible(&self, part: Part, cx: &App) -> bool {
         let owner = match part {
+            Part::Playback => Part::Offline,
             Part::Rates => Part::Rail,
             Part::LogHeader => Part::Page,
             _ => part,

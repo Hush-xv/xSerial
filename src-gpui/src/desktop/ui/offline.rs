@@ -81,6 +81,8 @@ pub(in crate::desktop) struct Offline {
     feedback: Option<(String, Instant, usize, bool)>,
     queue: TraceQueue,
     query: Entity<InputState>,
+    field_query: Entity<InputState>,
+    jump_query: Entity<InputState>,
     pub(super) focus: FocusHandle,
     cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
 }
@@ -163,11 +165,11 @@ impl TraceView {
     }
 
     fn apply_projection(&mut self, shown: Vec<usize>, columns: usize, keyword: String, timeline: Timeline) {
-        self.selected = timeline.origin;
-        self.player.replace(timeline);
+        self.player.replace(timeline,Arc::new(shown));
+        self.selected=self.player.first();
         self.scope = None;
         self.export = None;
-        self.shown = Arc::new(shown);
+        self.shown = self.player.visible.clone();
         self.columns = columns;
         self.pan.set(0.);
         self.keyword = keyword;
@@ -257,6 +259,9 @@ impl Offline {
         self.queue.clear();
     }
     pub(in crate::desktop) fn new(w: &mut Window, cx: &mut Context<Console>) -> Self {
+        let field_query=cx.new(|cx|InputState::new(w,cx).placeholder("搜索来源、字段"));
+        let jump_query=cx.new(|cx|InputState::new(w,cx).placeholder("源行 / 时:分:秒"));
+        cx.subscribe(&field_query, |s,_,_:&InputEvent,cx| s.regions.refresh(&[Part::Rail],cx)).detach();
         let query = cx.new(|cx| InputState::new(w, cx).placeholder("搜索日志内容 · Enter 筛选"));
         cx.subscribe(&query, |_, _, _: &InputEvent, cx| cx.notify())
             .detach();
@@ -269,7 +274,7 @@ impl Offline {
             feedback: None,
             toasts: Default::default(),
             queue: TraceQueue::default(),
-            query,
+            query,field_query,jump_query,
             focus: cx.focus_handle(),
             cancel: None,
         }
@@ -447,7 +452,7 @@ impl Console {
                         );
                         let volumes = if data.serial_csv { Volumes::discover(&path) } else { None };
                         (
-                            Timeline::build(&data, &shown),
+                            Timeline::build(&data),
                             data,
                             shown,
                             volumes,
@@ -470,9 +475,10 @@ impl Console {
                             .advance(ts.resolve_font(&log_font()), px(log_size()), '0')
                             .map_or(9., |a| f32::from(a.width));
                         let reference = timeline.origin;
+                        let shown=Arc::new(shown);
                         o.view = Some(TraceView {
                             measured: Default::default(),
-                            player: Player::new(timeline),
+                            player: Player::new(timeline,shown.clone()),
                             // Detached plot owner. Never entered into the serial tab list.
                             trend_log: cx.new(|cx| Lab::simulated(w,cx,0)),
                             readings: false,
@@ -492,7 +498,7 @@ impl Console {
                             name,
                             source,
                             data: Arc::new(data),
-                            shown: Arc::new(shown),
+                            shown,
                             keyword: String::new(),
                             id: 0,
                             selected: reference,
@@ -500,6 +506,8 @@ impl Console {
                             selection: Selection::default(),
                             scroll: UniformListScrollHandle::new(),
                         });
+                        o.field_query.update(cx,|q,cx|q.set_value("",w,cx));
+                        o.jump_query.update(cx,|q,cx|q.set_value("",w,cx));
                         o.query.update(cx, |q, cx| q.set_value("", w, cx));
                         o.notice.clear();
                         s.show_trace(w, cx);
@@ -548,11 +556,11 @@ impl Console {
         o.notice = "正在筛选…".into();
         cx.notify();
         cx.spawn(async move |weak, cx| {
-            let (timeline, shown, keyword, columns) = cx
+            let (shown, keyword, columns) = cx
                 .background_spawn(async move {
                     let shown = query.project(&data);
                     let columns = message_columns(&data, &shown);
-                    (Timeline::build(&data, &shown), shown, keyword, columns)
+                    (shown, keyword, columns)
                 })
                 .await;
             let _ = weak.update(cx, |s, cx| {
@@ -565,9 +573,22 @@ impl Console {
                     if let Some(volumes) = &mut v.volumes {
                         volumes.clear()
                     }
-                    v.apply_projection(shown, columns, keyword, timeline);
-                    v.rebuild_curves(cx);
+                    let source=v.player.record.get();
+                    v.shown=Arc::new(shown);
+                    v.player.visible=v.shown.clone();
+                    v.player.last=None;
+                    v.player.drag=false;
+                    v.player.pending_seek=None;
+                    v.selected=v.shown.partition_point(|&i|i<source).min(v.shown.len().saturating_sub(1));
+                    v.keyword=keyword;
+                    v.columns=columns;
+                    v.selection=Selection::default();
+                    v.export=None;
+                    v.scroll=UniformListScrollHandle::new();
+                    if !v.shown.is_empty(){v.scroll.scroll_to_item(v.selected,ScrollStrategy::Center);}
+                    if v.player.filtered {v.reload_visible(cx);}
                 }
+                s.regions.refresh(&[Part::Rail,Part::Offline,Part::Playback,Part::Trend],cx);
                 cx.notify()
             });
         })
@@ -711,6 +732,7 @@ impl Console {
         }
         let key = e.keystroke.key.as_str();
         match (e.keystroke.modifiers.control, key) {
+            (false,"enter") if o.jump_query.read(cx).focus_handle(cx).is_focused(w) && !o.jump_query.read(cx).is_composing()=>self.jump_input(w,cx),
             (true, "o") => self.pick_trace(w, cx),
             (true, "b") if !self.zen => self.toggle_rail(w, cx),
             (true, "enter") => {}
@@ -775,6 +797,7 @@ impl Console {
         }
         cx.stop_propagation();
         w.prevent_default();
+        self.refresh_replay(true,cx);
         cx.notify()
     }
 
@@ -836,7 +859,7 @@ impl Console {
                 )))
             })
     }
-    pub(super) fn trace_body(&self, p: Palette, width: f32, cx: &Context<Self>) -> Div {
+    pub(super) fn trace_body(&self, p: Palette, width: f32, playback:AnyElement,cx: &Context<Self>) -> Div {
         let o = &self.offline;
         let Some(v) = o.view.as_ref() else {
             return div().child("请选择离线日志");
@@ -1475,7 +1498,7 @@ impl Console {
                     )
                 },
             )
-            .when(!v.shown.is_empty(), |d|d.child(self.playback_bar(v,p,width,cx)))
+            .when(!v.shown.is_empty(), |d|d.child(playback))
             .child(head);
         let Some(&index) = v.shown.get(v.selected) else {
             return body.child(
@@ -1705,8 +1728,8 @@ impl Console {
         .size_full()
         .track_scroll(&v.scroll);
         let r = &v.data.rows[index];
-        let raw = v.data.payload(index);
-        let delta = r.millis - v.data.rows[v.reference].millis;
+        let raw = if v.player.detail {v.data.payload(index)} else {Default::default()};
+        let delta = trp::timeline::delta_ms(r,&v.data.rows[v.reference],true);
         let ctx_owner = cx.weak_entity();
         body = body
             .child(
@@ -1845,7 +1868,7 @@ impl Console {
                     .child(if r.time.is_empty() || v.data.rows[v.reference].time.is_empty() {
                         "无源时间戳".to_string()
                     } else {
-                        format!("距第 {} 行  {delta:+} ms", v.data.row_number(v.reference))
+                        format!("距第 {} 行  {delta} ms", v.data.row_number(v.reference))
                     })
                     .child(btn("ref", "设为基准").on_click(cx.listener(|s, _, _, cx| {
                         if let Some(v) = &mut s.offline.view {
@@ -1882,7 +1905,7 @@ impl Console {
                         v.data.raw.byte_len()
                     )),
             )
-            .child(
+            .when(v.player.detail,|d|d.child(
                 div()
                     .id("trace-detail")
                     .w_full().min_w_0().overflow_x_hidden()
@@ -1920,7 +1943,7 @@ impl Console {
                     .when(raw.len() > 512, |d| {
                         d.child("仅预览前 512 B，导出包含完整载荷")
                     }),
-            );
+            ));
         body
     }
 }

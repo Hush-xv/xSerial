@@ -226,7 +226,15 @@ impl Pair {
             .map_or(self.active, |v| v.0)
     }
 }
+#[derive(Clone,Copy,Default)]
+pub struct ChannelStyle {
+    pub format: usize,
+    pub shape: usize,
+    pub no_fill: bool,
+}
 pub struct Trend {
+    pub styles: std::collections::HashMap<u64,ChannelStyle>,
+    pub independent: bool,
     pub(super) lanes: super::ui::lanes::Layout,
     pub navigator: Option<(Instant, Instant, u8)>,
     pub edit_scale: Option<(u64, [Entity<InputState>; 2])>,
@@ -275,6 +283,7 @@ pub struct Trend {
 impl Default for Trend {
     fn default() -> Self {
         Self {
+            styles:Default::default(),independent:false,
             lanes: Default::default(),
             navigator: None,
             edit_scale: None,
@@ -545,6 +554,7 @@ impl Console {
 }
 pub struct Replay {
     pub channels: Vec<(u64, Series)>,
+    pub record: std::rc::Rc<std::cell::Cell<usize>>,
     pub playhead: std::rc::Rc<std::cell::Cell<Instant>>,
     pub bounds: (Instant, Instant),
 }
@@ -802,6 +812,53 @@ pub struct Stats {
     pub last: Sample,
     pub first: Sample,
 }
+const SUMMARY:usize=1024;
+type Summaries=std::collections::HashMap<usize,(std::sync::Weak<History>,Vec<Stats>)>;
+thread_local!{static BLOCK_STATS:std::cell::RefCell<Summaries>=Default::default();}
+
+// Compute once on the replay worker. Only edge fragments are rescanned during brushing.
+pub fn summarize(s:&Series)->Vec<Stats>{
+    (0..s.points.len()/SUMMARY).filter_map(|i|summarize_slice(s,i*SUMMARY,(i+1)*SUMMARY)).collect()
+}
+pub fn attach_summaries(s:&Series,blocks:Vec<Stats>){
+    BLOCK_STATS.with_borrow_mut(|all|{
+        all.retain(|_,(owner,_)|owner.strong_count()!=0);
+        if !blocks.is_empty(){
+            all.insert(std::sync::Arc::as_ptr(&s.points) as usize,(std::sync::Arc::downgrade(&s.points),blocks));
+        }
+    })
+}
+
+impl Stats {
+    fn join(&mut self, other:&Stats){
+        let total=self.count+other.count;
+        let a=self.count as f64/total as f64;
+        let b=other.count as f64/total as f64;
+        self.rms=(self.rms*a.sqrt()).hypot(other.rms*b.sqrt());
+        self.stddev=(self.stddev*a.sqrt()).hypot(other.stddev*b.sqrt())
+           .hypot(self.avg*(a*b).sqrt()-other.avg*(a*b).sqrt());
+        self.avg=self.avg*a+other.avg*b;
+        self.count=total;
+        self.flags|=other.flags;
+        self.breaks+=other.breaks;
+        self.intervals+=other.intervals;
+        self.covered+=other.covered;
+        self.change=self.change.max(other.change);
+        for (n,extra) in self.reasons.iter_mut().zip(other.reasons){*n+=extra;}
+        if other.first.gap || self.last.segment!=other.first.segment{
+            self.breaks+=1;
+            self.flags|=other.first.reasons;
+            for (i,n) in self.reasons.iter_mut().enumerate(){*n+=usize::from(other.first.reasons&(1<<i)!=0);}
+        }else{
+            self.intervals+=usize::from(other.first.hit.time>self.last.hit.time);
+            self.covered+=other.first.hit.time.saturating_duration_since(self.last.hit.time);
+            self.change=self.change.max((self.last.value-other.first.value).abs());
+        }
+        self.last=other.last;
+        if other.min.value<self.min.value{self.min=other.min}
+        if other.max.value>self.max.value{self.max=other.max}
+    }
+}
 pub fn stats(series: &Series, range: (Instant, Instant)) -> Option<Stats> {
     type Entry = (std::sync::Weak<History>, (Instant, Instant), Option<Stats>);
     thread_local! {static RECENT: std::cell::RefCell<std::collections::VecDeque<Entry>>=const{std::cell::RefCell::new(std::collections::VecDeque::new())};}
@@ -814,13 +871,37 @@ pub fn stats(series: &Series, range: (Instant, Instant)) -> Option<Stats> {
     }) {
         return hit;
     }
+    let lo = series.points.partition_point(|p| p.hit.time < range.0);
+    let hi = series.points.partition_point(|p| p.hit.time <= range.1);
+    let result=BLOCK_STATS.with_borrow(|all|{
+        let Some((_,blocks))=all.get(&(std::sync::Arc::as_ptr(&series.points) as usize)) else{
+            return summarize_slice(series,lo,hi);
+        };
+        let start=lo.div_ceil(SUMMARY);
+        let end=hi/SUMMARY;
+        if start>=end{return summarize_slice(series,lo,hi)}
+        let mut out=summarize_slice(series,lo,start*SUMMARY);
+        for v in &blocks[start..end]{
+            if let Some(ref mut acc)=out{acc.join(v)}else{out=Some(*v)}
+        }
+        if let (Some(acc),Some(tail))=(&mut out,summarize_slice(series,end*SUMMARY,hi)){acc.join(&tail)}
+        out
+    });
+    RECENT.with_borrow_mut(|cache| {
+        if cache.len() >= 96 {
+            cache.pop_front();
+        }
+        cache.push_back((weak, range, result))
+    });
+    result
+}
+
+fn summarize_slice(series:&Series,lo:usize,hi:usize)->Option<Stats>{
     let mut result: Option<Stats> = None;
     let mut scale = 0f64;
     let mut sum = 0.;
     let mut mean = 0.;
     let mut m2 = 0.;
-    let lo = series.points.partition_point(|p| p.hit.time < range.0);
-    let hi = series.points.partition_point(|p| p.hit.time <= range.1);
     for idx in lo..hi {
         let p = series.points[idx];
         let s = result.get_or_insert(Stats {
@@ -883,15 +964,8 @@ pub fn stats(series: &Series, range: (Instant, Instant)) -> Option<Stats> {
         s.rms = scale * (sum / s.count as f64).sqrt().min(1.);
         s.stddev = scale * (m2 / s.count as f64).max(0.).sqrt().min(1.)
     }
-    RECENT.with_borrow_mut(|cache| {
-        if cache.len() >= 96 {
-            cache.pop_front();
-        }
-        cache.push_back((weak, range, result))
-    });
     result
 }
-
 pub fn interval_metrics(
     series: &Series,
     range: (Instant, Instant),

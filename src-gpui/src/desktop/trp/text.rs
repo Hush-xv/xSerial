@@ -142,6 +142,7 @@ pub(super) fn load(path: &Path, limit: u64) -> Result<Trace, String> {
             raw.append_frame(payload);
         }
         rows.push(Record {
+            wave: None,
             time,
             millis,
             ticks: 0,
@@ -263,6 +264,18 @@ pub(super) fn read_csv(bytes: &[u8]) -> Result<Trace, String> {
     };
     let time_col = find(&["time", "timestamp", "time_ms", "时间", "时间戳"])
         .ok_or("CSV 需要 time、timestamp 或 time_ms 时间列")?;
+    let wave = header.iter().take(6).map(String::as_str).eq([
+        "time_ms",
+        "direction",
+        "source_row",
+        "channel",
+        "value",
+        "unit",
+    ]);
+    let ns_col = find(&["time_ns"]);
+    let segment_col = find(&["segment_id"]);
+    let gap_col = find(&["gap_before"]);
+    let reason_col = find(&["gap_reason"]);
     let dir_col = find(&["direction", "dir", "方向"]);
     let msg_col = find(&["message", "text", "content", "内容", "日志内容"]);
     let hex_col = find(&["hex"]);
@@ -316,7 +329,52 @@ pub(super) fn read_csv(bytes: &[u8]) -> Result<Trace, String> {
                 clock.parse(stamp, id == 2).ok_or_else(bad)?,
             )
         };
-        let message = if let Some(col) = msg_col {
+        let mut time = time;
+        let wave_row = if wave {
+            if let Some(col) = ns_col {
+                let ns = values[col].parse::<u64>().map_err(|_| bad())?;
+                if (ns / 1_000_000) as i64 != millis {
+                    return Err(bad());
+                }
+                if !ns.is_multiple_of(1_000_000) {
+                    time.push_str(&format!("{:06}", ns % 1_000_000));
+                }
+            }
+            let value = values[4].parse::<f64>().map_err(|_| bad())?;
+            if values[3].is_empty() || !value.is_finite() {
+                return Err(bad());
+            }
+            let segment = segment_col
+                .map(|k| values[k].parse::<usize>())
+                .transpose()
+                .map_err(|_| bad())?
+                .unwrap_or_default();
+            let mut reasons = 0;
+            if let Some(col) = reason_col {
+                for bit in 0..8 {
+                    let key = super::super::trend::reasons(1 << bit, true);
+                    if values[col].split('|').any(|k| k == key) {
+                        reasons |= 1 << bit
+                    }
+                }
+            }
+            if reasons == 0 && gap_col.is_some_and(|k| values[k] == "1") {
+                reasons = serial_core::numeric::DISCONNECT;
+            }
+            Some(Box::new(super::WaveRow {
+                name: values[3].clone(),
+                unit: values[5].clone(),
+                value,
+                segment,
+                reasons,
+                hex: false,
+            }))
+        } else {
+            None
+        };
+        let message = if wave {
+            format!("{}={}", values[3], values[4])
+        } else if let Some(col) = msg_col {
             values[col].clone()
         } else {
             let mut body = String::new();
@@ -350,6 +408,7 @@ pub(super) fn read_csv(bytes: &[u8]) -> Result<Trace, String> {
         }
         ids.insert(id);
         rows.push(Record {
+            wave: wave_row,
             time,
             millis,
             id,
@@ -358,10 +417,20 @@ pub(super) fn read_csv(bytes: &[u8]) -> Result<Trace, String> {
             message,
             payload: start..raw.byte_len(),
         });
-        source_rows.push(j + 2);
+        source_rows.push(if wave {
+            values[2].parse().unwrap_or(j + 2)
+        } else {
+            j + 2
+        });
     }
     if rows.is_empty() {
         return Err("CSV 没有记录".into());
+    }
+    if wave {
+        // Older exports were written one channel at a time.
+        let mut ordered = rows.into_iter().zip(source_rows).collect::<Vec<_>>();
+        ordered.sort_by_key(|(r, i)| (r.millis, super::timeline::sub_ms(&r.time), *i));
+        (rows, source_rows) = ordered.into_iter().unzip();
     }
     Ok(Trace {
         text_encoding: Some("UTF-8"),

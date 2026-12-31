@@ -42,7 +42,16 @@ pub fn suggest_export(path: PathBuf) -> (PathBuf, String) {
     (path, warning)
 }
 
+pub struct WaveRow {
+    pub name: String,
+    pub unit: String,
+    pub value: f64,
+    pub hex: bool,
+    pub segment: usize,
+    pub reasons: u8,
+}
 pub struct Record {
+    pub wave: Option<Box<WaveRow>>,
     pub time: String,
     pub millis: i64,
     pub ticks: u32,
@@ -153,6 +162,7 @@ impl<'a> Reader<'a> {
             * 1000
             + i64::from(ms);
         Ok(Record {
+            wave: None,
             time: format!("{y:04}-{m:02}-{d:02} {h:02}:{min:02}:{s:02}.{ms:03}"),
             millis,
             ticks,
@@ -355,6 +365,7 @@ impl Trace {
                 }
 
                 Ok(Record {
+                    wave: None,
                     time,
                     millis,
                     ticks: 0,

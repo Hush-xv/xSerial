@@ -338,6 +338,7 @@ mod tests {
         let mut rows = Vec::new();
         for &(ms, id, level, file, line, msg) in entries {
             rows.push(Record {
+                wave: None,
                 time: format!("{ms}ms"),
                 millis: ms,
                 ticks: 0,

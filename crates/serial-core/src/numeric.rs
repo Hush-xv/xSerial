@@ -206,6 +206,7 @@ impl NumericTrigger {
     }
 }
 const BLOCK: usize = 1024;
+static REPLAY_BYTES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 static BYTES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 const COST: usize = BLOCK * std::mem::size_of::<Sample>() + 8192;
 use std::sync::atomic::Ordering::Relaxed;
@@ -516,10 +517,16 @@ pub const INVALID: u8 = 32;
 pub const DECODE: u8 = 64;
 pub const UNMATCHED: u8 = 128;
 impl Series {
+    /// Preflight only. Block allocation still enforces the shared replay budget atomically.
+    pub fn replay_fits(counts: impl Iterator<Item = usize>) -> bool {
+        let blocks: usize = counts.map(|n| n.div_ceil(BLOCK)).sum();
+        blocks.saturating_mul(COST) <= (256usize * 1024 * 1024).saturating_sub(REPLAY_BYTES.load(Relaxed))
+    }
+
     /// Immutable, ordered file samples use the same extrema index as live
     /// channels, but never evict points or spend the receiver's memory budget.
     pub fn from_replay(samples: impl IntoIterator<Item = Sample>) -> Result<Self, &'static str> {
-        static REPLAY_BYTES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
         let mut history = History::default();
         let mut input = samples.into_iter().peekable();
         while input.peek().is_some() {

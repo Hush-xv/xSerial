@@ -3,8 +3,21 @@ use super::*;
 use serial_core::numeric::{Sample, Series};
 use simulation::clock_text;
 
-fn trend_time(offline: bool, ms: u64) -> String {
-    if offline { offline::player::duration(ms as f64) } else { clock_text(ms) }
+fn sample_time(session:&watch::Session, point:Sample)->String {
+    if let Some(file)=&session.replay{
+        offline::player::precise_duration(point.hit.time.saturating_duration_since(file.bounds.0).as_nanos() as u64)
+    } else {clock_text(point.hit.ms)}
+}
+
+fn reading(t:&Trend,id:u64,v:f64)->String{
+    match t.styles.get(&id).map_or(0,|s|s.format) {
+        1 if v.fract()==0. && v>=0. && v<=(1u64<<53) as f64 => format!("0x{:X}",v as u64),
+        2 if v.fract()==0. && v>=0. && v<=(1u64<<53) as f64 => format!("0b{:b}",v as u64),
+        3=>format!("{v:.3}"),
+        4=>format!("{v:.4e}"),
+        5=>v.to_string(),
+        _=>num(v),
+    }
 }
 
 pub(super) fn color(p: Palette, group: &str) -> Hsla {
@@ -45,10 +58,10 @@ pub(super) fn num(v: f64) -> String {
         s
     }
 }
-fn head(s: impl Into<SharedString>) -> Div {
+pub(super) fn head(s: impl Into<SharedString>) -> Div {
     div().font_weight(FontWeight::SEMIBOLD).child(s.into())
 }
-fn rule(p: Palette) -> Div {
+pub(super) fn rule(p: Palette) -> Div {
     div().h(px(1.)).w_full().bg(p.edge).flex_shrink_0()
 }
 impl Console {
@@ -897,7 +910,8 @@ pub(super) fn plot(
         .and_then(|(t,id,scale,..)|scale.or_else(||t.scales.get(&id).copied()))
         .unwrap_or(limits);
     let secondary=overlay.is_some_and(|v|v.3);
-    let fill_opacity = charts::waveform_fill(p.dark, overlay.map_or(1, |v| v.4));
+    let style=overlay.and_then(|(t,id,..)|t.styles.get(&id).copied()).unwrap_or_default();
+    let fill_opacity=if style.no_fill || style.shape==2{0.}else{charts::waveform_fill(p.dark,overlay.map_or(1,|v|v.4))};
     let points = &series.points;
     let evicted = series.evicted;
     let norm = move |v| normalized(v, lo, hi);
@@ -947,6 +961,7 @@ pub(super) fn plot(
                     height.to_bits().hash(&mut h);
                     density.to_bits().hash(&mut h);
                     fill_opacity.to_bits().hash(&mut h);
+                    style.shape.hash(&mut h);
                     small.hash(&mut h);
                     color.h.to_bits().hash(&mut h);
                     color.s.to_bits().hash(&mut h);
@@ -958,7 +973,7 @@ pub(super) fn plot(
                 let prepared = charts::prepare_cached(chart_id, rev, b, w, cx, move || {
                     let (pixels, _, _) = charts::raster::dimensions(width, height, density);
                     let mut runs = Vec::new();
-                    let mut cur = Vec::new();
+                    let mut cur:Vec<(f64,f64)> = Vec::new();
                     pts_build.plot_samples(r, pixels as usize, |s| {
                         if s.gap && !cur.is_empty() {
                             runs.push(std::mem::take(&mut cur));
@@ -969,7 +984,13 @@ pub(super) fn plot(
                             } else {
                                 -(r.0 - s.hit.time).as_secs_f64()
                             };
-                            cur.push((t, s.value));
+                            if style.shape==2 {
+                                let radius=span/f64::from(pixels.max(1));
+                                runs.push(vec![(t-radius,s.value),(t+radius,s.value)]);
+                            }else{
+                                if style.shape==1 && let Some(&(_,prev))=cur.last(){cur.push((t,prev));}
+                                cur.push((t, s.value));
+                            }
                         } else if !cur.is_empty() {
                             runs.push(std::mem::take(&mut cur));
                         }
@@ -1266,6 +1287,7 @@ impl Console {
                 cx.notify();
             });
             self.regions.waveforms(cx);
+            self.regions.refresh(&[Part::Rail],cx);
             cx.notify();
         }
     }
@@ -1373,7 +1395,7 @@ impl Console {
                 "nspan",
                 t.view.map_or_else(
                     || format!("{} 秒", SPANS[t.span]),
-                    |(a, b)| format!("{:.3} 秒", (b - a).as_secs_f64()),
+                    |(a,b)| if offline && (b-a).as_secs()>=60 { offline::player::duration((b-a).as_secs_f64()*1000.) }else{format!("{:.3} 秒",(b-a).as_secs_f64())},
                 ),
             ),
             SPANS.map(|n| format!("{n} 秒")).to_vec(),
@@ -1393,15 +1415,16 @@ impl Console {
             .child(choices(
                 self.trend_log(),
                 btn("ntrack", if t.single||t.lanes.solo.is_some() {"单通道"}else{"布局"}),
-                ["通道与排序…","全部独立","自动叠加（双轴）","按单位分组","恢复分组"].map(String::from).into_iter()
+                ["通道与排序…","全部独立","自动叠加（双轴）","按单位分组","恢复分组","叠加 · 独立量程"].map(String::from).into_iter()
                  .chain(t.channels.iter().map(|c|format!("单独观察 · {}",c.map.name))).collect(),
-                t.channels.iter().position(|c|Some(c.map.id)==t.lanes.solo).map_or(usize::MAX,|j|j+5),
+                t.channels.iter().position(|c|Some(c.map.id)==t.lanes.solo).map_or(usize::MAX,|j|j+6),
                 cx,|s,i,w,cx|{
                     let Some(i)=i.checked_sub(1) else{return s.track_config(lanes::Source::Text,w,cx)};
                     s.trend_change(cx,|a|{
                     let t=&mut a.trend;t.single=false;
-                    if i<3 {t.lanes.preset(&lanes::signals(t),i)}
-                    t.lanes.solo=i.checked_sub(4).and_then(|j|t.channels.get(j)).map(|c|c.map.id);
+                    if i<3 || i==4 { t.independent=i==4;
+                         t.lanes.preset(&lanes::signals(t),if i==4{1}else{i}); }
+                    t.lanes.solo=i.checked_sub(5).and_then(|j|t.channels.get(j)).map(|c|c.map.id);
                     if t.lanes.solo.is_some(){t.selected=t.lanes.solo}
                     })
                 },
@@ -1969,6 +1992,9 @@ impl Console {
                 }
             }
             let mut chosen_limits=None;
+            let mut hit_scales=Vec::new();
+            let split_axes=t.independent || (offline && group.len()>1 && group.iter().any(|c|c.map.unit.is_empty()));
+            if split_axes && group.len()>1 { header=header.child(div().text_color(p.sub).child("独立量程")); }
             for (j,c) in group.iter().enumerate(){
 
             let id = c.map.id;
@@ -1977,7 +2003,8 @@ impl Console {
             let selected = match t.cursor {
                 Some(c) => aligned(&v.points, c),
                     None if offline => {
-                        let at = v.points.partition_point(|s| Some(s.hit.time) <= sync_time);
+                        let source=a.replay.as_ref().map_or(0,|f|f.record.get());
+                        let at=v.points.partition_point(|s|s.record<=source as u64);
                         at.checked_sub(1).and_then(|j| v.points.get(j)).copied().ok_or("尚无样本")
                     }
                 None => v.points.back().copied().ok_or("无样本"),
@@ -2006,7 +2033,7 @@ impl Console {
                 label = label.child(
                     mono(format!(
                         "{}{}",
-                        num(pt.value),
+                        reading(t,id,pt.value),
                         t.cursor.map(|c| offset(c, pt)).unwrap_or_default()
                     ))
                     .text_color(col)
@@ -2027,7 +2054,7 @@ impl Console {
             let limits = bounds_by_channel[j];
             if let Some(q) = &limits {
                 let auto = *q;
-                let (lo,hi)=scales.get(c.map.unit.trim()).copied().unwrap_or(auto);
+                let (lo,hi)=if split_axes {t.scales.get(&id).copied().unwrap_or(auto)}else{scales.get(c.map.unit.trim()).copied().unwrap_or(auto)};
                 axis = axis.child(mono(num(hi))).child(mono(num(lo)));
                 if focus && group.len()==1 {
                     let scale_selected = match t.scales.get(&id).copied() {
@@ -2101,11 +2128,12 @@ impl Console {
                 })
                 }
             }
-            if !group[..j].iter().any(|x|x.map.unit.trim()==c.map.unit.trim()){
+            if (split_axes && id==chosen) || (!split_axes && !group[..j].iter().any(|x|x.map.unit.trim()==c.map.unit.trim())){
                 axes.push(axis.text_color(col).flex_shrink_0());
             }
             header=header.child(label);
-            let scale=scales.get(c.map.unit.trim()).copied();
+            let scale=if split_axes{t.scales.get(&id).copied().or(limits)}else{scales.get(c.map.unit.trim()).copied()};
+            if let Some(bounds)=scale{hit_scales.push((id,bounds));}
             if id==chosen {chosen_limits=scale}
             let tone=if t.lanes.hover.is_some_and(|k|k!=id && group.iter().any(|x|x.map.id==k)){col.opacity(0.32)}else{col};
             let trigger_overlay = if let Some(cfg) = a.num_trigger.filter(|cfg| cfg.channel_id == id) {
@@ -2193,6 +2221,16 @@ impl Console {
                     limits.map(|(lo, hi)| (lo, hi, 1. - (f32::from(y) - top) / h.max(1.))),
                 )
             };
+            let pick=move |s:&Console,hit:ChartHit,cx:&App|{
+                let watch=&s.trend_log().read(cx).sim().watch;
+                if hit_scales.len()<2 || watch.trend.pair.is_some() || watch.trend.range_mode{return (id,hit)}
+                let Some((_,_,y))=hit.2 else{return (id,hit)};
+                hit_scales.iter().filter_map(|&(key,(lo,hi))|{
+                    let p=nearest(&watch.series(key)?.points,hit.0)?;
+                    Some(((normalized(p.value,lo,hi)-y).abs(),key,(hit.0,hit.1,Some((lo,hi,y)))))
+                }).min_by(|a,b|a.0.total_cmp(&b.0)).map_or((id,hit),|(_,key,h)|(key,h))
+            };
+            let pick_down=pick.clone();
             let wheel = pos.clone();
             let mid = pos.clone();
             let down = pos.clone();
@@ -2255,7 +2293,8 @@ impl Console {
                 MouseButton::Left,
                 cx.listener(move |s, e: &MouseDownEvent, w, cx| {
                     s.rate_focus.focus(w, cx);
-                    s.point_at(id, down(e.position.x, e.position.y), true, cx);
+                    let (id,hit)=pick_down(s,down(e.position.x,e.position.y),cx);
+                        s.point_at(id,hit,true,cx);
                         let t = &s.trend_log().read(cx).sim().watch.trend;
                         if t.pair.is_none() && (e.click_count >= 2 || (s.offline.visible && !t.range_mode && !t.focus)) {
                         s.trend_jump(cx)
@@ -2270,7 +2309,8 @@ impl Console {
                         .unwrap_or(r.0);
                     s.trend_change(cx, |a| a.browse(begin, r.1 - r.0))
                 } else {
-                    s.point_at(id, hit, false, cx)
+                    let (id,hit)=pick(s,hit,cx);
+                        s.point_at(id, hit, false, cx)
                 }
             }))
             .on_mouse_up(
@@ -2419,12 +2459,15 @@ impl Console {
             let span = r.1.saturating_duration_since(r.0);
             for i in 0..=4 {
                 let at = r.0 + span.mul_f32(i as f32 / 4.);
-                let ms = if let Some(file) = &a.replay {
-                    at.saturating_duration_since(file.bounds.0).as_millis() as u64
+                let label = if let Some(file) = &a.replay {
+                    let elapsed=at.saturating_duration_since(file.bounds.0);
+                    if span < Duration::from_millis(100) {
+                        offline::player::precise_duration(elapsed.as_nanos() as u64)
+                    } else { offline::player::duration(elapsed.as_millis() as f64) }
                 } else {
-                    end.hit.ms.saturating_sub(end.hit.time.saturating_duration_since(at).as_millis() as u64)
+                    clock_text(end.hit.ms.saturating_sub(end.hit.time.saturating_duration_since(at).as_millis() as u64))
                 };
-                labels = labels.child(mono(trend_time(offline, ms)))
+                labels = labels.child(mono(label))
             }
         }
         if focus {
@@ -2433,7 +2476,7 @@ impl Console {
                     row().justify_center().flex_shrink_0().child(
                         mono(t.cursor.map_or_else(
                             || "移动鼠标查看读数".into(),
-                            |cur| trend_time(offline, cur.hit.ms),
+                            |cur| sample_time(a,cur),
                         ))
                         .px_2()
                         .bg(if t.cursor.is_some() { p.ink } else { p.bg })
@@ -2450,7 +2493,7 @@ impl Console {
             band(p, 30.)
                 .text_size(px(12.))
                 .child(if let Some(cur) = t.cursor {
-                    mono(trend_time(offline, cur.hit.ms)).text_color(p.accent)
+                    mono(sample_time(a,cur)).text_color(p.accent)
                 } else {
                     mono(if offline {"回放时间"} else {"UTC"})
                 })
@@ -2595,8 +2638,11 @@ impl Console {
         if self.offline.visible {
             if let Some(v) = &mut self.offline.view
                 && let Some(point) = v.trend_log.read(cx).sim().watch.trend.cursor
-                && v.locate(point.record as usize)
-            {
+                {
+                if !v.locate(point.record as usize){
+                    self.offline.notice=format!("源行 {} 已被筛选隐藏，请重置筛选",v.data.row_number(point.record as usize));
+                    cx.notify();return;
+                }
                 v.trend_log.update(cx, |l,_|l.sim_mut().watch.trend.focus=false);
                 self.regions.waveforms(cx);
                 cx.notify();
@@ -2854,7 +2900,7 @@ impl Console {
                 let mut r = row()
                     .child(
                         mark(
-                            btn(("marker", i), format!("{label}  {}", trend_time(offline, pt.hit.ms))),
+                            btn(("marker", i), format!("{label}  {}", sample_time(a,pt))),
                             i == pair.active,
                             p,
                         )
@@ -2896,18 +2942,18 @@ impl Console {
                     let (diff, status) = match (x, y) {
                         (Ok(x), Ok(y)) if x.segment != y.segment => (None, "跨连接"),
                         (Ok(x), Ok(y)) => {
-                            let gap = series.is_some_and(|v| {
-                                v.points.iter().any(|q| {
-                                    q.record > x.record.min(y.record)
-                                        && q.record <= x.record.max(y.record)
-                                        && q.gap
-                                })
-                            });
-                            let v = y.value - x.value;
+                            let gap=series.is_some_and(|v|{
+                        let low=x.record.min(y.record);
+                        let high=x.record.max(y.record);
+                        let i=v.points.partition_point(|p|p.record<=low);
+                        let j=v.points.partition_point(|p|p.record<=high);
+                        v.points.range(i..j).any(|q|q.gap)
+                    });
+                    let v = y.value - x.value;
                             if !v.is_finite() {
                                 (None, "超出范围")
                             } else {
-                                (Some(v), if gap { "中间有断点" } else { "连续" })
+                                if gap { (None,"中间有断点") } else { (Some(v),"连续") }
                             }
                         }
                         _ => (None, "缺样"),
@@ -2988,7 +3034,7 @@ impl Console {
                 );
                 if let Some(c) = t.channels.iter().find(|c| Some(c.map.id) == t.active())
                     && let Some(series) = a.series(c.map.id)
-                    && let Some(ext) = interval_metrics(series, scope)
+                    && t.drag.is_none() && let Some(ext) = interval_metrics(series, scope)
                 {
                     d = append_extended_metrics(d, ext, &c.map.unit, p);
                 }
@@ -3074,8 +3120,8 @@ impl Console {
                     d = d
                         .child(mono(format!(
                             "{}  →  {}",
-                            trend_time(offline, first.hit.ms),
-                            trend_time(offline, last.hit.ms)
+                            sample_time(a,first),
+                            sample_time(a,last)
                         )))
                         .child(row().child(head(c.map.name.clone())).child(spacer()).child(
                             format!("{:.3} s   ·   {} 个样本", (hi - lo).as_secs_f64(), q.count),
@@ -3105,7 +3151,7 @@ impl Console {
                             .child(spacer());
                         if let Some(pt) = point {
                             r = r.child(
-                                btn(("nextreme", i), trend_time(offline, pt.hit.ms))
+                                btn(("nextreme", i), sample_time(a,pt))
                                     .text_color(p.accent)
                                     .tooltip("定位原文")
                                     .on_click(cx.listener(move |s, _, _, cx| {
@@ -3116,13 +3162,13 @@ impl Console {
                         }
                         d = d.child(r)
                     }
-                    if let Some(ext) = interval_metrics(series, scope) {
+                    if t.drag.is_none() && let Some(ext) = interval_metrics(series, scope) {
                         d = append_extended_metrics(d, ext, &c.map.unit, p);
                     }
                 }
             } else if let Some(c) = t.cursor {
                 d = d.child(
-                    mono(trend_time(offline, c.hit.ms))
+                    mono(sample_time(a,c))
                         .text_size(px(19.))
                         .font_weight(FontWeight::SEMIBOLD),
                 );
@@ -3136,7 +3182,7 @@ impl Console {
                         {
                             Ok(pt) => mono(format!(
                                 "{} {}{}",
-                                num(pt.value),
+                                reading(t,ch.map.id,pt.value),
                                 ch.map.unit,
                                 offset(c, pt)
                             ))
@@ -3179,7 +3225,7 @@ impl Console {
                                     "{}  #{}   {}",
                                     if pt.hit.tx { "TX" } else { "RX" },
                                     i + 1,
-                                    trend_time(offline, pt.hit.ms)
+                                    sample_time(a,pt)
                                 ))
                                 .text_color(p.sub),
                             ),
@@ -3676,6 +3722,7 @@ impl Console {
             .filter_map(|c| Some((c.map.clone(), a.series(c.map.id)?.points.clone())))
             .collect();
         let doc = sim.incoming.as_ref().unwrap_or(&l.doc).clone();
+        let origin=a.replay.as_ref().map(|r|r.bounds.0);
         let trace = self.offline.view.as_ref().filter(|_|self.offline.visible).map(|v|v.data.clone());
         let total = a.committed.iter().sum::<u64>();
         let pick = cx.prompt_for_new_path(std::path::Path::new("."), Some("xSerial-trend.csv"));
@@ -3683,44 +3730,42 @@ impl Console {
             let msg = match pick.await {
                 Ok(Ok(Some(path))) => {
                     cx.background_spawn(async move {
-                        use std::fmt::Write;
-                        let mut out = String::from(
-                            if enhanced {"\u{feff}time_ms,direction,source_row,channel,value,unit,record_id,segment_id,gap_before,gap_reason,source_state,time_source\r\n"}else{"\u{feff}time_ms,direction,source_row,channel,value,unit\r\n"},
-                        );
-                        let mut count = 0;
-                        for (c, pts) in data {
-                            for v in pts
-                                .iter()
-                                .filter(|v| v.hit.time >= r.0 && v.hit.time <= r.1)
-                            {
-                                let h = v.hit;
-                                let row = if let Some(file) = &trace {
-                                    file.row_number(v.record as usize).to_string()
-                                } else {
-                                    source(&doc, total, *v).map(|(i, _)| (i + 1).to_string()).unwrap_or_default()
-                                };
-                                let _ = write!(
-                                    out,
-                                    "{},{},{},{},{},{}",
-                                    h.ms,
-                                    if h.tx { "TX" } else { "RX" },
-                                    row,
-                                    quote(&c.name),
-                                    v.value,
-                                    quote(&c.unit)
-                                );
-                                if enhanced {
-                                    let state = if row.is_empty() { "unavailable" } else { "available" };
-                    let time_source=if trace.is_some() {"replay_ms"} else {"host_batch"};
-                                    let _ = write!(out, ",{},{},{},{},{state},{time_source}",
-                                        v.record, v.segment, u8::from(v.gap), reasons(v.reasons,true));
-                                }
-                                out.push_str("\r\n");
-                                count += 1;
+                        use std::io::Write;
+                        let save=|| -> std::io::Result<usize> {
+                            let mut tmp=tempfile::Builder::new().prefix(".xserial-save-").suffix(".tmp").tempfile_in(path.parent().ok_or(std::io::ErrorKind::InvalidInput)?)?;
+                            let mut out=std::io::BufWriter::with_capacity(65536,&mut tmp);
+                            let header=if enhanced {"\u{feff}time_ms,direction,source_row,channel,value,unit,record_id,segment_id,gap_before,gap_reason,source_state,time_source,time_ns\r\n"}else{"\u{feff}time_ms,direction,source_row,channel,value,unit\r\n"};
+                            out.write_all(header.as_bytes())?;
+                            let mut count=0;
+                            let mut heap=std::collections::BinaryHeap::new();
+                            for (i,(_,pts)) in data.iter().enumerate(){
+                                let j=pts.partition_point(|s|s.hit.time<r.0);
+                                if let Some(s)=pts.get(j){heap.push(std::cmp::Reverse((s.hit.time,s.record,i,j)));}
                             }
-                        }
-                        match atomic_save(&path, out.as_bytes()) {
-                            Ok(()) => format!("已导出 {count} 个样本"),
+                            while let Some(std::cmp::Reverse((at,_,i,j)))=heap.pop(){
+                                if at>r.1{break}
+                                let (c,pts)=&data[i];
+                                let v=pts[j];let h=v.hit;
+                                let row=if let Some(file)=&trace{file.row_number(v.record as usize).to_string()}
+                                    else{source(&doc,total,v).map(|(i,_)|(i+1).to_string()).unwrap_or_default()};
+                                let dir=trace.as_ref().and_then(|file|file.rows.get(v.record as usize).filter(|_|file.text_encoding.is_some() || file.serial_csv))
+                                    .map_or(if h.tx{"TX"}else{"RX"},|r|crate::desktop::trp::text::direction(r.id));
+                                write!(out,"{},{},{},{},{},{}",h.ms,dir,row,quote(&c.name),v.value,quote(&c.unit))?;
+                                if enhanced{
+                                    let state=if row.is_empty(){"unavailable"}else{"available"};
+                                    let time_source=if origin.is_some(){"replay_ns"}else{"host_batch"};
+                                    let ns=origin.map_or(u128::from(h.ms)*1_000_000,|base|at.saturating_duration_since(base).as_nanos());
+                                    write!(out,",{},{},{},{},{state},{time_source},{ns}",v.record,v.segment,u8::from(v.gap),reasons(v.reasons,true))?;
+                                }
+                                out.write_all(b"\r\n")?;
+                                count+=1;
+                                if let Some(n)=pts.get(j+1){heap.push(std::cmp::Reverse((n.hit.time,n.record,i,j+1)));}
+                            }
+                            out.flush()?;drop(out);tmp.as_file().sync_all()?;tmp.persist(&path).map_err(|e|e.error)?;
+                            Ok(count)
+                        };
+                        match save(){
+                            Ok(count)=>format!("已导出 {count} 个样本"),
                             Err(e) => format!("导出失败 · {e}"),
                         }
                     })

@@ -107,7 +107,7 @@ pub(super) fn metadata(data: &Trace, i: usize) -> [String; 5] {
         if i == 0 || (data.text_encoding.is_some() && (r.time.is_empty() || data.rows[i-1].time.is_empty() || r.id == 2 || data.rows[i-1].id == 2)) {
             "—".into()
         } else {
-            (r.millis - data.rows[i - 1].millis).to_string()
+            trp::timeline::delta_ms(r,&data.rows[i-1],false)
         },
     ]
 }
@@ -365,6 +365,7 @@ mod dual_copy_tests {
             source_rows: vec![1, 2],
             rows: vec![
                 Record {
+                    wave: None,
                     time: "2026-12-25 12:05:48.397".into(),
                     millis: 1000,
                     ticks: 0,
@@ -374,6 +375,7 @@ mod dual_copy_tests {
                     payload: 0..5,
                 },
                 Record {
+                    wave: None,
                     time: "2026-12-25 12:05:48.400".into(),
                     millis: 1003,
                     ticks: 0,

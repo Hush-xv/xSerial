@@ -1234,6 +1234,7 @@ fn a02_id_boundaries_and_x0_export_roundtrip() {
         source_rows: Vec::new(),
         raw: Document::default(),
         rows: vec![Record {
+            wave: None,
             time: "2026-01-01 00:00:00.000".into(),
             millis: 0,
             ticks: 0,
