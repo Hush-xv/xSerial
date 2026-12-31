@@ -559,7 +559,7 @@ pub(in crate::desktop) fn tr(s: &'static str) -> &'static str {
             "Enter HEX or select a hue. The first five also highlight keywords."
         }
         "选择导入或导出的分组" => "Select groups to import or export.",
-        "串口调试助手 · Rust / GPUI Kit · Reasonix Desktop" => {
+        "串口调试助手 · Rust / GPUI Kit · Argus-GPUI" => {
             "Serial console · Rust / GPUI Kit · Argus-GPUI"
         }
         "恢复默认" => "Reset",

@@ -194,7 +194,7 @@ fn is_trigger_open(key: &str, w: &Window, cx: &App) -> bool {
 }
 pub(super) fn host(w: &mut Window, cx: &mut App) -> Div {
     let id = w.window_handle().window_id();
-    let state = w.use_keyed_state("reasonix-popup", cx, |w, cx| {
+    let state = w.use_keyed_state("xserial-popup", cx, |w, cx| {
         let focus = cx.focus_handle();
         cx.on_blur(&focus, w, |s: &mut Host, w, cx| s.close(false, w, cx))
             .detach();

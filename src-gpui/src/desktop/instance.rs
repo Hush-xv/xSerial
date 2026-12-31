@@ -12,7 +12,7 @@ use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
-pub(super) const DEFAULT_ID: &str = "Reasonix.xSerial";
+pub(super) const DEFAULT_ID: &str = "xSerial.Desktop";
 
 /// Resolves the instance identifier, allowing isolated runs to override via
 /// `XSERIAL_INSTANCE_ID` without colliding with an active user session.

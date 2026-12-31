@@ -55,7 +55,7 @@ pub(super) fn options(saved: Layout, cx: &mut App) -> WindowOptions {
         }),
         focus: true,
         show: true,
-        app_id: Some("Reasonix.xSerial".into()),
+        app_id: Some("xSerial.Desktop".into()),
         window_min_size: Some(minimum),
         ..TitleBar::window_options()
     }

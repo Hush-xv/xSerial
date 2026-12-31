@@ -1022,7 +1022,7 @@ impl Settings {
                 );
                 (
                     I::Terminal,
-                    tr("串口调试助手 · Rust / GPUI Kit · Reasonix Desktop"),
+                    tr("串口调试助手 · Rust / GPUI Kit · Argus-GPUI"),
                     mono(VERSION).into_any_element(),
                 )
             }

@@ -25,7 +25,7 @@ xserial-trice.exe 是工程集成工具。Trice 工具箱所需的 trice.exe 2.0
 
 来源和许可
 
-界面基于 Reasonix Desktop 和 GPUI。Prism 的光学、壁纸和伙伴交互已适配到 xSerial 的 Rust 与 GPUI 界面。
+界面基于 GPUI 和 Argus。Prism 的光学、壁纸和伙伴交互已适配到 xSerial 的 Rust 与 GPUI 界面。
 Obsidian Prism © 2026 RMvdesi    https://github.com/RMvdesi/obsidian-prism
 Codex Prism · XiGuaOhh          https://github.com/XiGuaOhh/codex-prism
 本版保留上游署名和通知。2026-12-28 修改包括串口任务映射、光学效果、伙伴动画、日志保护和分发预设。极光的三份素材按原样收录。

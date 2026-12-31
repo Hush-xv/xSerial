@@ -160,7 +160,7 @@ pub(in crate::desktop) fn active(w: &Window, cx: &App) -> bool {
 }
 pub(super) fn host(w: &mut Window, cx: &mut App) -> Div {
     let id = w.window_handle().window_id();
-    let state = w.use_keyed_state("reasonix-select", cx, |w, cx| {
+    let state = w.use_keyed_state("xserial-select", cx, |w, cx| {
         let focus = cx.focus_handle();
         cx.on_blur(&focus, w, |s: &mut OpenSelect, w, cx| s.close(false, w, cx))
             .detach();
