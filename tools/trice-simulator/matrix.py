@@ -46,6 +46,12 @@ PROFILES = [
 
 def generate(dest):
     """Compile the PC-only harness in a new run directory. Never replace fixtures."""
+    emitter = HERE / "emitter"
+    upstream = HERE / "upstream"
+    if not emitter.is_dir() or not upstream.is_dir():
+        raise RuntimeError(
+            "missing optional C sources (emitter/ or upstream/); omit --generate to test with fixtures/"
+        )
     vs = Path(os.environ["ProgramFiles(x86)"]) / "Microsoft Visual Studio/Installer/vswhere.exe"
     install = sp.check_output([vs, "-latest", "-products", "*", "-requires",
                                "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
@@ -54,7 +60,6 @@ def generate(dest):
     if not install or not vc.is_file():
         raise RuntimeError("MSVC x64 build tools required for --generate")
     dest.mkdir()
-    upstream = HERE / "upstream"
     # Translate GCC diagnostics for MSVC C11 in a disposable copy only.
     source = (upstream / "trice.c").read_text(encoding="utf8")
     (dest / "trice.c").write_text(re.sub(r'^#warning (.*)$', r'#pragma message("\1")',
@@ -62,7 +67,6 @@ def generate(dest):
     compiler = dest / "build.cmd"
     compiler.write_text('@echo off\ncall "%VC_BOOT%" >nul\nif errorlevel 1 exit /b 1\n'
                         'cl @flags.rsp\nexit /b %errorlevel%\n', encoding="ascii")
-    emitter = HERE / "emitter"
     sources = [emitter / "emit.c", emitter / "trice_test.c", dest / "trice.c",
                *sorted(p for p in upstream.glob("*.c") if p.name != "trice.c")]
     for p in PROFILES:
