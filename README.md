@@ -28,6 +28,8 @@
   <a href="#快速体验">快速体验</a>
   &nbsp;&nbsp;·&nbsp;&nbsp;
   <a href="#源码构建">源码构建</a>
+  &nbsp;&nbsp;·&nbsp;&nbsp;
+  <strong>中文</strong> / <a href="README.en.md">English</a>
 </p>
 
 <picture>
