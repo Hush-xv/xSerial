@@ -199,10 +199,10 @@ fn safe_portable_path(path: &std::path::Path) -> bool {
     for comp in path.components() {
         match comp {
             std::path::Component::ParentDir => return false,
-            std::path::Component::Prefix(p) => {
-                if !matches!(p.kind(), std::path::Prefix::Disk(_)) {
-                    return false;
-                }
+            std::path::Component::Prefix(p)
+                if !matches!(p.kind(), std::path::Prefix::Disk(_)) =>
+            {
+                return false;
             }
             _ => {}
         }

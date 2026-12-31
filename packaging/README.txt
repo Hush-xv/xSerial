@@ -30,7 +30,7 @@ Obsidian Prism © 2026 RMvdesi    https://github.com/RMvdesi/obsidian-prism
 Codex Prism · XiGuaOhh          https://github.com/XiGuaOhh/codex-prism
 本版保留上游署名和通知。2026-12-28 修改包括串口任务映射、光学效果、伙伴动画、日志保护和分发预设。极光的三份素材按原样收录。
 本项目独立开发，与上游作者及 OpenAI 无隶属关系，未获其背书。
-Codex Prism 的 GPL-3.0 许可及声明见 licenses/Codex-Prism，Reasonix 和 Argus 的 AGPL-3.0 文本见 licenses/vendor 和 licenses/crates。
+Codex Prism 的 GPL-3.0 许可及声明见 licenses/Codex-Prism，GPUI 和 Argus 的 AGPL-3.0 文本见 licenses/vendor 和 licenses/crates。
 Trice 工具来自 https://github.com/rokath/trice/releases/tag/v2.0.0 ，许可见 licenses/Trice。
 第三方组件信息见 licenses/Rust-dependencies.txt、Rust-licenses.zip 及 vendor 子目录。
 分发方应同时提供与本版本对应的 xSerial-Source.zip。源码包内有构建说明。请保留相应声明并查阅各组件的许可和无担保条款。

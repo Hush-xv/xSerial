@@ -472,13 +472,21 @@ mod tests {
     }
     #[test]
     fn no_overwrite_or_truncated_replay() {
-        let folder = std::env::current_dir().unwrap().join(format!(
-            "../../evidence/test-{}",
+        struct TempDir(PathBuf);
+        impl Drop for TempDir {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let guard = TempDir(std::env::current_dir().unwrap().join(format!(
+            "../../evidence/test-{}-{}",
+            std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap()
                 .as_nanos()
-        ));
+        )));
+        let folder = guard.0.clone();
         std::fs::create_dir_all(&folder).unwrap();
         let mut f = Recorder::create(&folder, 0).unwrap();
         f.write(&generate(0, 0, 4567)).unwrap();
