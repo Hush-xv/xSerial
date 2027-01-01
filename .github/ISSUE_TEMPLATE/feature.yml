@@ -1,0 +1,22 @@
+name: "功能建议 / Feature"
+description: "使用场景、现有办法与验收条件 / Use case, workaround and acceptance criteria"
+body:
+  - type: markdown
+    attributes:
+      value: "请只使用合成数据，移除设备标识、私有路径与密钥。Use synthetic samples only. Remove identifiers, private paths and secrets."
+  - type: input
+    id: environment
+    attributes:
+      label: "xSerial 版本及系统 / Version and OS"
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: "使用场景、现有办法与验收条件 / Use case, workaround and acceptance criteria"
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: "虚拟对连或合成样例 / Virtual pair or synthetic example"

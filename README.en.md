@@ -14,8 +14,14 @@
 
 <p>
   <a href="https://github.com/Hush-xv/xSerial/releases"><img src="https://img.shields.io/github/v/release/Hush-xv/xSerial?include_prereleases&style=flat-square&labelColor=161b22&color=0ea5e9" alt="Release" /></a>
-  <a href="https://github.com/Hush-xv/xSerial/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/Hush-xv/xSerial/release.yml?style=flat-square&labelColor=161b22&label=Release%20Build" alt="Release Build" /></a>
+  <a href="https://github.com/Hush-xv/xSerial/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/Hush-xv/xSerial/release.yml?style=flat-square&labelColor=161b22&label=CI%20%2F%20Release" alt="CI / Release" /></a>
   <img src="https://img.shields.io/badge/Windows-x64-1f2937?style=flat-square&labelColor=161b22" alt="Windows x64" />
+</p>
+
+<p>
+  <a href="https://github.com/Hush-xv/xSerial/releases"><img src="https://img.shields.io/github/downloads/Hush-xv/xSerial/total?label=Asset%20downloads&amp;color=16a34a&amp;style=flat-square&amp;labelColor=161b22" alt="Total release asset downloads including checksums" /></a>
+  <a href="https://github.com/Hush-xv/xSerial/stargazers"><img src="https://img.shields.io/github/stars/Hush-xv/xSerial?label=Stars&amp;color=eab308&amp;style=flat-square&amp;labelColor=161b22" alt="GitHub Stars" /></a>
+  <a href="https://github.com/Hush-xv/xSerial/forks"><img src="https://img.shields.io/github/forks/Hush-xv/xSerial?label=Forks&amp;color=64748b&amp;style=flat-square&amp;labelColor=161b22" alt="GitHub Forks" /></a>
 </p>
 
 <p>
@@ -44,10 +50,28 @@
 
 ---
 
+## Trice performance on an STM32H750
+
+The firmware sends an ID and arguments. xSerial uses the matching `til.json` dictionary to reconstruct text in Rust. With `li.json`, you can trace a message to its source. Plot a numeric argument directly and jump from a spike to the original record.
+
+At **921,600 baud**, the board sent **5,960 vs 3,399 logs/s** with Trice and `my_printf` respectively (**+75.3%**). At 115,200 and 3,000,000 baud the firmware reported **+77.6%** and **+70.3%**.
+
+| Payload | Mean MCU cycles per call, text → Trice | CPU cycles saved |
+|---|---:|---: |
+| Tick | 7,270 → 2,923 | 59.7% |
+| Voltage + current | 9,950 → 3,509 | 64.7% |
+| Temperature + voltage + current | 13,725 → 3,949 | 71.2% |
+
+These results apply to [our STM32H750 port at the time of testing](docs/trice-performance.md) at 480 MHz, 8N1, with 10,000 calls per payload. Framing and buffering affect the results. The desktop COBS benchmark measured **1.59 million records/s** in memory, excluding UART and UI.
+
+**Try it without hardware** · Run `.\xserial.exe --virtual-pair --trice-demo` in the extracted release folder.
+
+[Demo and sample data](docs/demo.md) · [Measurements and reproduction](docs/trice-performance.md) · [Contribute](CONTRIBUTING.md) · [Developer guide](docs/development.md)
+
 ## Core Capabilities
 
 - **High-Throughput Logging & Fast Navigation**: Native Windows `OVERLAPPED` async serial I/O with hot-plug notifications, zero-allocation UTF-8 / GBK / HEX highlighting, `F2` bookmarks, overview ruler, optional TX→RX latency badges, and layout presets.
-- **Native Rust Trice v2.0.0 Decoder**: Runs directly in-process without an external Go binary; auto-detects `COBS / TCOBSv1 / NONE` framing and XTEA encryption, with live dictionary hot-reload, jump-to-source, pre-trigger fault capture, and dual `.xlog` offline diffing.
+- **Native Rust Trice v2.0.0 Decoder**: Runs directly in-process without an external Go binary; auto-detects `COBS / TCOBSv1 / NONE` framing and supports configured XTEA decryption, with live dictionary hot-reload, jump-to-source, pre-trigger fault capture, and dual `.xlog` offline diffing.
 - **100k-Point Live Waveforms & FFT Analysis**: Up to 8 parallel channels with extrema-preserving downsampling, device-side clock axis, numeric pre-trigger capture, lossless derived/filtered channels, A/B cursor metrics (Vpp / AC RMS / duty cycle), and on-demand background Radix-2 FFT.
 - **Interactive Terminal, Transfers & Multi-Session Lab**: VT100 / xterm true-color terminal with 4 embedded shell presets, cancelable UART hardware `Break`, multi-line paste guard, XMODEM / YMODEM firmware transfers, and TCP / UDP bridging with timeline comparison.
 
@@ -167,10 +191,11 @@ Requires **Windows 10 / 11 x64**, **Rust (edition 2024, `rust-version = 1.100`)*
 
 ```powershell
 # Build Release binaries (xserial.exe and xserial-trice.exe)
-cargo build --locked --release -p xserial-lab --bin xserial --bin xserial-trice
+cargo fetch --locked --target x86_64-pc-windows-msvc
+cargo build --locked --offline --release -p xserial-lab --bin xserial --bin xserial-trice
 
 # Run full workspace unit & protocol regression tests
-cargo test --locked --release --workspace
+cargo test --locked --offline --release --workspace
 ```
 
 <details>

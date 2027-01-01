@@ -1,0 +1,22 @@
+name: "设备兼容 / Compatibility"
+description: "通用芯片型号、驱动版本、串口参数 / Chip family, driver and port settings"
+body:
+  - type: markdown
+    attributes:
+      value: "请只使用合成数据，移除设备标识、私有路径与密钥。Use synthetic samples only. Remove identifiers, private paths and secrets."
+  - type: input
+    id: environment
+    attributes:
+      label: "xSerial 版本及系统 / Version and OS"
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: "通用芯片型号、驱动版本、串口参数 / Chip family, driver and port settings"
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: "虚拟对连或合成样例 / Virtual pair or synthetic example"

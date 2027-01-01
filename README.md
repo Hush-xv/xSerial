@@ -14,8 +14,14 @@
 
 <p>
   <a href="https://github.com/Hush-xv/xSerial/releases"><img src="https://img.shields.io/github/v/release/Hush-xv/xSerial?include_prereleases&style=flat-square&labelColor=161b22&color=0ea5e9" alt="Release" /></a>
-  <a href="https://github.com/Hush-xv/xSerial/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/Hush-xv/xSerial/release.yml?style=flat-square&labelColor=161b22&label=Release%20Build" alt="Release Build" /></a>
+  <a href="https://github.com/Hush-xv/xSerial/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/Hush-xv/xSerial/release.yml?style=flat-square&labelColor=161b22&label=CI%20%2F%20Release" alt="CI / Release" /></a>
   <img src="https://img.shields.io/badge/Windows-x64-1f2937?style=flat-square&labelColor=161b22" alt="Windows x64" />
+</p>
+
+<p>
+  <a href="https://github.com/Hush-xv/xSerial/releases"><img src="https://img.shields.io/github/downloads/Hush-xv/xSerial/total?label=Asset%20downloads&amp;color=16a34a&amp;style=flat-square&amp;labelColor=161b22" alt="发布附件累计下载次数（含校验文件）" /></a>
+  <a href="https://github.com/Hush-xv/xSerial/stargazers"><img src="https://img.shields.io/github/stars/Hush-xv/xSerial?label=Stars&amp;color=eab308&amp;style=flat-square&amp;labelColor=161b22" alt="GitHub Stars" /></a>
+  <a href="https://github.com/Hush-xv/xSerial/forks"><img src="https://img.shields.io/github/forks/Hush-xv/xSerial?label=Forks&amp;color=64748b&amp;style=flat-square&amp;labelColor=161b22" alt="GitHub Forks" /></a>
 </p>
 
 <p>
@@ -44,10 +50,28 @@
 
 ---
 
+## Trice 能让单片机多打多少日志？
+
+固件只发送日志 ID 和参数，xSerial 用匹配的 `til.json` 字典在电脑上还原文本。配合 `li.json` 可以定位源码，还能直接选取数值参数绘图，从异常峰值回到原始日志。
+
+**STM32H750 在 921600 波特率下，每秒从 3,399 条提升到 5,960 条，增加 75.3%。** 同一轮测试中，115200 和 3000000 波特率分别提升 77.6% 和 70.3%。
+
+| 打印内容 | 每次平均周期，my_printf → Trice | MCU 周期节省 |
+|---|---:|---: |
+| 计时值 tick | 7,270 → 2,923 | 59.7% |
+| 电压、电流 | 9,950 → 3,509 | 64.7% |
+| 温度、电压、电流 | 13,725 → 3,949 | 71.2% |
+
+以上数据来自本项目当时的 STM32H750 移植版本，主频 480 MHz，8N1，每种内容测 10,000 次。封帧和缓冲配置会影响结果，详见[移植测试记录](docs/trice-performance.md)。电脑端 Rust 解码器另测 COBS 约 **159 万条/秒**，仅计内存解码，不含串口与界面。
+
+**没有开发板也能试** · 解压后在程序目录运行 `.\xserial.exe --virtual-pair --trice-demo`。
+
+[演示和样例](docs/demo.md) · [实测数据与复测方法](docs/trice-performance.md) · [参与贡献](CONTRIBUTING.md) · [开发指南](docs/development.md)
+
 ## 核心能力
 
 - **高吞吐日志与精准定位**：Windows `OVERLAPPED` 原生异步串口与热插拔监听，UTF-8 / GBK / HEX 零分配高亮；内置 `F2` 书签、概览标记轨、TX→RX 响应耗时与调试布局预设。
-- **纯 Rust Trice v2.0.0 实时解码**：无需外挂 Go 进程，自动识别 `COBS / TCOBSv1 / NONE` 封帧与 XTEA 加密；支持字典热更新、IDE 源码直跳、异常预录抓拍与双 `.xlog` 离线对比。
+- **纯 Rust Trice v2.0.0 实时解码**：无需外挂 Go 进程，自动识别 `COBS / TCOBSv1 / NONE` 封帧，支持配置 XTEA 解密；支持字典热更新、IDE 源码直跳、异常预录抓拍与双 `.xlog` 离线对比。
 - **十万级实时波形与 FFT 分析**：最多 8 路并行与极值保留降采样，支持设备侧时钟轴、数值预触发录波、无损衍生滤波通道、A/B 双游标工程指标（Vpp / RMS / 占空比）及后台 Radix-2 FFT。
 - **交互式终端、烧录与多会话联调**：VT100 / xterm 真彩与 4 套嵌入式 Shell 预设、可取消硬件 `Break`、多行粘贴防误触、XMODEM / YMODEM 固件传输及 TCP / UDP 桥接时间轴对比。
 
@@ -179,10 +203,11 @@ xserial-trice.exe register --til "C:\work\DemoBoard\Tools\trice\til.json"
 
 ```powershell
 # 编译 Release 主程序与 Trice CLI 工具
-cargo build --locked --release -p xserial-lab --bin xserial --bin xserial-trice
+cargo fetch --locked --target x86_64-pc-windows-msvc
+cargo build --locked --offline --release -p xserial-lab --bin xserial --bin xserial-trice
 
 # 运行全工作区单元测试与协议回归测试
-cargo test --locked --release --workspace
+cargo test --locked --offline --release --workspace
 ```
 
 <details>
