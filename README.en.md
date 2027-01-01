@@ -209,6 +209,8 @@ Binaries are written to `target\release\xserial.exe` and `target\release\xserial
 
 ## License & Credits
 
+xSerial has not granted a separate license for its original work. Third-party code, ports, modifications and assets retain their applicable licenses, credits and notices. This statement does not restrict rights granted under those licenses.
+
 - Desktop framework and UI components are built on **GPUI** and **Argus** (AGPL-3.0 / Apache-2.0; see `packaging/licenses/vendor/` and `packaging/licenses/crates/`).
 - Prism optics, wallpapers, and companion interactions are adapted from **Obsidian Prism** (© 2026 RMvdesi) and **Codex Prism** (XiGuaOhh, GPL-3.0; see `packaging/licenses/Codex-Prism/`).
 - Trice protocol compatibility and bundled reference tool come from **rokath/trice v2.0.0** (MIT; see `packaging/licenses/Trice/` and `crates/trice-protocol/TRICE-LICENSE.md`).

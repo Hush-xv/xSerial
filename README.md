@@ -221,6 +221,8 @@ xSerial/
 
 ## 许可与致谢
 
+xSerial 尚未为自研部分另行授予许可。第三方代码、移植和修改部分及资源保留各自适用的许可、署名和声明。本说明不限制这些许可已授予的权利。
+
 - 桌面框架与界面组件基于 **GPUI** 与 **Argus**（AGPL-3.0 / Apache-2.0，详见 `packaging/licenses/vendor/` 与 `packaging/licenses/crates/`）。
 - Prism 光学、壁纸与伙伴交互适配自 **Obsidian Prism**（© 2026 RMvdesi）与 **Codex Prism**（XiGuaOhh，GPL-3.0，详见 `packaging/licenses/Codex-Prism/`）。
 - Trice 协议兼容规范与随附官方工具来自 **rokath/trice v2.0.0**（MIT，详见 `packaging/licenses/Trice/` 与 `crates/trice-protocol/TRICE-LICENSE.md`）。

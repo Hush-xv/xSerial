@@ -459,7 +459,7 @@
 <text x="363" y="378.42" fill="#49596e" font-size="13" font-weight="400" text-anchor="start">通道</text>
 <text x="654" y="378.59" fill="#182435" font-size="13.5" font-weight="400" text-anchor="end" class="mono">D</text>
 <text x="363" y="409.42" fill="#49596e" font-size="13" font-weight="400" text-anchor="start">设备实例</text>
-<text x="654" y="409.59" fill="#182435" font-size="13.5" font-weight="400" text-anchor="end" class="mono">…A241 · MI_06</text>
+<text x="654" y="409.59" fill="#182435" font-size="13.5" font-weight="400" text-anchor="end" class="mono">DEMO · MI_06</text>
 <path d="M363 428L654 428" fill="none" stroke="#dfe4eb" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" />
 <text x="363" y="457.76" fill="#182435" font-size="14" font-weight="600" text-anchor="start">已保存参数</text>
 <text x="363" y="485.42" fill="#49596e" font-size="13" font-weight="400" text-anchor="start">通信参数</text>
