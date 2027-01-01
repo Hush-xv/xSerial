@@ -112,12 +112,14 @@ pub(super) fn cross_fade(
         revision: None,
         previous: None,
     });
-    let transform = driver.update(cx, |d, _| {
+    let transform = driver.update(cx, |d, cx| {
         if d.revision != Some(revision) {
             let start_from = if d.revision.is_none() {
                 0.72
+            } else if d.motions.active() {
+                d.fade.opacity()
             } else {
-                d.fade.opacity().min(0.65)
+                0.65
             };
             d.revision = Some(revision);
             d.fade.start(
@@ -127,6 +129,7 @@ pub(super) fn cross_fade(
                 &d.motions,
                 |_| {},
             );
+            cx.notify();
         }
         d.fade.transform()
     });
@@ -166,12 +169,19 @@ pub(super) fn begin_page_fade(
         previous: None,
     });
     let weak = driver.downgrade();
-    let (transform, under, previous) = driver.update(cx, |d, _| {
+    let (transform, under, previous) = driver.update(cx, |d, cx| {
         if d.revision != Some(page) {
             let old = d.revision;
+            let start_from = if old.is_none() {
+                0.78
+            } else if d.motions.active() && d.previous == Some(page) {
+                // Reversing A → B → A swaps the two existing layers in place.
+                1. - d.fade.opacity()
+            } else {
+                0.
+            };
             d.previous = old;
             d.revision = Some(page);
-            let start_from = if old.is_some() { 0.0 } else { 0.78 };
             let done_driver = weak.clone();
             d.fade.start(
                 (start_from, 1.0),
@@ -180,11 +190,14 @@ pub(super) fn begin_page_fade(
                 &d.motions,
                 move |cx| {
                     let _ = done_driver.update(cx, |d, cx| {
-                        d.previous = None;
-                        cx.notify();
+                        if d.revision == Some(page) && !d.motions.active() {
+                            d.previous = None;
+                            cx.notify();
+                        }
                     });
                 },
             );
+            cx.notify();
         }
         let active_prev = d.previous.filter(|_| d.motions.active());
         (d.fade.transform(), d.fade.under(), active_prev)

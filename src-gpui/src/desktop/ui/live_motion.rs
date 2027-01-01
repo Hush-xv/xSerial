@@ -34,8 +34,10 @@ pub(super) fn enter(
         motions: Default::default(),
         target: None,
     });
-    let transform = driver.update(cx, |d, _| {
-        if d.target != Some(index) {
+    let transform = driver.update(cx, |d, cx| {
+        // The drawer already owns the first entrance. Only animate a change
+        // of content inside a mounted drawer.
+        if d.target.replace(index).is_some_and(|old| old != index) {
             let from = d.transform.get();
             let offset = if d.motions.active() {
                 from.offset
@@ -47,7 +49,6 @@ pub(super) fn enter(
             } else {
                 0.78
             };
-            d.target = Some(index);
             let t = d.transform.clone();
             let duration = Duration::from_millis(ms);
             d.motions.start(
@@ -63,6 +64,9 @@ pub(super) fn enter(
                 },
                 |_| {},
             );
+            // A settled tick view can be replayed from cache. Wake it once
+            // on retarget, then let the isolated animation drive itself.
+            cx.notify();
         }
         d.transform.clone()
     });
@@ -108,6 +112,7 @@ pub(super) fn press(
                 }
                 let _ = weak.update(cx, |d, cx| {
                     let live = d.transform.clone();
+                    let start = live.get().scale_x;
                     d.motions.start(
                         key,
                         Duration::from_millis(280),
@@ -116,10 +121,12 @@ pub(super) fn press(
                                 dt.as_secs_f32() / 0.28,
                                 [0., 0., 0.58, 1.],
                             );
-                            live.set(LiveTransformValue::zoom(
-                                1. - 0.07 * (1. - (2. * u - 1.).abs()),
-                                1.,
-                            ));
+                            let scale = if u < 0.5 {
+                                start + (0.93 - start) * (2. * u)
+                            } else {
+                                0.93 + 0.07 * (2. * u - 1.)
+                            };
+                            live.set(LiveTransformValue::zoom(scale, 1.));
                         },
                         |_| {},
                     );

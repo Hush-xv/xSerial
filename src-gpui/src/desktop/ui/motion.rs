@@ -74,7 +74,7 @@ pub(super) fn button(button: Button) -> Button {
         )
 }
 
-fn moving(ms: u64) -> Transition {
+pub(super) fn moving(ms: u64) -> Transition {
     if theme::prism_enabled() && settings::optics().pace==3 {
         return Transition::new(Duration::from_millis(90));
     }
@@ -118,6 +118,35 @@ pub(super) fn shield() -> Div {
     div().absolute().top_0().left_0().size_full().occlude()
 }
 
+/// Reveal from the trigger edge. Option rows stay at their final screen
+/// coordinates, even when the pointer is already over the opening list.
+pub(super) fn flyout(
+    body: impl IntoElement,
+    at: Point<Pixels>,
+    extent: Size<Pixels>,
+    up: bool,
+    shown: f32,
+) -> Div {
+    let hidden = extent.height * (1. - shown);
+    let shift = if up { hidden } else { px(0.) };
+    div()
+        .absolute()
+        .left(at.x)
+        .top(at.y + shift)
+        .w(extent.width)
+        .h(extent.height - hidden)
+        .when(shown < 1., |d| d.overflow_hidden().opacity(0.68 + 0.32 * shown))
+        .child(
+            div()
+                .absolute()
+                .top(-shift)
+                .left_0()
+                .w(extent.width)
+                .h(extent.height)
+                .child(body),
+        )
+}
+
 /// Only the mask moves. The workspace reserves the final width exactly once.
 pub(super) fn drawer(
     content: impl IntoElement,
@@ -128,16 +157,8 @@ pub(super) fn drawer(
     p: Palette,
 ) -> Div {
     let span = (progress * width).round();
-    let slide = if !left && progress < 1. {
-        (1. - progress) * 14.
-    } else {
-        0.
-    };
-    let alpha = if !left && progress < 1. {
-        (0.38 + 0.62 * progress).clamp(0., 1.)
-    } else {
-        1.
-    };
+    let slide = (1. - progress) * 14.;
+    let alpha = (0.38 + 0.62 * progress).clamp(0., 1.);
     div()
         .absolute()
         .top_0()
@@ -158,7 +179,12 @@ pub(super) fn drawer(
                 .w(px(width))
                 .h_full()
                 .when(left, |d| d.left_0())
-                .when(!left, |d| d.right(px(-slide)).opacity(alpha))
+                .when(!left, |d| d.right_0())
+                .when(progress < 1., |d| d.paint_transform(LiveTransformValue {
+                    offset: point(px(if left { -slide } else { slide }), px(0.)),
+                    opacity: alpha,
+                    ..Default::default()
+                }))
                 .child(content),
         )
         .when(!open, |d| d.child(shield()))

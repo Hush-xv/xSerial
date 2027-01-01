@@ -1045,16 +1045,14 @@ impl Settings {
         {
             0.65
         } else if let Some((_, at)) = self.located.filter(|(target, _)| *target == id) {
-            let t = (at.elapsed().as_secs_f32() / 1.8).min(1.);
-            if t < 1. {
-                w.request_animation_frame();
-            }
-            if motion::enabled(cx) {
-                1. - theme::ease_out(t)
-            } else if t < 1. {
-                1.
-            } else {
+            let t = at.elapsed().as_secs_f32() / rail::LOCATE_DURATION.as_secs_f32();
+            if t >= 1. {
                 0.
+            } else if motion::enabled(cx) {
+                w.request_animation_frame();
+                1. - theme::ease_out(t)
+            } else {
+                1.
             }
         } else {
             0.

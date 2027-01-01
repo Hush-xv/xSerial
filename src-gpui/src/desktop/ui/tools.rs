@@ -363,6 +363,7 @@ impl Console {
                 .disabled(!reason.is_empty())
                 .on_click(cx.listener(|s, _, _, cx| {
                     s.tabs[s.active].start_file(cx);
+                    s.sync_island(cx);
                     cx.notify()
                 }))
         };

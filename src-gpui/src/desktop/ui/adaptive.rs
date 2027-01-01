@@ -8,10 +8,10 @@ pub(in crate::desktop) struct Fit {
 
 impl Console {
     pub(super) fn fit_level(&self, slot: usize, width: f32, breaks: [f32; 3], cx: &App) -> usize {
-        let prefs = settings::current();
+        let (scale, size) = settings::with_current(|a| (a.scale(), a.size()));
         let style = (
-            prefs.scale(),
-            prefs.size(),
+            scale,
+            size,
             self.log().read(cx).mode == Mode::Hex,
             self.collapsed,
         );
@@ -56,7 +56,21 @@ impl Console {
                 state.set(fit);
                 let owner = owner.clone();
                 cx.defer(move |cx| {
-                    let _ = owner.update(cx, |_, cx| cx.notify());
+                    let _ = owner.update(cx, |console, cx| {
+                        // The measured band belongs to a cached child. Redrawing
+                        // only Console can replay the overflowing tier unchanged.
+                        let part = match slot {
+                            1 => Part::Composer,
+                            2 => Part::Page,
+                            3 => Part::Offline,
+                            _ => Part::Toolbar, // text, Trice and HEX
+                        };
+                        console.regions.refresh(&[part], cx);
+                        // The parent also reserves height for the composer tier.
+                        if part == Part::Composer {
+                            cx.notify();
+                        }
+                    });
                 });
             })
     }

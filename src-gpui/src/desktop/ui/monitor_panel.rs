@@ -572,7 +572,7 @@ impl Console {
                 && sim.connected
                 && !m.live_rates.data.is_empty();
             let log_entity = self.tab().log.clone();
-            let live_now = if sim.connected && settings::motion_enabled() {
+            let live_now = if sim.connected && motion::enabled(cx) {
                 Instant::now()
             } else {
                 m.live_rates.data.back().map_or_else(Instant::now, |s| s.end)

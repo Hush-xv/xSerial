@@ -119,32 +119,32 @@ impl Element for InlineText {
             }
         }
         // Parts whose marker the text lacks are not drawn.
-        let present: Vec<usize> = (0..self.parts.len())
-            .filter(|&index| slots[index].is_some())
-            .collect();
+        let text = SharedString::from(text);
         // Room below the last line for an element reaching below it.
         let mut overhang = px(0.);
-        if present
-            .iter()
-            .any(|&index| matches!(self.parts[index].align, Align::Baseline { .. }))
-        {
+        if slots.iter().enumerate().any(|(index, slot)| {
+            slot.is_some() && matches!(self.parts[index].align, Align::Baseline { .. })
+        }) {
             let shaped = window.text_system().shape_line(
-                SharedString::from(text.clone()),
+                text.clone(),
                 font_size,
                 &[style.to_run(text.len())],
                 None,
             );
             let text_baseline = (line_height - shaped.ascent - shaped.descent) / 2. + shaped.ascent;
-            for &index in &present {
-                if let Align::Baseline { baseline, drop } = self.parts[index].align {
+            for (index, slot) in slots.iter().enumerate() {
+                if slot.is_some()
+                    && let Align::Baseline { baseline, drop } = self.parts[index].align
+                {
                     overhang = overhang
                         .max(text_baseline + drop - baseline + sizes[index].height - line_height);
                 }
             }
         }
-        let highlights: Vec<(Range<usize>, HighlightStyle)> = present
+        let highlights: Vec<(Range<usize>, HighlightStyle)> = slots
             .iter()
-            .filter_map(|&index| slots[index].clone())
+            .flatten()
+            .cloned()
             .map(|range| {
                 (
                     range,
@@ -157,8 +157,10 @@ impl Element for InlineText {
             .collect();
         let sentence = StyledText::new(text).with_highlights(highlights);
         self.layout = sentence.layout().clone();
-        self.slots = (0..self.parts.len())
-            .map(|index| (slots[index].clone().unwrap_or(0..0), sizes[index]))
+        self.slots = slots
+            .into_iter()
+            .zip(sizes)
+            .map(|(slot, size)| (slot.unwrap_or(0..0), size))
             .collect();
         let mut body = div()
             .line_height(line_height)
@@ -290,6 +292,60 @@ impl InlineText {
     }
 }
 
+const MAX_ROOM_WORDS: usize = 256;
+
+/// Builds a Latin placeholder word close to `width` using measured glyph `advances`.
+fn choose_room_word(width: f32, advances: &[(char, f32)]) -> String {
+    if !width.is_finite() || width <= 0. || advances.is_empty() {
+        return String::new();
+    }
+    // The widest letter repeated takes the bulk of a wide element; a few
+    // letters of the others make up the rest.
+    let (widest, widest_width) = advances.iter().copied().fold((' ', 0.), |best, letter| {
+        if letter.1.is_finite() && letter.1 > best.1 {
+            letter
+        } else {
+            best
+        }
+    });
+    if widest_width <= 0. {
+        return String::new();
+    }
+    let bulk = ((width - 2. * widest_width) / widest_width).floor().max(0.) as usize;
+    let target = width - bulk as f32 * widest_width;
+    let mut best_error = f32::INFINITY;
+    let mut best_chars = [' '; 4];
+    let mut best_len = 0usize;
+    let mut consider = |letters: &[usize]| {
+        let total: f32 = letters.iter().map(|&i| advances[i].1).sum();
+        let error = (total - target).abs();
+        if error + 0.01 < best_error {
+            best_error = error;
+            best_len = letters.len();
+            for (slot, &i) in best_chars.iter_mut().zip(letters) {
+                *slot = advances[i].0;
+            }
+        }
+    };
+    let count = advances.len();
+    for a in 0..count {
+        consider(&[a]);
+        for b in a..count {
+            consider(&[a, b]);
+            for c in b..count {
+                consider(&[a, b, c]);
+                for d in c..count {
+                    consider(&[a, b, c, d]);
+                }
+            }
+        }
+    }
+    let mut word = String::with_capacity(bulk + best_len);
+    word.extend(std::iter::repeat_n(widest, bulk));
+    word.extend(best_chars[..best_len].iter().copied());
+    word
+}
+
 /// A word of Latin letters about `width` wide in `font` at `size`: a line
 /// never breaks inside it, as it never does inside an inline box.
 fn room_word(width: Pixels, size: Pixels, font: &Font, window: &Window) -> String {
@@ -324,41 +380,60 @@ fn room_word(width: Pixels, size: Pixels, font: &Font, window: &Window) -> Strin
             (c, f32::from(width))
         })
         .collect();
-    // The widest letter repeated takes the bulk of a wide element; a few
-    // letters of the others make up the rest.
-    let (widest, widest_width) =
-        advances.iter().copied().fold(
-            (' ', 0.),
-            |best, letter| if letter.1 > best.1 { letter } else { best },
-        );
-    let bulk = ((f32::from(width) - 2. * widest_width) / widest_width)
-        .floor()
-        .max(0.) as usize;
-    let target = f32::from(width) - bulk as f32 * widest_width;
-    let mut best = (f32::INFINITY, String::new());
-    let mut consider = |letters: &[usize]| {
-        let total: f32 = letters.iter().map(|&i| advances[i].1).sum();
-        let error = (total - target).abs();
-        if error + 0.01 < best.0 {
-            best = (error, letters.iter().map(|&i| advances[i].0).collect());
+    let word = choose_room_word(f32::from(width), &advances);
+    WORDS.with_borrow_mut(|words| {
+        if words.len() >= MAX_ROOM_WORDS {
+            words.clear();
         }
-    };
-    let count = advances.len();
-    for a in 0..count {
-        consider(&[a]);
-        for b in a..count {
-            consider(&[a, b]);
-            for c in b..count {
-                consider(&[a, b, c]);
-                for d in c..count {
-                    consider(&[a, b, c, d]);
-                }
-            }
+        words.insert(key, word.clone());
+    });
+    word
+}
+
+#[cfg(test)]
+mod tests {
+    use super::choose_room_word;
+
+    const SAMPLE_ADVANCES: &[(char, f32)] = &[
+        ('M', 12.0),
+        ('W', 11.0),
+        ('n', 7.5),
+        ('e', 6.5),
+        ('r', 4.5),
+        ('i', 3.0),
+    ];
+
+    fn measured_width(word: &str) -> f32 {
+        word.chars()
+            .map(|c| {
+                SAMPLE_ADVANCES
+                    .iter()
+                    .find_map(|&(ch, w)| (ch == c).then_some(w))
+                    .unwrap_or(0.0)
+            })
+            .sum()
+    }
+
+    #[test]
+    fn choose_room_word_handles_non_positive_and_zero_width_glyphs_safely() {
+        assert_eq!(choose_room_word(0.0, SAMPLE_ADVANCES), "");
+        assert_eq!(choose_room_word(-10.0, SAMPLE_ADVANCES), "");
+        assert_eq!(choose_room_word(f32::NAN, SAMPLE_ADVANCES), "");
+        assert_eq!(choose_room_word(f32::INFINITY, SAMPLE_ADVANCES), "");
+        assert_eq!(choose_room_word(40.0, &[]), "");
+        assert_eq!(choose_room_word(40.0, &[('M', 0.0), ('i', 0.0)]), "");
+    }
+
+    #[test]
+    fn choose_room_word_approximates_narrow_and_wide_targets() {
+        for target in [6.5_f32, 15.0, 23.0, 64.0, 128.5] {
+            let word = choose_room_word(target, SAMPLE_ADVANCES);
+            assert!(!word.is_empty(), "target {target}");
+            let got = measured_width(&word);
+            assert!(
+                (got - target).abs() <= 1.5,
+                "target {target}: word {word:?} measured {got}"
+            );
         }
     }
-    let word = std::iter::repeat_n(widest, bulk)
-        .chain(best.1.chars())
-        .collect::<String>();
-    WORDS.with_borrow_mut(|words| words.insert(key, word.clone()));
-    word
 }

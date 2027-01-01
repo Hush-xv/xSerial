@@ -577,15 +577,17 @@ impl Lab {
                         if event.modifiers.shift {
                             return;
                         }
-                        let delta_y = match event.delta {
-                            ScrollDelta::Lines(lines) if lines.y != 0.0 => {
-                                lines.y * WHEEL_PX_PER_LINE
-                            }
-                            ScrollDelta::Pages(pages) if pages.y != 0.0 => {
-                                let vh = f32::from(flow.viewport_bounds().size.height).max(200.0);
-                                pages.y * vh * 0.85
-                            }
-                            _ => return,
+                        let ScrollDelta::Lines(lines) = event.delta else {
+                            return;
+                        };
+                        if lines.y == 0.0 {
+                            return;
+                        }
+                        let delta_y = if let Some(pages) = event.page_delta() {
+                            let vh = f32::from(flow.viewport_bounds().size.height).max(200.0);
+                            pages.y * vh * 0.85
+                        } else {
+                            lines.y * WHEEL_PX_PER_LINE
                         };
                         glide.borrow_mut().add_delta(-delta_y, Instant::now());
                         cx.notify(view);

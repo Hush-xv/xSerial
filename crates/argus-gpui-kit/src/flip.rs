@@ -40,23 +40,43 @@ pub struct Flips {
 }
 
 impl Flips {
+    /// Whether any glide is currently stored along this axis.
+    pub fn has_glides(&self) -> bool {
+        !self.glides.borrow().is_empty()
+    }
+
     /// `key` was laid out `by` further along: it is drawn back where it was
     /// (where an earlier glide had taken it so far) and glides from there.
     pub fn moved(&self, key: &str, by: f32, now: Instant) {
         let mut glides = self.glides.borrow_mut();
-        let left = glides.get(key).map_or(0., |glide| glide.offset(now));
-        glides.insert(
-            key.to_owned(),
-            Glide {
+        if let Some(glide) = glides.get_mut(key) {
+            let left = glide.offset(now);
+            *glide = Glide {
                 from: left - by,
                 started: now,
-            },
-        );
+            };
+        } else {
+            glides.insert(
+                key.to_owned(),
+                Glide {
+                    from: -by,
+                    started: now,
+                },
+            );
+        }
     }
 
     /// Notes where `key` is laid out, gliding it from its last place if that differs.
     pub fn place(&self, key: &str, place: f32, now: Instant) {
-        let previous = self.places.borrow_mut().insert(key.to_owned(), place);
+        let previous = {
+            let mut places = self.places.borrow_mut();
+            if let Some(slot) = places.get_mut(key) {
+                Some(std::mem::replace(slot, place))
+            } else {
+                places.insert(key.to_owned(), place);
+                None
+            }
+        };
         if let Some(previous) = previous
             && previous != place
         {
@@ -67,7 +87,12 @@ impl Flips {
     /// Notes where `key` is laid out without gliding it there (it is under
     /// the pointer, or motion is reduced).
     pub fn quiet(&self, key: &str, place: f32) {
-        self.places.borrow_mut().insert(key.to_owned(), place);
+        let mut places = self.places.borrow_mut();
+        if let Some(slot) = places.get_mut(key) {
+            *slot = place;
+        } else {
+            places.insert(key.to_owned(), place);
+        }
         self.glides.borrow_mut().remove(key);
     }
 

@@ -45,8 +45,9 @@ fn full_present_requested() -> bool {
 /// paths when an opaque rectangle could cover their more expensive ink.
 pub(super) fn use_full_depth(scene: &Scene, width: u32, height: u32) -> bool {
     let paths = !scene.paths.is_empty();
-    let mut remaining = width as f32 * height as f32 * 0.5;
-    for quad in scene.quads.iter().skip(usize::from(!paths)) {
+    let threshold = width as f32 * height as f32 * 0.5;
+    let mut remaining = threshold;
+    for (index, quad) in scene.quads.iter().enumerate().skip(usize::from(!paths)) {
         if !quad
             .background
             .as_solid()
@@ -60,7 +61,24 @@ pub(super) fn use_full_depth(scene: &Scene, width: u32, height: u32) -> bool {
         if clip.is_empty() {
             continue;
         }
-        remaining -= clip.size.width.0 * clip.size.height.0;
+        let area = clip.size.width.0 * clip.size.height.0;
+        // A large card can be the first paint in its part of a transparent
+        // window, even after the toolbar. Check only rectangles big enough
+        // to trigger a depth allocation on their own. Two larger than half
+        // the window necessarily overlap.
+        if !paths
+            && area >= threshold
+            && !scene.quads[..index].iter().any(|earlier| {
+                !earlier
+                    .bounds
+                    .intersect(&earlier.content_mask.bounds)
+                    .intersect(&clip)
+                    .is_empty()
+            })
+        {
+            continue;
+        }
+        remaining -= area;
         if paths || remaining <= 0. {
             return true;
         }
@@ -236,7 +254,7 @@ impl D3D11Renderer {
             static DRAWN: Option<windows::Win32::Foundation::HANDLE> =
                 unsafe { CreateEventW(None, false, false, None) }.ok();
         }
-        if composed_present_requested() {
+        if self.composed_present() {
             return None;
         }
         let device = self.devices.as_ref()?.device.cast::<IDXGIDevice2>().ok()?;
@@ -254,18 +272,22 @@ impl D3D11Renderer {
     #[inline]
     pub(super) fn present(&mut self, animation: bool) -> Result<PresentOutcome> {
         crate::frame_trace::record(3, 0);
-        if composed_present_requested()
-            && self
-                .direct_composition
-                .as_ref()
-                .is_some_and(|comp| comp.swap_visual.is_some())
-        {
-            let result = self.present_composed();
-            crate::frame_trace::record(4, u64::from(result.is_ok()));
-            return result
-                .context("Presenting through the compositor failed")
-                .map(|()| PresentOutcome::Presented);
+        if self.composed_present() {
+            match self.present_composed() {
+                Ok(()) => {
+                    crate::frame_trace::record(4, 1);
+                    return Ok(PresentOutcome::Presented);
+                }
+                Err(error) if !composed_present_requested() && !is_device_lost_error(&error) => {
+                    self.restore_flip_chain()?;
+                }
+                Err(error) => {
+                    crate::frame_trace::record(4, 0);
+                    return Err(error).context("Presenting through the compositor failed");
+                }
+            }
         }
+        self.sample_before_flip();
         let present_parameters = |r: &DirectXResources| {
             r.present_dirty
                 .as_ref()
@@ -325,6 +347,7 @@ impl D3D11Renderer {
             crate::memory_stats::present(result);
         }
         drop(presenting);
+        self.check_flip_result(result);
         if result == DXGI_ERROR_WAS_STILL_DRAWING {
             if let Some(r) = &mut self.resources {
                 r.frames.deferred(animation);
@@ -343,6 +366,9 @@ impl D3D11Renderer {
             if result == S_OK {
                 r.frames.flipped();
                 r.frames.presented();
+                if r.flip_check.needs_restore() {
+                    r.frames.forget();
+                }
                 if catch_up {
                     r.frames.showing_again();
                 }
@@ -694,7 +720,8 @@ impl D3D11Renderer {
             return self.finish_composition_overlay(scene, background_appearance);
         }
         let uploaded = !self.fresh.is_empty();
-        let force = scene.force_full_redraw.replace(false) || self.fresh.len() > 4096;
+        let modified = self.check_returned_buffer();
+        let force = scene.force_full_redraw.replace(false) || modified || self.fresh.len() > 4096;
         if force {
             self.fresh.clear();
             self.scroll_blocks_charts = false;

@@ -71,7 +71,52 @@ impl Lift {
     }
 }
 
-type Drawn = Rc<RefCell<HashMap<(String, String, String), Bounds<Pixels>>>>;
+#[derive(Clone, PartialEq, Eq)]
+struct DrawnKey(String, String, String);
+
+trait DrawnKeyRef {
+    fn parts(&self) -> (&str, &str, &str);
+}
+
+impl DrawnKeyRef for DrawnKey {
+    fn parts(&self) -> (&str, &str, &str) {
+        (&self.0, &self.1, &self.2)
+    }
+}
+
+impl DrawnKeyRef for (&str, &str, &str) {
+    fn parts(&self) -> (&str, &str, &str) {
+        *self
+    }
+}
+
+impl std::hash::Hash for DrawnKey {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.parts().hash(state);
+    }
+}
+
+impl<'a> std::borrow::Borrow<dyn DrawnKeyRef + 'a> for DrawnKey {
+    fn borrow(&self) -> &(dyn DrawnKeyRef + 'a) {
+        self
+    }
+}
+
+impl PartialEq for dyn DrawnKeyRef + '_ {
+    fn eq(&self, other: &Self) -> bool {
+        self.parts() == other.parts()
+    }
+}
+
+impl Eq for dyn DrawnKeyRef + '_ {}
+
+impl std::hash::Hash for dyn DrawnKeyRef + '_ {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.parts().hash(state);
+    }
+}
+
+type Drawn = Rc<RefCell<HashMap<DrawnKey, Bounds<Pixels>>>>;
 
 /// The lists of a view that can be arranged by dragging: the item dragged,
 /// where the items were last drawn, and those gliding to new places.
@@ -99,26 +144,30 @@ impl Reorder {
         key: &str,
     ) -> impl Fn(Bounds<Pixels>, &mut Window, &mut App) + 'static {
         let drawn = self.drawn.clone();
-        let at = (list.to_owned(), part.to_owned(), key.to_owned());
+        let at = DrawnKey(list.to_owned(), part.to_owned(), key.to_owned());
         move |bounds, _, _| {
-            drawn.borrow_mut().insert(at.clone(), bounds);
+            let mut map = drawn.borrow_mut();
+            if let Some(slot) = map.get_mut(&at) {
+                *slot = bounds;
+            } else {
+                map.insert(at.clone(), bounds);
+            }
         }
     }
 
     /// Notes where an item (or with `key` empty, a part) is drawn.
     #[cfg(test)]
     pub fn note(&self, list: &str, part: &str, key: &str, bounds: Bounds<Pixels>) {
-        self.drawn
-            .borrow_mut()
-            .insert((list.to_owned(), part.to_owned(), key.to_owned()), bounds);
+        self.drawn.borrow_mut().insert(
+            DrawnKey(list.to_owned(), part.to_owned(), key.to_owned()),
+            bounds,
+        );
     }
 
     /// Where an item (or with `key` empty, a part) was last drawn.
     pub fn bounds(&self, list: &str, part: &str, key: &str) -> Option<Bounds<Pixels>> {
-        self.drawn
-            .borrow()
-            .get(&(list.to_owned(), part.to_owned(), key.to_owned()))
-            .copied()
+        let lookup: &dyn DrawnKeyRef = &(list, part, key);
+        self.drawn.borrow().get(lookup).copied()
     }
 
     /// The item dragged, when it is of `list` or of a list whose name
@@ -272,6 +321,9 @@ impl Reorder {
     /// How far from its place `key` of `list` is drawn in `part` while
     /// it glides.
     pub fn offset(&self, list: &str, part: &str, key: &str, now: Instant) -> Point<Pixels> {
+        if !self.x.has_glides() && !self.y.has_glides() {
+            return Point::default();
+        }
         let (all, one) = (shared(list, key), own(list, part, key));
         point(
             px(self.x.offset(&all, now) + self.x.offset(&one, now)),
@@ -361,10 +413,10 @@ pub fn stepped(
 ) -> Option<Vec<String>> {
     let at = order.iter().position(|key| key == dragged)?;
     let known = |index: &usize| middles.contains_key(&order[*index]);
-    let mut moved = order.to_vec();
     if let Some(next) = (at + 1..order.len()).find(known)
         && middle > middles[&order[next]]
     {
+        let mut moved = order.to_vec();
         let key = moved.remove(at);
         moved.insert(next, key);
         return Some(moved);
@@ -372,6 +424,7 @@ pub fn stepped(
     if let Some(previous) = (0..at).rev().find(known)
         && middle < middles[&order[previous]]
     {
+        let mut moved = order.to_vec();
         let key = moved.remove(at);
         moved.insert(previous, key);
         return Some(moved);

@@ -166,6 +166,22 @@ pub struct ThumbColors {
     pub normal: Hsla,
     pub active: Hsla,
 }
+
+impl From<&crate::foundation::Colors> for ThumbColors {
+    fn from(colors: &crate::foundation::Colors) -> Self {
+        Self {
+            normal: colors.faint,
+            active: colors.ink,
+        }
+    }
+}
+
+impl From<crate::foundation::Colors> for ThumbColors {
+    fn from(colors: crate::foundation::Colors) -> Self {
+        Self::from(&colors)
+    }
+}
+
 type Probe = fn(&ElementId, &ScrollHandle, Option<Bounds<Pixels>>);
 /// Scrollbar gutter thickness in logical pixels.
 pub const SIZE: f32 = 10.;
@@ -817,7 +833,14 @@ pub fn keyed_handle(name: &str) -> ScrollHandle {
     thread_local! {
         static HANDLES: RefCell<HashMap<String, ScrollHandle>> = RefCell::new(HashMap::new());
     }
-    HANDLES.with_borrow_mut(|handles| handles.entry(name.to_owned()).or_default().clone())
+    HANDLES.with_borrow_mut(|handles| {
+        if let Some(handle) = handles.get(name) {
+            return handle.clone();
+        }
+        let handle = ScrollHandle::new();
+        handles.insert(name.to_owned(), handle.clone());
+        handle
+    })
 }
 
 /// A scroll handle for a scroller that starts at the top again whenever
@@ -868,11 +891,11 @@ pub fn wheel_glide<'a>(
                     return;
                 }
                 // A wheel set to scroll one screen at a time sends pages.
-                let (amount, pages) = match event.delta {
-                    ScrollDelta::Lines(lines) => (lines, false),
-                    ScrollDelta::Pages(pages) => (pages, true),
-                    ScrollDelta::Pixels(_) => return,
+                let ScrollDelta::Lines(lines) = event.delta else {
+                    return;
                 };
+                let pages = event.page_delta();
+                let amount = pages.unwrap_or(lines);
                 let (axis, amount) = wheel_axis(amount, event.modifiers.shift);
                 // The frame's hitbox includes the header, empty body and bottom
                 // rail. A list that was filtered away retains its old bounds.
@@ -888,7 +911,7 @@ pub fn wheel_glide<'a>(
                 if amount.x == 0. && amount.y == 0. {
                     return;
                 }
-                let moved = if pages {
+                let moved = if pages.is_some() {
                     handle.scroll_by_pages(amount, window.scale_factor())
                 } else {
                     handle.scroll_by_lines(amount)
@@ -1036,5 +1059,50 @@ mod wheel_tests {
             wheel_axis(point(0., -3.), false),
             (Axis::Vertical, point(0., -3.))
         );
+    }
+
+    #[test]
+    fn keyed_and_fresh_handles_reuse_or_reset_by_key_and_generation() {
+        let a = super::keyed_handle("scrolling-test-key");
+        let b = super::keyed_handle("scrolling-test-key");
+        a.set_offset(point(px(0.), px(-42.)));
+        assert_eq!(b.offset(), point(px(0.), px(-42.)));
+
+        let gen1 = super::fresh_handle("scrolling-test-fresh", 1);
+        gen1.set_offset(point(px(0.), px(-18.)));
+        let gen1_again = super::fresh_handle("scrolling-test-fresh", 1);
+        assert_eq!(gen1_again.offset(), point(px(0.), px(-18.)));
+
+        let gen2 = super::fresh_handle("scrolling-test-fresh", 2);
+        assert_eq!(gen2.offset(), point(px(0.), px(0.)));
+    }
+
+    #[test]
+    fn thumb_colors_from_foundation_colors_maps_faint_and_ink() {
+        let c = |h| gpui_kit::hsla(h, 0.4, 0.5, 1.0);
+        let colors = crate::foundation::Colors {
+            ink: c(0.1),
+            muted: c(0.2),
+            faint: c(0.3),
+            background: c(0.4),
+            layer: c(0.5),
+            stroke: c(0.6),
+            stroke_strong: c(0.7),
+            control_face: c(0.8),
+            control_edge: c(0.9),
+            control_hover: c(0.15),
+            control_checked: c(0.25),
+            accent: c(0.35),
+            on_accent: c(0.45),
+            hover: c(0.55),
+            press: c(0.65),
+            danger: c(0.75),
+            on_danger: c(0.85),
+            flyout: c(0.95),
+            dark: true,
+        };
+        let thumb = super::ThumbColors::from(&colors);
+        assert_eq!(thumb.normal, colors.faint);
+        assert_eq!(thumb.active, colors.ink);
     }
 }

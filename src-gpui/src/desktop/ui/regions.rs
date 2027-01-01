@@ -169,7 +169,7 @@ impl Render for Region {
 #[derive(Default)]
 pub(in crate::desktop) struct Regions {
     views: HashMap<Part, Entity<Region>>,
-    pub(super) island: Option<WeakEntity<prism::feedback::Chip>>,
+    pub(super) island: Option<WeakEntity<island::Center>>,
     rate_queued: bool,
     toolbar: Option<TriceToolbar>,
     wave: Option<WaveData>,
@@ -518,7 +518,7 @@ impl Console {
             return;
         }
         let rates = &sim.monitor.live_rates;
-        let moving = sim.connected && rates.moving(now) && settings::motion_enabled();
+        let moving = sim.connected && rates.moving(now) && motion::enabled(cx);
         let sample = rates.data.back().map(|v| v.end);
         let session = self.tab().log.entity_id();
         let redraw = |regions: &mut Regions, w: &mut Window| {

@@ -709,6 +709,7 @@ impl Console {
         e.saved = false;
         e.busy = true;
         e.note = "选择 .bin.partial 或 .csv.partial 文件".into();
+        self.sync_island(cx);
         cx.notify();
         cx.spawn(async move |weak, cx| {
             let mut saved = false;
@@ -796,6 +797,7 @@ impl Console {
         e.saved = false;
         e.busy = true;
         e.note = "正在导出…".into();
+        self.sync_island(cx);
         cx.notify();
         cx.spawn(async move |weak, cx| {
             let result = cx

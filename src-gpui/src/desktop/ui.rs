@@ -23,6 +23,7 @@ pub(super) mod lanes;
 pub(in crate::desktop) mod paging;
 mod presence;
 mod prism;
+mod island;
 mod scrollbar;
 mod type_search;
 use regions::{Part,band_style,fill_style};
@@ -727,7 +728,7 @@ fn choice_menu<F: Fn(&mut Console, usize, &mut Window, &mut Context<Console>) + 
             let action = action.clone();
             let log = log.clone();
             menu = menu.item(
-                PopupMenuItem::new(label.clone())
+                PopupMenuItem::new(label)
                     .target(log.entity_id(), i)
                     .checked(i == current)
                     .on_click(move |_, w, cx| {
@@ -741,7 +742,7 @@ fn choice_menu<F: Fn(&mut Console, usize, &mut Window, &mut Context<Console>) + 
             );
         }
         menu
-    })
+    }).fixed_options()
 }
 fn endings() -> Vec<String> {
     ENDINGS.iter().map(|e| e.0.to_string()).collect()
@@ -955,7 +956,7 @@ impl Console {
         cx.notify();
     }
 
-    fn title(&self, p: Palette,chip:Option<Entity<prism::feedback::Chip>>, w: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn title(&self, p: Palette,chip:Option<Entity<island::Center>>, w: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
         let selected = self.active;
         let mut bar = motion::track(row().gap_2(), "session-mark",
             selected + 1, motion::Mark::Tab, p).child(
@@ -1187,7 +1188,7 @@ impl Console {
                 s.focus_workspace(w, cx);
             },
         )));
-        let sessions = bar.child(chip.map(prism::feedback::slot).unwrap_or_else(spacer));
+        let sessions = bar.child(chip.map(island::slot).unwrap_or_else(spacer));
         let mut bar = row().occlude().gap_1().flex_shrink_0();
         if !self.offline.visible {
             if !self.zen {
@@ -1661,7 +1662,7 @@ impl Console {
         let blocked = trace && !running && (live.protected_bytes()>0 || live.confirm || self.offline.busy);
         let optics = prism::effective(settings::optics());
         let island_active = running && theme::prism_enabled() && optics.mode != 0 && optics.task_island
-            && self.regions.island.as_ref().and_then(|v|v.upgrade()).is_some_and(|v|v.read(cx).recording_tick(elapsed));
+            && self.regions.island.as_ref().and_then(|v|v.upgrade()).is_some_and(|v|v.read(cx).shows_recording());
         let clock = format!("{:02}:{:02}:{:02}", elapsed / 3600, elapsed / 60 % 60, elapsed % 60);
         let label = if stopping {
             "写入中".to_string()
@@ -1701,6 +1702,7 @@ impl Console {
                     }
                 }
                 s.clear_arm=None;
+                s.sync_island(cx);
                 cx.notify()
             })))
             .child(tool("record-settings",I::ChevronDown,"录制设置")
@@ -3027,6 +3029,7 @@ impl Console {
                                         sequence: false,
                                     })
                                 }
+                                s.sync_island(cx);
                                 cx.notify()
                             })),
                             valid && !tab.dirty_timer(cx), w, cx,
@@ -4305,10 +4308,14 @@ impl Render for Console {
         if scene.is_some() {
             // Keep one clock per session even while its tab isn't selected.
             for (idx,t) in self.tabs.iter().enumerate(){
-                let (view,changed) = prism::feedback::indicator(t.log.entity_id(), Self::tab_task(t, cx),
+                let (_,changed) = prism::feedback::indicator(t.log.entity_id(), Self::tab_task(t, cx),
                     optics, false, if t.trice.recording(){t.trice.elapsed()}else{t.log.read(cx).sim().recorder.as_ref().map_or(0,|r|r.elapsed())}, w, cx);
                 if idx==self.active && !self.offline.visible {
-                    if optics.task_island {self.regions.island=Some(view.downgrade()); chip=Some(view);}
+                    if optics.task_island {
+                        let view=island::create(self,optics,w,cx);
+                        self.regions.island=Some(view.downgrade());
+                        chip=Some(view);
+                    }
                     if changed && self.pane.is_some(){
                         let owner=cx.weak_entity();
                         w.on_next_frame(move |_,cx|{

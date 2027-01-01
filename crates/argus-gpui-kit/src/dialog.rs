@@ -459,7 +459,7 @@ pub fn folding(
     // unfolding eases to. Unknown before it is first laid out, which is in
     // the first frame of its first unfolding, all but closed anyway.
     let height = window
-        .use_keyed_state(SharedString::from(format!("{id}-height")), cx, |_, _| {
+        .use_keyed_state((ElementId::Name(id.clone()), "height"), cx, |_, _| {
             Rc::new(Cell::new(0f32))
         })
         .read(cx)

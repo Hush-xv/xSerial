@@ -19,7 +19,7 @@ impl OpenSelect {
         self.scroll.scroll_to_item(index);
     }
 
-    fn step(&mut self, key: &str, options: &[String]) {
+    fn step(&mut self, key: &str, options: &[SharedString]) {
         let last = options.len().saturating_sub(1);
         match key {
             "up" => self.activate(self.active.saturating_sub(1)),
@@ -112,17 +112,24 @@ impl RenderOnce for Picker {
                     return;
                 }
                 host.update(cx, |s, cx| {
+                    let reveal_from = s.open.as_ref()
+                        .filter(|o| o.leaving.is_some() && o.anchor == anchor
+                            && o.options.iter().map(|s| &**s).eq(options.iter().map(String::as_str)))
+                        .and_then(|o| widgets::rolled_from(o.reveal_from, o.opened, o.leaving, cx))
+                        .unwrap_or(0.);
                     s.open = Some(Opened {
                         anchor,
-                        options: options.clone(),
+                        // Rows and tooltips share the same text throughout the reveal and fade.
+                        options: options.iter().cloned().map(SharedString::from).collect(),
                         selected,
                         again,
                         width: options.iter().map(|label| {
-                            f32::from(widgets::text_width(label, px(settings::current().size()), w).ceil() + unit(64.))
+                            f32::from(widgets::text_width(label, px(settings::with_current(|a| a.size())), w).ceil() + unit(64.))
                         }).fold(width, f32::max),
                         palette,
                         pick: pick.clone(),
                         opened: Instant::now(),
+                        reveal_from,
                         leaving: None,
                     });
                     s.scroll = Default::default();
@@ -142,13 +149,14 @@ impl RenderOnce for Picker {
 }
 struct Opened {
     anchor: Bounds<Pixels>,
-    options: Vec<String>,
+    options: Vec<SharedString>,
     selected: usize,
     again: Option<usize>,
     width: f32,
     palette: Option<Palette>,
     pick: Pick,
     opened: Instant,
+    reveal_from: f32,
     leaving: Option<Instant>,
 }
 thread_local! {static HOSTS:RefCell<HashMap<WindowId,WeakEntity<OpenSelect>>>=RefCell::new(HashMap::new());}
@@ -241,7 +249,7 @@ impl Render for OpenSelect {
             return div().size_0().into_any_element();
         };
         let interactive = open.leaving.is_none();
-        let Some(shown) = widgets::rolled(open.opened, open.leaving, cx) else {
+        let Some(shown) = widgets::rolled_from(open.reveal_from, open.opened, open.leaving, cx) else {
             self.open = None;
             return div().size_0().into_any_element();
         };
@@ -321,15 +329,7 @@ impl Render for OpenSelect {
                     }),
             );
         }
-        let hidden = px(height * (1. - shown));
-        let panel = div()
-            .absolute()
-            .left(left)
-            .top(if up { top + hidden } else { top })
-            .w(width)
-            .h(px(height) - hidden)
-            .overflow_hidden()
-            .child(list.mt(if up { px(0.) } else { -hidden }))
+        let panel = motion::flyout(list, point(left, top), size(width, px(height)), up, shown)
             .when(interactive && scrolls && shown >= 1., |d| {
                 d.child(scrollbar::scrollbar(
                     "select-scroll",

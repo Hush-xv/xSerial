@@ -168,6 +168,20 @@ impl MetricCard<'_> {
             .children(footer)
     }
 }
+fn curve_point(bounds: Bounds<Pixels>, index: usize, count: usize, value: f32) -> Point<Pixels> {
+    let height = f32::from(bounds.size.height);
+    let width = f32::from(bounds.size.width);
+    let clamped = if value.is_finite() {
+        value.clamp(0., 1.)
+    } else {
+        0.
+    };
+    point(
+        bounds.origin.x + px(width * index as f32 / (count.max(2) - 1) as f32),
+        bounds.origin.y + px(height - 1. - (height - 2.) * clamped),
+    )
+}
+
 /// The main value's recent curve: an area under a line in the device's
 /// colour, and a pair's second rate as a fainter line.
 pub fn curve(curves: Vec<Vec<f32>>, color: Hsla) -> Div {
@@ -179,21 +193,14 @@ pub fn curve(curves: Vec<Vec<f32>>, color: Hsla) -> Div {
             canvas(
                 |_, _, _| {},
                 move |bounds, _, window, _| {
-                    let height = f32::from(bounds.size.height);
-                    let width = f32::from(bounds.size.width);
-                    let at = |index: usize, count: usize, value: f32| {
-                        point(
-                            bounds.origin.x + px(width * index as f32 / (count.max(2) - 1) as f32),
-                            bounds.origin.y + px(height - 1. - (height - 2.) * value.clamp(0., 1.)),
-                        )
-                    };
                     let line = |values: &[f32]| {
                         let mut stroke = PathBuilder::stroke(px(1.5));
                         for (index, value) in values.iter().enumerate() {
+                            let pt = curve_point(bounds, index, values.len(), *value);
                             if index == 0 {
-                                stroke.move_to(at(index, values.len(), *value));
+                                stroke.move_to(pt);
                             } else {
-                                stroke.line_to(at(index, values.len(), *value));
+                                stroke.line_to(pt);
                             }
                         }
                         stroke.build().ok()
@@ -210,7 +217,7 @@ pub fn curve(curves: Vec<Vec<f32>>, color: Hsla) -> Div {
                     let mut fill = PathBuilder::fill();
                     fill.move_to(point(bounds.origin.x, bounds.bottom()));
                     for (index, value) in first.iter().enumerate() {
-                        fill.line_to(at(index, first.len(), *value));
+                        fill.line_to(curve_point(bounds, index, first.len(), *value));
                     }
                     fill.line_to(point(bounds.right(), bounds.bottom()));
                     fill.close();
@@ -224,4 +231,21 @@ pub fn curve(curves: Vec<Vec<f32>>, color: Hsla) -> Div {
             )
             .size_full(),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::curve_point;
+    use gpui_kit::{Bounds, point, px, size};
+
+    #[test]
+    fn curve_point_maps_endpoints_and_clamps_out_of_range_and_non_finite_samples() {
+        let bounds = Bounds::new(point(px(10.), px(20.)), size(px(100.), px(42.)));
+        assert_eq!(curve_point(bounds, 0, 3, 0.0), point(px(10.), px(61.)));
+        assert_eq!(curve_point(bounds, 1, 3, 0.5), point(px(60.), px(41.)));
+        assert_eq!(curve_point(bounds, 2, 3, 1.0), point(px(110.), px(21.)));
+        assert_eq!(curve_point(bounds, 0, 1, -0.5), point(px(10.), px(61.)));
+        assert_eq!(curve_point(bounds, 2, 3, 2.5), point(px(110.), px(21.)));
+        assert_eq!(curve_point(bounds, 0, 3, f32::NAN), point(px(10.), px(61.)));
+    }
 }

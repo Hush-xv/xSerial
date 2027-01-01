@@ -4,6 +4,25 @@ The [Windows frame clock](../gpui_platform_windows/ARGUS-PATCHES.md) and [render
 
 The renderer unit test `only_windows_without_a_redirection_bitmap_need_the_compositor` checks window styles against supplied compositor states. [idle_frame_clock.rs](../../src-gpui/tests/idle_frame_clock.rs) exercises desktop visibility and redraw. Neither check stops DWM or measures handle growth during an outage. The upstream live test `compositor_loss` is excluded from Argus-GPUI.
 
+`ChartComposition::foreground` and `ChartComposition::foreground_overlay` in
+`src/chart_composition.rs` cache their surfaces by `(FrameKey, RECT)` rather
+than `FrameKey` alone (#1090). When a chart tree is detached and reinstalled on
+the same `FrameKey` after `grouped_foreground` turns on (or a software readout
+changes `Foreground::paint_bounds` between tight `ink` and 64-pixel-aligned
+`overlay_bounds`), both caches repaint for the new bounds and discard any
+same-key foreground-sampling backdrop scan instead of placing a tight-origin
+bitmap at the rounded overlay offset. `reinstalling_chart_tree_with_changed_foreground_bounds_repaints_overlay`
+in `src/scene_cache.rs` exercises the cold-start install, flat handoff, and
+same-key reinstall on WARP and verifies the repainted foreground pixels.
+
+`src/flip_check.rs` compares a small patch of a hardware back buffer before
+presentation and on its return after a complete rotation (#842). The two
+copies share one staging texture, mapped without waiting on a later draw.
+If the RGB pixels changed, `src/argus_renderer.rs` invalidates the retained
+scene and uses `src/composed_present.rs` to show clean frames on the same GPU.
+An HWND chain or a failed bitmap update requires restoring the entire back
+buffer after each flip. A device replacement starts a new check.
+
 `src/retained_frame.rs` can defer a large prefix repair's copy back to the cache during a hardware animation on the composition swap chain. The current buffer is fully drawn. Only the cached texture is missing the recorded rectangle, and its key stays invalid. `src/prefix_upload.rs` unions that rectangle with the next repair, including an unchanged or reverted scene. A partial frame, active chart tree, scrolling frame or suffix sampling the background requires an up-to-date prefix. Hardware readback tests compare two and three rotating buffers, a declined flip, reversal and idle frames with full paints. A hidden composition chain separately exercises interval-zero recovery with two simulated busy results.
 
 For large scenes, `src/prefix_upload.rs` filters the static draws against the repair scissor, then appends the complete suffix with rebased ranges. The compact upload leaves the full-scene revision invalid. A fully opaque first fill inside the scissor can supply its initial pixels. Unknown primitives take the complete path. When the scroll timer expires, `src/scroll_copy.rs` releases its scratch buffers and excess spare snapshots.
@@ -11,6 +30,8 @@ For large scenes, `src/prefix_upload.rs` filters the static draws against the re
 Wide R8 masks in `src/atlas_pages.rs` reuse empty pages with the same physical dimensions and format. Strips at most 128 texels tall share a 6 MiB allowance. Taller plots share 5 MiB. Each class requires a live mask of its own and expires empty pages at draw time after 560 ms. The original tile origin and filtering are preserved. Frame trace stages 25–28 separate tile allocation, upload and texture creation.
 
 After a wide repaint, `src/scene_cache.rs` can track up to four disjoint regions of changed ink for `src/retained_frame.rs`. With a matching cached surface, the renderer copies those regions into the prefix and propagates the changes to the rotating buffers. Unknown pixels keep the whole-frame fallback. Frame trace stages 22–24 report the restore decision, the handoff wait in microseconds and the planned base area.
+
+When a returning buffer needs more than four scissored repairs, `src/retained_frame.rs` checks the merged scissor from `src/frame_damage.rs` before skipping the animated suffix. Changes above and below an unchanged chart can span its pixels after merging. The original changes still determine what is reported to the swap chain.
 
 In `src/retained_frame.rs`, a scissored prefix repair overwrites the entire repair rectangle. `Damage::omit_repair` in `src/frame_damage.rs` excludes those pixels from the preceding copy of the old background. The repaired prefix still goes back to the cache and presentation damage includes the full change.
 
@@ -188,7 +209,7 @@ A tree's visuals outlive it. When a complete frame takes the tree's place for a 
 
 Full swap-chain redraws lazily acquire a depth buffer and draw the upstream opaque-rectangle prepass; the buffer is discarded and unbound when the redraw ends (`end_full_depth`), so dropping it on hiding frees it. Repairs, scrolling, composition surfaces and prefix/suffix passes draw just their selected batches in painter's order. Winding paths use the upstream tile pipeline, with curve and paint resources at t4/t5. Chart composition keeps its background and foreground at t2/t3. See `src/argus_renderer.rs`, `src/retained_frame.rs` and `src/argus_sprites.hlsl`.
 
-`use_full_depth` in `src/argus_renderer.rs` selects the prepass for path scenes with opaque rectangles and for scenes whose opaque rectangles after the first quad cover at least half the window in summed clipped area. Other full frames follow painter's order, saving the full-size depth allocation and the extra pass.
+`use_full_depth` in `src/argus_renderer.rs` selects the prepass for path scenes with opaque rectangles and for scenes whose opaque rectangles after the first quad cover at least half the window in summed clipped area. In a scene without paths, a rectangle that reaches that threshold by itself counts only if its clipped area overlaps an earlier quad. This keeps a large card below the toolbar on a transparent window from allocating a depth buffer just to paint its own background. Other full frames follow painter's order, saving the full-size depth allocation and the extra pass.
 
 For list scrolls and page slides, `src/scroll_canvas.rs` treats the rows or columns inside one clip as a circular buffer. The back buffer still receives the moved pixels. Advancing the offset leaves those pixels in place in the saved texture, so only the repainted regions need copying back. Repairs read through the same mapping, including after a reversal. A change of axis or clip while the offset is nonzero, or a diagonal move, writes all changed rectangles. A write covering the whole old clip resets the mapping, as does a whole-frame copy. The copy counters include both transfer directions. The flip tests in `src/scene_cache.rs` check the pixels and copy volume across reversals and axis changes.
 

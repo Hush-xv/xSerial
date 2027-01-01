@@ -1,5 +1,6 @@
 //! xSerial's settings search terms, draft reset and numeric inputs.
 use super::*;
+pub(super) const LOCATE_DURATION: Duration = Duration::from_millis(1800);
 pub(super) const ICONS: [I; 10] = [
     I::Palette,
     I::Sparkles,
@@ -208,7 +209,19 @@ impl Settings {
     pub(super) fn locate(&mut self, id: usize, w: &mut Window, cx: &mut Context<Self>) {
         self.clear_query(w, cx);
         self.change_page(ITEMS[id].1, cx);
-        self.located = Some((id, Instant::now()));
+        let marker = (id, Instant::now());
+        self.located = Some(marker);
+        // A stationary highlight needs one expiry wakeup, even if motion is
+        // disabled midway. Never clear a newer result from an older timer.
+        cx.spawn(async move |weak, cx| {
+            cx.background_executor().timer(LOCATE_DURATION).await;
+            let _ = weak.update(cx, |s, cx| {
+                if s.located == Some(marker) {
+                    s.located = None;
+                    cx.notify();
+                }
+            });
+        }).detach();
         self.rail.reveal = Some(id);
         self.rail.saved_offset = None;
     }

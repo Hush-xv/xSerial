@@ -72,10 +72,6 @@ pub(in crate::desktop::ui) struct Chip {
     scheduled: bool,
 }
 impl Chip {
-    pub(in crate::desktop::ui) fn recording_tick(&self, seconds: u64) -> bool {
-        self.recording.set(seconds);
-        self.shows_recording()
-    }
     fn shows_recording(&self) -> bool {
         self.width >= 154. && self.since.iter().position(Option::is_some) == Some(3)
     }
@@ -299,33 +295,8 @@ impl Render for Chip {
             .left(px(self.shift))
             .top(px(-3. * fade - if active { 6. * (1. - appear) } else { 0. }))
             .h(px(32.))
-            .paint_transform(LiveTransformValue::zoom(zoom, 1.))
-            .rounded_full()
-            .bg(linear_gradient(
-                112.,
-                linear_color_stop(p.panel.blend(signal.opacity(0.12)), 0.),
-                linear_color_stop(p.panel, 0.7),
-            ))
-            .shadow(vec![
-                BoxShadow {
-                    inset: true,
-                    color: hsla(0., 0., 1., 0.082),
-                    offset: point(px(0.), px(1.)),
-                    blur_radius: px(0.),
-                    spread_radius: px(0.),
-                },
-                BoxShadow {
-                    inset: false,
-                    color: hsla(0., 0., 0., 0.33),
-                    offset: point(px(0.), px(4.)),
-                    blur_radius: px(13.),
-                    spread_radius: px(-5.),
-                },
-            ])
-            .border_1()
-            .border_color(p.edge.blend(signal.opacity(0.34)))
-            .text_size(px(12.))
-            .text_color(p.ink);
+            .paint_transform(LiveTransformValue::zoom(zoom, 1.));
+        chip = shell(chip, p, signal);
         if let Some((kind, winter)) = self.avatar
             && self.width >= 288.
         {
@@ -339,24 +310,7 @@ impl Render for Chip {
             chip = chip.child(img(image).relative().top(px(-hop)).size(px(16.)));
         }
         if active && self.width >= 128. {
-            let mut bars = div().flex().items_center().gap(px(2.));
-            for (i, h) in [7., 12., 14., 11., 6.].into_iter().enumerate() {
-                let gain = if moving {
-                    let t = ((elapsed.as_secs_f32() + [0.33, 0.78, 0., 0.48, 0.18][i]) / 0.94)
-                        .rem_euclid(2.);
-                    let t = t.min(2. - t);
-                    let (a, b, u) = if t < 0.45 {
-                        (0.4, 1., t / 0.45)
-                    } else {
-                        (1., 0.56, (t - 0.45) / 0.55)
-                    };
-                    a + (b - a) * prism_core::motion::bezier(u, [0.42, 0., 0.58, 1.])
-                } else {
-                    1.
-                };
-                bars = bars.child(div().w(px(2.)).h(px(h * gain)).rounded_full().bg(signal));
-            }
-            chip = chip.child(bars);
+            chip = chip.child(super::super::island::preview_glyph(index, if moving { elapsed.as_secs_f32() } else { 0. },signal));
         }
         let t = if index == 3 && active && !self.preview {
             self.recording.get()
@@ -409,4 +363,34 @@ impl Render for Chip {
         })
         .into_any_element()
     }
+}
+
+pub(in crate::desktop::ui) fn shell(chip:Div,p:Palette,signal:Hsla)->Div {
+    chip
+            .rounded_full()
+            .bg(linear_gradient(
+                112.,
+                linear_color_stop(p.panel.blend(signal.opacity(0.12)), 0.),
+                linear_color_stop(p.panel, 0.7),
+            ))
+            .shadow(vec![
+                BoxShadow {
+                    inset: true,
+                    color: hsla(0., 0., 1., 0.082),
+                    offset: point(px(0.), px(1.)),
+                    blur_radius: px(0.),
+                    spread_radius: px(0.),
+                },
+                BoxShadow {
+                    inset: false,
+                    color: hsla(0., 0., 0., 0.33),
+                    offset: point(px(0.), px(4.)),
+                    blur_radius: px(13.),
+                    spread_radius: px(-5.),
+                },
+            ])
+            .border_1()
+            .border_color(p.edge.blend(signal.opacity(0.34)))
+            .text_size(px(12.))
+            .text_color(p.ink)
 }

@@ -96,9 +96,13 @@ impl Element for Physical {
 /// left, where the interface is its mirror image, "left" goes forward
 /// (toward a submenu, a wider pane on the right) and "right" back.
 pub fn logical_key(key: &str) -> &str {
+    logical_key_in(key, gpui_kit::gpui::is_right_to_left_interface())
+}
+
+fn logical_key_in(key: &str, right_to_left: bool) -> &str {
     match key {
-        "left" if gpui_kit::gpui::is_right_to_left_interface() => "right",
-        "right" if gpui_kit::gpui::is_right_to_left_interface() => "left",
+        "left" if right_to_left => "right",
+        "right" if right_to_left => "left",
         other => other,
     }
 }
@@ -107,9 +111,36 @@ pub fn logical_key(key: &str) -> &str {
 /// left-to-right interface runs: right to left, negated, so that a move
 /// toward the end of the line grows it there too.
 pub fn logical_x(x: Pixels) -> f32 {
-    if gpui_kit::gpui::is_right_to_left_interface() {
+    logical_x_in(x, gpui_kit::gpui::is_right_to_left_interface())
+}
+
+fn logical_x_in(x: Pixels, right_to_left: bool) -> f32 {
+    if right_to_left {
         -f32::from(x)
     } else {
         f32::from(x)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{logical_key_in, logical_x_in};
+    use gpui_kit::px;
+
+    #[test]
+    fn logical_key_swaps_horizontal_arrows_only_in_rtl() {
+        assert_eq!(logical_key_in("left", false), "left");
+        assert_eq!(logical_key_in("right", false), "right");
+        assert_eq!(logical_key_in("left", true), "right");
+        assert_eq!(logical_key_in("right", true), "left");
+        assert_eq!(logical_key_in("up", true), "up");
+        assert_eq!(logical_key_in("enter", true), "enter");
+    }
+
+    #[test]
+    fn logical_x_negates_coordinates_in_rtl() {
+        assert_eq!(logical_x_in(px(12.5), false), 12.5);
+        assert_eq!(logical_x_in(px(12.5), true), -12.5);
+        assert_eq!(logical_x_in(px(-4.0), true), 4.0);
     }
 }

@@ -169,6 +169,10 @@ pub(super) fn text_width(text: &str, size: Pixels, window: &Window) -> Pixels {
 
 // Reasonix frontend/widgets.rs. An interrupted opening retracts from its current extent.
 pub(super) fn rolled(opened: Instant, leaving: Option<Instant>, cx: &App) -> Option<f32> {
+    rolled_from(0., opened, leaving, cx)
+}
+
+pub(super) fn rolled_from(from: f32, opened: Instant, leaving: Option<Instant>, cx: &App) -> Option<f32> {
     if !motion::enabled(cx) {
         return leaving.is_none().then_some(1.);
     }
@@ -184,7 +188,7 @@ pub(super) fn rolled(opened: Instant, leaving: Option<Instant>, cx: &App) -> Opt
         theme::ease_out((elapsed / 0.167).min(1.))
     };
     let left = leaving.map_or(1., |at| 1. - at.elapsed().as_secs_f32() / 0.083);
-    (left > 0.).then_some(shown * left)
+    (left > 0.).then_some((from + (1. - from) * shown) * left)
 }
 struct SuppressedTip;
 impl Render for SuppressedTip {

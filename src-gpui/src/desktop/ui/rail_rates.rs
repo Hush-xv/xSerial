@@ -172,7 +172,7 @@ impl Console {
         let hover = cursor.read(cx).get();
         let sim = session.read(cx).sim();
         let rates = &sim.monitor.live_rates;
-        let now = if sim.connected && settings::motion_enabled() {
+        let now = if sim.connected && motion::enabled(cx) {
             Instant::now()
         } else {
             rates.data.back().map_or_else(Instant::now, |s| s.end)
@@ -268,7 +268,7 @@ impl Console {
                                 if hover.is_none()
                                     && sim.connected
                                     && rates.moving(now)
-                                    && settings::motion_enabled()
+                                    && motion::enabled(cx)
                                     && strip.paint(log.entity_id(), b, rates, i, now, color, w)
                                 {
                                     return;

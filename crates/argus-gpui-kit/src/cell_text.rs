@@ -350,13 +350,13 @@ impl Element for CachedInlineText {
             window.report_a11y_text(&self.text, bounds);
             layout.text_layout.audit(&self.text, window);
         }
-        window.with_text_style(style.text_style().cloned(), |window| {
-            window.with_content_mask(style.overflow_mask(bounds, window.rem_size()), |window| {
-                if let Some(prepainted) = self.prepainted.take() {
+        if let Some(prepainted) = self.prepainted.take() {
+            window.with_text_style(style.text_style().cloned(), |window| {
+                window.with_content_mask(style.overflow_mask(bounds, window.rem_size()), |window| {
                     prepainted(bounds, window, cx);
-                }
-            })
-        })
+                })
+            });
+        }
     }
 
     fn paint(
@@ -677,18 +677,18 @@ impl CellText {
         let room = (width - 2. * padding).max(0.);
         self.key.max_width = self.paint.truncate.then(|| px(room / scale));
         let key = &self.key;
-        let cached = {
+        let (cached, pool_line_height) = {
             let mut pool = self.pool.0.borrow_mut();
             pool.sync_metrics(scale, rem_size);
-            pool.get(key)
+            (pool.get(key), pool.line_height)
         };
         let (shape, align) = if let Some(shape) = cached {
-            let align = self.align.unwrap_or_else(|| window.text_style().text_align);
+            let align = self.align.unwrap_or_else(|| window.text_align());
             (shape, align)
         } else {
             let style = TextStyleRefinement {
                 font_size: Some(key.font_size.into()),
-                line_height: self.pool.0.borrow().line_height,
+                line_height: pool_line_height,
                 color: key.color,
                 font_family: key.font_family.clone(),
                 text_align: self.align,

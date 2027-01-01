@@ -38,25 +38,18 @@ fn fraction(elapsed: Duration, length: Duration) -> f32 {
     (elapsed.as_secs_f32() / length.as_secs_f32()).clamp(0., 1.)
 }
 
-/// The surface `entered` after its first visible frame and, while it leaves,
-/// `left` after it began to. A dialog closed while still coming in recedes
-/// from where its entrance had got to.
-pub(super) fn pose(entered: Duration, left: Option<Duration>) -> Pose {
-    let entered = entered.saturating_sub(left.unwrap_or_default());
-    let mut scale = 1. - (1. - SMALL) * (1. - settle(fraction(entered, ENTER_SCALE)));
-    let mut opacity = fraction(entered, ENTER_FADE);
-    let mut settled = entered >= ENTER_SCALE;
-    let mut gone = false;
-    if let Some(left) = left {
-        scale -= (scale - SMALL) * settle(fraction(left, EXIT_SCALE));
-        opacity *= 1. - fraction(left, EXIT_FADE);
-        settled = false;
-        gone = left >= EXIT_FADE;
-    }
+fn pose(from: LiveTransformValue, elapsed: Duration, leaving: bool) -> Pose {
+    let (zoom, alpha, scale_time, fade_time) = if leaving {
+        (SMALL, 0., EXIT_SCALE, EXIT_FADE)
+    } else {
+        (1., 1., ENTER_SCALE, ENTER_FADE)
+    };
+    let scale = from.scale_x + (zoom - from.scale_x) * settle(fraction(elapsed, scale_time));
+    let opacity = from.opacity + (alpha - from.opacity) * fraction(elapsed, fade_time);
     Pose {
         value: LiveTransformValue::zoom(scale, opacity),
-        settled,
-        gone,
+        settled: !leaving && elapsed >= scale_time,
+        gone: leaving && elapsed >= fade_time,
     }
 }
 
@@ -64,7 +57,8 @@ use super::*;
 struct State<T> {
     last: Option<T>,
     start: Instant,
-    leaving: Option<Instant>,
+    from: LiveTransformValue,
+    leaving: bool,
 }
 /// Retain only the dialog draft for its final frames. Release business state
 /// immediately, and shield the retiring surface from further clicks.
@@ -79,26 +73,32 @@ pub(super) fn layer<C: 'static, T: Clone + 'static>(
     let state = w.use_keyed_state(key, cx, |_, _| State::<T> {
         last: None,
         start: now,
-        leaving: None,
+        from: LiveTransformValue::zoom(SMALL, 0.),
+        leaving: false,
     });
     if current.is_none() && state.read(cx).last.is_none() {
         return None;
     }
     let enabled = motion::enabled(cx);
     let (draft, frame) = state.update(cx, |s, _| {
-        if let Some(value) = current {
-            if s.last.is_none() || s.leaving.take().is_some() {
-                s.start = now
-            }
-            s.leaving = None;
-            s.last = Some(value.clone());
-        } else if s.last.is_some() {
-            s.leaving.get_or_insert(now);
+        let leaving = current.is_none();
+        if s.last.is_none() || s.leaving != leaving {
+            // Sample both channels on every reversal, including reopen during dismissal.
+            s.from = if s.last.is_none() {
+                LiveTransformValue::zoom(SMALL, 0.)
+            } else {
+                pose(s.from, now.duration_since(s.start), s.leaving).value
+            };
+            s.leaving = leaving;
+            s.start = now;
         }
-        let frame = pose(
-            now.duration_since(s.start),
-            s.leaving.map(|t| now.duration_since(t)),
-        );
+        if let Some(value) = current {
+            s.last = Some(value.clone());
+        }
+        if !enabled {
+            s.from = LiveTransformValue::default();
+        }
+        let frame = pose(s.from, now.duration_since(s.start), leaving);
         if frame.gone || (!enabled && current.is_none()) {
             s.last = None;
         }

@@ -9,7 +9,7 @@ const ROW: f32 = 30.;
 type Invoke = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 #[derive(Default)]
 pub(super) struct MenuItem {
-    label: String,
+    label: SharedString,
     target: Option<(EntityId, usize)>,
     handler: Option<std::any::TypeId>,
     shortcut: Option<String>,
@@ -24,7 +24,7 @@ pub(super) struct MenuItem {
 impl MenuItem {
     pub(super) fn new(label: impl ToString) -> Self {
         Self {
-            label: label.to_string(),
+            label: label.to_string().into(),
             ..Default::default()
         }
     }
@@ -91,6 +91,14 @@ pub(super) struct MenuTrigger {
     trigger: Button,
     anchor: Anchor,
     build: Rc<Builder>,
+    fixed_options: bool,
+}
+impl MenuTrigger {
+    // Only for builders whose labels, checks and callbacks are captured by value.
+    pub(super) fn fixed_options(mut self) -> Self {
+        self.fixed_options = true;
+        self
+    }
 }
 impl RenderOnce for MenuTrigger {
     fn render(mut self, w: &mut Window, cx: &mut App) -> impl IntoElement {
@@ -100,6 +108,7 @@ impl RenderOnce for MenuTrigger {
         let bounds_prepaint = bounds.clone();
         let anchor = self.anchor;
         let build = self.build;
+        let fixed_options = self.fixed_options;
         let key_click = key;
         let button = self.trigger.selected(is_open).on_click(move |e, w, cx| {
             let origin = if let Some(b) = bounds.get() {
@@ -111,7 +120,7 @@ impl RenderOnce for MenuTrigger {
                 e.position()
             };
             open_for(origin, anchor, Some(key_click.clone()), &*build, w, cx);
-            if let Some(h) = get(w) {
+            if !fixed_options && let Some(h) = get(w) {
                 h.update(cx, |s, _| {
                     if !s.items.is_empty() && !s.items.iter().any(|i| i.stay) {
                         s.source = Some(build.clone())
@@ -148,6 +157,7 @@ impl DropdownMenu for Button {
             trigger: self,
             anchor: a,
             build: Rc::new(f),
+            fixed_options: false,
         }
     }
 }
@@ -217,6 +227,8 @@ pub(super) fn host(w: &mut Window, cx: &mut App) -> Div {
         Host {
             focus,
             opened: Instant::now(),
+            reveal_from: 0.,
+            measured: None,
             sub_opened: Instant::now(),
             leaving: None,
             prev: None,
@@ -240,6 +252,8 @@ type CleanupFn = Box<dyn FnOnce(&mut App)>;
 pub(super) struct Host {
     focus: FocusHandle,
     opened: Instant,
+    reveal_from: f32,
+    measured: Option<PanelMeasure>,
     sub_opened: Instant,
     leaving: Option<(Instant, Vec<MenuItem>)>,
     prev: Option<FocusHandle>,
@@ -291,6 +305,10 @@ fn open_for(
             if items.is_empty() {
                 return;
             }
+            s.reveal_from = s.leaving.as_ref()
+                .filter(|_| trigger.is_some() && s.trigger == trigger)
+                .and_then(|(at, _)| widgets::rolled_from(s.reveal_from, s.opened, Some(*at), cx))
+                .unwrap_or(0.);
             s.leaving = None;
             s.opened = Instant::now();
             s.selected = enabled(&items)
@@ -300,23 +318,33 @@ fn open_for(
             s.scroll = Default::default();
             s.scroll.scroll_to_item(s.selected);
             s.at = at;
-            if a == Anchor::TopRight {
-                s.at.x = (at.x - measure(&items, w).width).max(px(MARGIN))
-            }
+            s.measured = None;
             s.trigger = trigger;
             s.items = items;
+            if a == Anchor::TopRight {
+                s.at.x = (at.x - s.panel_size(w).width).max(px(MARGIN))
+            }
             s.prev = w.focused(cx);
             s.focus.focus(w, cx);
             cx.notify()
         })
     }
 }
+struct PanelMeasure {
+    viewport: Size<Pixels>,
+    dpi: f32,
+    font: Font,
+    size: f32,
+    bounds: Size<Pixels>,
+}
+
 fn measure(items: &[MenuItem], w: &Window) -> Size<Pixels> {
+    let label_size = px(settings::with_current(|a| a.size()));
     let char_w = |s: &str, size: Pixels| f32::from(widgets::text_width(s, size, w).ceil());
     let width = items
         .iter()
         .map(|i| {
-            let label = char_w(&i.label, px(settings::current().size()));
+            let label = char_w(&i.label, label_size);
             let sc = i
                 .shortcut
                 .as_deref()
@@ -333,10 +361,27 @@ fn height(i: &MenuItem) -> f32 {
     if i.separator {
         9.
     } else {
-        ROW.max(settings::current().size() + 10.)
+        ROW.max(settings::with_current(|a| a.size()) + 10.)
     }
 }
 impl Host {
+    // Rebuild actions and checked state on each render, but shape labels
+    // only once per opening. The retiring panel retains the same rows.
+    fn panel_size(&mut self, w: &Window) -> Size<Pixels> {
+        let viewport = w.viewport_size();
+        let dpi = w.scale_factor();
+        let (font, size) = settings::with_current(|a| (a.face(false), a.size()));
+        if let Some(m) = &self.measured
+            && m.viewport == viewport && m.dpi == dpi && m.font == font && m.size == size
+        {
+            return m.bounds;
+        }
+        let rows = self.leaving.as_ref().map_or(&self.items, |(_, rows)| rows);
+        let bounds = measure(rows, w);
+        self.measured = Some(PanelMeasure { viewport, dpi, font, size, bounds });
+        bounds
+    }
+
     fn release(&mut self, cx: &mut App) {
         if let Some(f) = self.cleanup.take() {
             f(cx)
@@ -347,7 +392,6 @@ impl Host {
             return;
         }
         self.source = None;
-        self.trigger = None;
         // Detach all handlers immediately. Only inert row labels survive retraction.
         if motion::enabled(cx) {
             for item in &mut self.items {
@@ -356,6 +400,7 @@ impl Host {
             }
             self.leaving = Some((Instant::now(), std::mem::take(&mut self.items)));
         } else {
+            self.trigger = None;
             self.items.clear()
         }
         self.child = None;
@@ -506,10 +551,10 @@ impl Host {
             .border_1()
             .border_color(p.edge)
             .p(px(4.))
+            .overflow_y_scroll()
+            .track_scroll(if sub { &self.subscroll } else { &self.scroll })
             .when(self.leaving.is_none(), |d| {
                 d.occlude()
-                    .overflow_y_scroll()
-                    .track_scroll(if sub { &self.subscroll } else { &self.scroll })
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
             });
@@ -589,19 +634,7 @@ impl Host {
             body = body.child(line);
         }
         let up = at.y < self.at.y - px(1.) && !sub;
-        let hidden = bounds.height * (1. - shown);
-        if shown >= 1. {
-            return body.left(at.x).top(at.y).into_any_element();
-        }
-        div()
-            .absolute()
-            .left(at.x)
-            .top(if up { at.y + hidden } else { at.y })
-            .w(bounds.width)
-            .h(bounds.height - hidden)
-            .overflow_hidden()
-            .child(body.top(if up { px(0.) } else { -hidden }))
-            .into_any_element()
+        motion::flyout(body, at, bounds, up, shown).into_any_element()
     }
 }
 impl Render for Host {
@@ -609,16 +642,17 @@ impl Render for Host {
         if self.items.is_empty() && self.leaving.is_none() {
             return div().size_0().into_any_element();
         }
-        let Some(shown) = widgets::rolled(self.opened, self.leaving.as_ref().map(|l| l.0), cx)
+        let Some(shown) = widgets::rolled_from(self.reveal_from, self.opened, self.leaving.as_ref().map(|l| l.0), cx)
         else {
             self.leaving = None;
+            self.trigger = None;
             return div().size_0().into_any_element();
         };
         if shown < 1. {
             w.request_animation_frame()
         }
-        if let Some((_, rows)) = &self.leaving {
-            let sz = measure(rows, w);
+        if self.leaving.is_some() {
+            let sz = self.panel_size(w);
             let at = menu_origin_in(self.at, sz, w.viewport_size(), false);
             return deferred(self.panel(false, at, sz, shown, cx))
                 .with_priority(8)
@@ -631,18 +665,23 @@ impl Render for Host {
                 self.close(true, w, cx);
                 return div().size_0().into_any_element();
             }
+            if self.items.iter().zip(&fresh).any(|(a, b)| a.shortcut != b.shortcut) {
+                self.measured = None;
+            }
             self.items = fresh;
         }
         let vp = w.viewport_size();
-        let sz = measure(&self.items, w);
+        let sz = self.panel_size(w);
         let at = menu_origin_in(self.at, sz, vp, false);
         let children = &self.items[self.selected].children;
-        let sub = measure(children, w);
-        let top = self.items[..self.selected].iter().map(height).sum::<f32>()
-            + f32::from(self.scroll.offset().y)
-            + 5.;
-        let pos = submenu_origin_in(at, sz, top, sub, vp, false);
-        let left = !children.is_empty() && pos.x < at.x;
+        let submenu = (!children.is_empty()).then(|| {
+            let sub = measure(children, w);
+            let top = self.items[..self.selected].iter().map(height).sum::<f32>()
+                + f32::from(self.scroll.offset().y)
+                + 5.;
+            (submenu_origin_in(at, sz, top, sub, vp, false), sub)
+        });
+        let left = submenu.is_some_and(|(pos, _)| pos.x < at.x);
         let body = div()
             .absolute()
             .top_0()
@@ -667,7 +706,7 @@ impl Render for Host {
                 }),
             )
             .child(self.panel(false, at, sz, shown, cx))
-            .when(self.child.is_some(), |d| {
+            .when_some(submenu.filter(|_| self.child.is_some()), |d, (pos, sub)| {
                 let opacity = widgets::rolled(self.sub_opened, None, cx).unwrap_or(1.);
                 if opacity < 1. { w.request_animation_frame(); }
                 d.child(self.panel(true, pos, sub, opacity, cx))

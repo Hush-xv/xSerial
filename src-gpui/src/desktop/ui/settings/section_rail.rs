@@ -256,6 +256,7 @@ impl SectionRail {
             .max(-handle.max_offset().y)
             .min(px(0.));
         if !motion::enabled(cx) {
+            self.glide = None;
             handle.set_offset(point(px(0.), target));
         } else {
             self.glide = Some((handle.offset().y, target, Instant::now()));
@@ -531,7 +532,7 @@ impl Settings {
             gpui_kit::base::motion::transition(
                 format!("{page}-nav-mark"),
                 selected as f32 * 38.,
-                fluent(250, theme::ease_move),
+                motion::moving(250),
                 window,
                 cx,
             )

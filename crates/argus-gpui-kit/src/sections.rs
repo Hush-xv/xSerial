@@ -351,7 +351,7 @@ impl Navigation {
         } = self;
         let p = style.colors;
         let mark = gpui_kit::base::motion::transition(
-            format!("{page}-nav-mark"),
+            (page, "nav-mark"),
             selected as f32 * 38.,
             theme::fluent(250, theme::ease_move),
             window,

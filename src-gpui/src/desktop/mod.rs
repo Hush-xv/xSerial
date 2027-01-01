@@ -1365,6 +1365,7 @@ impl Console {
                                     .update(cx, |l, cx| l.simulate_second(foreground && !status_only, cx));
                             }
                         }
+                        if refresh_status { this.sync_island(cx); }
                         if this.joint.running() {
                             this.pump_joint(refresh_status, cx);
                         }
@@ -2028,6 +2029,7 @@ impl Console {
     }
     fn keys(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
         if crate::desktop::ui::menus::active(w,cx){return}
+        if !self.exit_dialog && !self.exiting && self.island_key(e,w,cx){return}
         let key = e.keystroke.key.as_str();
         if key == "escape" && cx.stop_active_drag(w) { cx.stop_propagation(); return; }
         if self.exit_dialog || self.exiting {

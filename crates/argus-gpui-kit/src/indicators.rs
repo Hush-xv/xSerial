@@ -43,7 +43,15 @@ fn remember(
     drawn: Option<Drawn>,
 ) -> impl Fn(Bounds<Pixels>, &mut Window, &mut App) + 'static {
     move |bounds, window, cx| {
-        let previous = anchors.borrow_mut().insert(key.clone(), bounds);
+        let previous = {
+            let mut map = anchors.borrow_mut();
+            if let Some(slot) = map.get_mut(&key) {
+                Some(std::mem::replace(slot, bounds))
+            } else {
+                map.insert(key.clone(), bounds);
+                None
+            }
+        };
         if previous == Some(bounds) {
             return;
         }
