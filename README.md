@@ -212,8 +212,6 @@ xSerial/
 
 ## 更多文档
 
-- [自动化与二进制协议使用指南](docs/serial-automation.md) — 虚拟对连、智能序列、自动应答、协议工作区与条件触发
-- [多会话联调指南](docs/serial-joint.md) — TCP、UDP、受限桥接、批量脚本与时间轴对比
 - [离线构建与打包说明](packaging/BUILD.txt) — 离线分发包构建与校验流程
 - [版本更新日志](docs/CHANGELOG.md) — 各版本发布说明与架构演进记录
 

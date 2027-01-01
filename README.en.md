@@ -200,8 +200,6 @@ Binaries are written to `target\release\xserial.exe` and `target\release\xserial
 
 ## Documentation
 
-- [Automation & Binary Protocol Guide (ZH)](docs/serial-automation.md) — Virtual loopback, smart sequences, auto-reply, protocol workspace & triggers
-- [Multi-Session Lab Guide (ZH)](docs/serial-joint.md) — TCP, UDP, guarded bridging, batch scripts & timeline diffing
 - [Offline Build & Packaging (ZH)](packaging/BUILD.txt) — Offline release packaging and checksum verification
 - [Changelog (ZH)](docs/CHANGELOG.md) — Release notes and architectural evolution
 

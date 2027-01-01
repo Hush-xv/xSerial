@@ -4,11 +4,16 @@
 
 在已准备好 MSVC、Windows SDK、Rust、Cargo 缓存和 Python 3.11+ 的 Git 工程中运行 `python -I -B packaging/build.py`。脚本离线构建，校验资源和依赖，生成全新目录 `target/distribution/xSerial-日期-时间`，包含程序包、对应源码包和 SHA256 清单。两份 ZIP 一同保留。
 
-分发预设固定在 `packaging/preset.json`。请勿从使用过的目录重新压缩。极光视频与预览图位于 `resources/assets/spectrum`，更新时同步核对媒体校验值、许可、依赖清单和 `packaging/inputs.json`。构建说明见 [BUILD.txt](packaging/BUILD.txt)。
+分发预设固定在 `packaging/preset.json`。请勿从使用过的目录重新压缩。极光视频与预览图位于 `resources/assets/spectrum`，更新时同步核对媒体校验值、许可、依赖清单和 `packaging/inputs.json`。构建说明见 [BUILD.txt](../packaging/BUILD.txt)。
 
-[自动化与二进制协议使用指南](docs/serial-automation.md) · 虚拟对连、智能序列、自动应答、协议工作区、报文关联、条件触发与离线曲线
+## v0.1.0-rc.4 (2027-01-01)
 
-[多会话联调指南](docs/serial-joint.md) · TCP、UDP、受限桥接、批量脚本、逐步报告与时间轴对比
+- 支持在主日志区打开 LOG、TXT、CSV、TRP 和 XLOG，按时间轴拖动、倍速回放，并从日志字段添加多条曲线。
+- 实时和离线分析共用数值趋势面板，改善同名字段区分、时间精度、断点显示和筛选后的定位。
+- 修复 Trice 解码、串口传输、文件保存和异常恢复中的数据一致性问题。
+- 更新 GPUI 渲染和桌面组件，改进多任务状态提示与菜单动画。高刷新率下仍可能偶发长帧。
+
+Windows x64 预发行版。请解压到独立的可写目录，保留原版本和配置备份。
 
 ## v0.1.0-rc.3 (2026-12-31)
 
