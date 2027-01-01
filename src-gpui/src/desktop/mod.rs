@@ -359,15 +359,16 @@ impl Tab {
         };
         cx.notify();
     }
+    fn terminal_available(&self, cx: &App) -> bool {
+        self.term.active && self.timer.is_none() && self.send_available(cx)
+    }
+
+    fn ready_for_task(&self, cx: &App) -> bool {
+        self.term.tx.is_empty() && self.ready(cx)
+    }
+
     pub(super) fn can_pump_terminal(&self, cx: &App) -> bool {
-        if !self.term.active || self.term.tx.is_empty()
-            || !self.log.read(cx).sim().connected
-            || self.opts.file.running
-            || self.serial.stopping
-        {
-            return false;
-        }
-        self.serial.kind == ports::Kind::Demo || self.ready(cx)
+        !self.term.tx.is_empty() && self.serial.pending.is_none() && self.terminal_available(cx)
     }
     pub(super) fn pump_terminal(&mut self, now: Instant, cx: &mut Context<Console>) {
         if !self.can_pump_terminal(cx) {
@@ -1684,39 +1685,16 @@ impl Console {
             if !tab.term.active {
                 return;
             }
-            let connected = tab.log.read(cx).sim().connected;
-            if !connected || tab.opts.file.running || tab.serial.stopping
-                || tab.automation.active() || tab.relay.is_some()
-            {
-                let msg = if !connected {
-                    "串口未连接 · 请先打开串口"
-                } else if tab.opts.file.running {
-                    "文件发送中 · 暂停终端输入"
-                } else if tab.serial.stopping {
-                    "正在断开串口…"
-                } else {
-                    "端口忙 · 请先停止自动化或桥接"
-                };
-                tab.term.view.update(cx, |v, cx| {
-                    v.set_status(msg.into());
-                    cx.notify();
-                });
-                s.regions.batch(cx);
-                cx.notify();
-                return;
-            }
-            let queued = match ev {
-                ui::terminal::TerminalEvent::SendImmediate(bytes) => tab.term.tx.push_immediate(bytes.clone()),
-                ui::terminal::TerminalEvent::SendPaste { lines, bracketed } => {
-                    let delay = tab.term.view.read(cx).cfg.paste_line_delay_ms;
-                    tab.term.tx.push_paste(lines.clone(), delay, *bracketed)
-                }
-                ui::terminal::TerminalEvent::UrgentCtrlC => {
-                    tab.term.tx.cancel_paste(true);
-                    Ok(())
-                }
-                ui::terminal::TerminalEvent::ExportText
-                | ui::terminal::TerminalEvent::StatusChanged => return,
+            let delay = tab.term.view.read(cx).cfg.paste_line_delay_ms;
+            let queued = if !tab.log.read(cx).sim().connected {
+                Err("串口未连接 · 请先打开串口")
+            } else if tab.serial.stopping {
+                Err("正在断开串口…")
+            } else if tab.opts.file.running {
+                Err("文件发送中 · 暂停终端输入")
+            } else {
+                let available = tab.terminal_available(cx);
+                tab.term.tx.input(ev, delay, available)
             };
             if let Err(msg) = queued {
                 tab.term.status(msg.into(), cx);

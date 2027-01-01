@@ -168,7 +168,8 @@ impl ClockTracker {
                     } else {
                         (raw.wrapping_sub(prev), 0x8000_0000u32)
                     };
-                    if delta == 0 || delta >= half {
+                    // Several frames can share a coarse device tick.
+                    if delta >= half {
                         // Backward jump or MCU reset: start a fresh monotonic segment
                         // anchored at `>= last_time` so History stays sorted.
                         self.anchor = Some((base_at, base_ms));
@@ -299,6 +300,7 @@ pub struct Decoder {
     positions: Vec<u64>,
     decoded: Vec<u8>,
     slip_esc: bool,
+    skipping_oversize: bool,
     pub stats: Stats,
 }
 #[derive(Clone, Default)]
@@ -436,6 +438,7 @@ impl Decoder {
                 positions: vec![],
                 decoded: vec![],
                 slip_esc: false,
+                skipping_oversize: false,
                 stats: Stats::default(),
             },
             maps,
@@ -529,6 +532,7 @@ impl Decoder {
         self.positions.clear();
         self.decoded.clear();
         self.slip_esc = false;
+        self.skipping_oversize = false;
         self.clock_state.reset();
         self.stats.buffered = 0;
     }
@@ -623,6 +627,10 @@ impl Decoder {
         for (idx, &byte) in bytes.iter().enumerate() {
             let doc_pos = origin + idx as u64;
             let wire_pos = b.start + idx as u64 + 1;
+            if self.skipping_oversize {
+                self.skipping_oversize = byte != delim;
+                continue;
+            }
             if byte == delim {
                 if !self.tail.is_empty() {
                     decoded.clear();
@@ -656,6 +664,8 @@ impl Decoder {
                 continue;
             }
             if self.tail.len() >= max_tail {
+                // An otherwise valid suffix still belongs to this damaged frame.
+                self.skipping_oversize = true;
                 self.stats.bad_len += 1;
                 self.tail.clear();
                 self.positions.clear();
@@ -1108,6 +1118,64 @@ mod tests {
         assert!((s2.points[1].value - 2.0).abs() < 1e-9);
         assert_eq!(s2.points[0].device_us, Some(0));
         assert_eq!(s2.points[1].device_us, Some(1000)); // 1 ms at 1000 Hz
+    }
+
+    #[test]
+    fn oversize_suffix_with_valid_checksum_is_not_a_new_frame() {
+        for (framing, limit) in [(Framing::Cobs, WIDE + 64), (Framing::Slip, WIDE * 2)] {
+            let (d, mut fields) =
+                Decoder::parse(vec![0xaa, 0x55], "5", "X 2 u16le 1", 3, false, 0, sum).unwrap();
+            fields[0].id = 1;
+            let mut ext = Extractor::binary(d.with_framing(framing), fields);
+            ext.connect(Some(1));
+            let packet = |v| {
+                let mut data = vec![0xaa, 0x55, v, 0];
+                data.push(sum(&data, 3, false).0[0]);
+                if framing == Framing::Cobs {
+                    encode_cobs(&data)
+                } else {
+                    encode_slip(&data)[1..].to_vec()
+                }
+            };
+            let mut offset = 0;
+            for block in [packet(1), vec![1; limit], vec![1], packet(99), packet(2)] {
+                ext.feed(
+                    Batch {
+                        tx: false,
+                        frame: true,
+                        ms: 10,
+                        at: Instant::now(),
+                        start: offset,
+                    },
+                    &block,
+                    offset,
+                );
+                offset += block.len() as u64;
+            }
+            let points = &ext.channels[0].1.points;
+            assert_eq!(points.iter().map(|p| p.value).collect::<Vec<_>>(), [1., 2.]);
+            assert!(points[1].gap);
+        }
+    }
+
+    #[test]
+    fn equal_device_ticks_preserve_elapsed_time_without_a_gap() {
+        for spec in ["0 u16le 1000", "0 u32le 1000"] {
+            let mut tracker = ClockTracker::default();
+            let mode = ClockMode::parse(2, spec).unwrap();
+            let batch = Batch {
+                tx: false,
+                frame: true,
+                ms: 1,
+                at: Instant::now(),
+                start: 0,
+            };
+            for (tick, elapsed) in [(100u32, 0), (101, 1000), (101, 1000), (102, 2000)] {
+                let (_, _, us, reset) = tracker.resolve(mode, batch, &tick.to_le_bytes());
+                assert_eq!(us, Some(elapsed));
+                assert!(!reset);
+            }
+        }
     }
 
     #[test]

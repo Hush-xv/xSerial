@@ -380,6 +380,7 @@ mod dual_copy_tests {
             text_encoding: None,
             serial_csv: true,
             csv_crc: 0,
+            csv_cuts: Vec::new(),
             csv_warning: String::new(),
             colors: Default::default(),
             source_rows: vec![1, 2],

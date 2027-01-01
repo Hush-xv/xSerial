@@ -300,10 +300,12 @@ impl Timeline {
         let mut count = 0;
         let mut limited = false;
         let mut cuts = Vec::new();
+        let mut csv_cuts = data.csv_cuts.iter().peekable();
         let mut last_stamp = None;
         for (i, r) in data.rows.iter().enumerate() {
             let system = data.text_encoding.is_some() && r.id == 2;
-            let mut reasons = 0;
+            let mut reasons = csv_cuts.next_if(|(row, _)| *row as usize == i)
+                .map_or(0, |&(_, reasons)| reasons);
             if !system && !r.time.is_empty() {
                 let stamp = i128::from(r.millis) * 1_000_000 + i128::from(sub_ms(&r.time));
                 if !started {
@@ -329,6 +331,9 @@ impl Timeline {
                 reasons |= DISCONNECT;
             }
             if let Some(e) = &r.event {
+                if e.extra.contains_key("cycle_boundary") {
+                    reasons |= serial_core::numeric::RX_ERROR;
+                }
                 if e.extra.contains_key("cycle_jump") {
                     reasons |= OVERFLOW;
                 }

@@ -402,7 +402,13 @@ impl Recorder {
                         target.1 = path;
                         Ok(writer)
                     };
-                    let mut writer: Option<BufWriter<std::fs::File>> = Some(next_file()?);
+                    let mut writer = if csv {
+                        // Fail early for a bad directory, but never publish a headerless CSV.
+                        space.store(prepare(&dir, limit as u64)? as usize, Ordering::Relaxed);
+                        None
+                    } else {
+                        Some(next_file()?)
+                    };
                     let mut volume_started = Instant::now();
                     let mut checked=Instant::now();
                     let mut pending = Vec::new();
@@ -474,7 +480,14 @@ impl Recorder {
                                 }
                                 if let Some(file)=diagnostics.as_mut(){
                                     let event=if flags==0 {"队列溢出"} else {"线路异常"};
-                                    writeln!(file,"time_ms={ms} stored_bytes={total} {event} flags=0x{flags:X}")?;
+                                    if csv {
+                                        // Also store the local offset so rolling retention may prune older volumes.
+                                        let part = active.lock().map_err(|_| io::Error::other("无法读取分卷信息"))?.0
+                                            + usize::from(writer.is_none());
+                                        writeln!(file,"time_ms={ms} stored_bytes={total} {event} flags=0x{flags:X} part={part} offset={volume_bytes}")?;
+                                    } else {
+                                        writeln!(file,"time_ms={ms} stored_bytes={total} {event} flags=0x{flags:X}")?;
+                                    }
                                     file.flush()?;
                                 }
                                 continue;
@@ -875,6 +888,7 @@ impl Tab {
         };
         let message = match result {
             Ok(n) if r.overflow => format!("自动保存队列已满，已停止，仅写入 {n} B{vol_summary}"),
+            Ok(0) if r.csv => "自动保存已停止 · 没有符合条件的数据".into(),
             Ok(n) => format!("自动保存已停止 · {n} B{vol_summary}"),
             Err(_) if r.overflow => {
                 format!("自动保存队列已满 · 已确认 {written} B · 请检查未完成分卷")
@@ -920,6 +934,83 @@ mod tests {
         assert!(stop(&mut r).is_err());
         assert_eq!(std::fs::read(path).unwrap(), b"original");
     }
+    #[test]
+    fn empty_or_filtered_csv_has_no_spurious_volume_but_keeps_events() {
+        for event in [false, true] {
+            let d = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
+            let mut r = Recorder::start(d.path().into(), 1024, 1, true).unwrap();
+            if event {
+                r.write(10, true, b"filtered");
+                r.line_event(11, 2);
+            }
+            assert_eq!(stop(&mut r).unwrap(), 0);
+            let files: Vec<_> = std::fs::read_dir(d.path()).unwrap().flatten().collect();
+            assert_eq!(files.len(), usize::from(event));
+            assert!(files.iter().all(|e| e.path().extension().unwrap() == "txt"));
+        }
+    }
+
+    #[test]
+    fn csv_line_faults_cut_the_correct_row_even_at_equal_timestamps() {
+        use crate::desktop::trp::{Trace, timeline::Timeline};
+        use serial_core::numeric::{OVERFLOW, RX_ERROR};
+        let d = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
+        let mut r = Recorder::start(d.path().into(), 1024, 0, true).unwrap();
+        r.write(100, false, b"V=1");
+        r.line_event(100, 2);
+        r.line_event(100, 0);
+        r.write(100, false, b"V=2");
+        r.write(100, false, b"V=3");
+        stop(&mut r).unwrap();
+        let trace = Trace::load(&r.progress().unwrap().path).unwrap();
+        assert_eq!(trace.csv_cuts, [(1, RX_ERROR | OVERFLOW)]);
+        assert_eq!(
+            Timeline::build(&trace).cuts.as_slice(),
+            &[(1, RX_ERROR | OVERFLOW)]
+        );
+    }
+
+    #[test]
+    fn retained_csv_keeps_fault_locations_when_earlier_volumes_are_pruned() {
+        use crate::desktop::trp::Trace;
+        let d = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
+        let mut r =
+            Recorder::start_with_policy(d.path().into(), 70, 0, true, None, Some(1)).unwrap();
+        r.write(100, false, b"V=1");
+        r.write(100, false, b"V=2");
+        r.write(100, false, b"V=3");
+        r.line_event(100, 2);
+        r.write(100, false, b"V=4");
+        stop(&mut r).unwrap();
+        let last = r.progress().unwrap();
+        assert_eq!((last.volume, last.pruned), (2, 1));
+        let trace = Trace::load(&last.path).unwrap();
+        assert_eq!(trace.csv_cuts, [(1, serial_core::numeric::RX_ERROR)]);
+    }
+
+    #[test]
+    fn legacy_event_offsets_require_intact_earlier_parts() {
+        use crate::desktop::trp::Trace;
+        let d = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
+        let first = d.path().join("xserial-123-0-part000001.csv");
+        let second = d.path().join("xserial-123-0-part000002.csv");
+        let content = format!("{}\n10,RX,1,01\n", super::CSV_HEADER);
+        std::fs::write(&second, format!("{content}10,RX,1,02\n")).unwrap();
+        let pos = content.len() * 2;
+        let events = d.path().join("xserial-123-0.events.txt");
+        std::fs::write(
+            &events,
+            format!("time_ms=10 stored_bytes={pos} 线路异常 flags=0x1\n"),
+        )
+        .unwrap();
+        assert!(Trace::load(&second).unwrap().csv_cuts.is_empty());
+        std::fs::write(first, content).unwrap();
+        assert_eq!(
+            Trace::load(&second).unwrap().csv_cuts,
+            [(1, serial_core::numeric::RX_ERROR)]
+        );
+    }
+
     #[test]
     fn binary_rollover_preserves_wire_order() {
         let d = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();

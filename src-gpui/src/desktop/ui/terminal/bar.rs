@@ -2,7 +2,7 @@ use super::*;
 
 impl Tab {
     fn submit_terminal_command(&mut self, bytes: Vec<u8>, label: String, cx: &mut Context<Console>) {
-        if !self.term.active || !self.send_available(cx) || self.timer.is_some() {
+        if !self.terminal_available(cx) {
             self.term.status("未发送 · 请检查连接并停止其他发送任务".into(), cx);
             return;
         }
@@ -260,8 +260,7 @@ impl Console {
         let tab = self.tab();
         let tv = tab.term.view.read(cx);
         let cfg = tv.cfg;
-        let connected = tab.log.read(cx).sim().connected;
-        let can_send = tab.send_available(cx) && tab.timer.is_none();
+        let can_send = tab.terminal_available(cx);
         let can_break = can_send && tab.serial.kind == Kind::Physical
             && tab.serial.pending.is_none() && tab.term.tx.is_empty();
         let cols = tv.term.cols();
@@ -436,13 +435,12 @@ impl Console {
             .child(
                 btn("term-ctrl-c", "Ctrl+C")
                     .outline()
-                    .disabled(!connected)
+                    .disabled(!can_send)
                     .text_color(p.bad)
                     .tooltip("立即发送中断信号 0x03（同时中止待粘贴队列）")
                     .on_click(cx.listener(|s, _, w, cx| {
                         let tab = &mut s.tabs[s.active];
-                        tab.term.tx.cancel_paste(true);
-                        tab.pump_terminal(Instant::now(), cx);
+                        tab.term.view.update(cx, |_, cx| cx.emit(TerminalEvent::UrgentCtrlC));
                         tab.term.view.read(cx).focus.clone().focus(w, cx);
                         cx.notify();
                     })),
@@ -626,7 +624,7 @@ impl Console {
             .flex_col()
             .flex_shrink_0()
             .when(show_quick, |d| {
-                d.child(self.terminal_quick_bar(p, connected, cx))
+                d.child(self.terminal_quick_bar(p, can_send, cx))
             })
             .child(main_bar)
     }

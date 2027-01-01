@@ -590,7 +590,7 @@ impl Tab {
 impl Console {
     pub(super) fn sequence(&mut self, cx: &mut Context<Self>) -> Result<(), String> {
         let t = &mut self.tabs[self.active];
-        if !t.ready(cx) || t.timer.is_some() || t.pending.is_some() {
+        if !t.ready_for_task(cx) || t.timer.is_some() || t.pending.is_some() {
             return Err("会话不可发送或已有任务".into());
         }
         if t.dirty_timer(cx) {

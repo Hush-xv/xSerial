@@ -169,6 +169,109 @@ fn reject_invalid_templates_and_limit_output() {
 }
 
 #[test]
+fn alignment_collisions_do_not_invent_ids_or_swallow_the_next_record() {
+    let d = Dictionary::parse(
+        String::new(),
+        br#"{
+        "1000":{"Type":"TRICE8_3","Strg":"%u %u %u"},
+        "1024":{"Type":"TRICE0","Strg":"compact"},
+        "1092":{"Type":"TRICE0","Strg":"aligned"}
+    }"#,
+        b"{}",
+    )
+    .unwrap();
+    let first = [0xe8, 0x43, 0xbf, 3, 1, 2, 3];
+    for mode in [Framing::None, Framing::Cobs, Framing::Tcobs] {
+        for (suffix, expected) in [
+            (&[0, 0x44, 0x44, 0xc0, 0][..], "aligned"),
+            (&[0, 0x44, 0xc0, 0][..], "compact"),
+            (&[0, 0x44, 0x44, 0, 0][..], "RAW"),
+        ] {
+            let plain = [&first[..], suffix].concat();
+            let wire = match mode {
+                Framing::None => plain,
+                Framing::Cobs => cobs_encode(&plain),
+                _ => {
+                    let mut bytes = vec![];
+                    for s in plain.split(|b| *b == 0) {
+                        bytes.extend(s);
+                        bytes.push(0x20 + s.len() as u8);
+                    }
+                    *bytes.last_mut().unwrap() += 0x80;
+                    bytes.push(0);
+                    bytes
+                }
+            };
+            for width in 1..=wire.len() {
+                let mut dec = Decoder::new(mode);
+                let mut rows = vec![];
+                for chunk in wire.chunks(width) {
+                    dec.feed(chunk, &d, |e, r| {
+                        if e.level == "RAW" {
+                            assert!(e.message.contains("歧义"), "{}", e.message);
+                            rows.push(e.level);
+                        } else {
+                            if mode == Framing::None && e.id == 1092 {
+                                assert_eq!(r, 8..12);
+                            }
+                            rows.push(e.message);
+                        }
+                        Ok(())
+                    })
+                    .unwrap();
+                }
+                assert_eq!(rows, ["1 2 3", expected], "{mode:?} width={width}");
+            }
+        }
+    }
+    // Even without the middle template, keep the unknown ID and the following row.
+    let unknown = [&first[..], &[0, 0x44, 0x45, 0xc0, 0], &[0, 0x44, 0xc1, 0]].concat();
+    for mode in [Framing::None, Framing::Cobs] {
+        let wire = if mode == Framing::Cobs {
+            cobs_encode(&unknown)
+        } else {
+            unknown.clone()
+        };
+        let mut ids = vec![];
+        Decoder::new(mode)
+            .feed(&wire, &d, |e, _| {
+                ids.push(e.id);
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(ids, [1000, 1348, 1024]);
+    }
+    let bytes = [&first[..], &[0, 0x44, 0x44, 0xc0, 0], &[0, 0x44, 0xc1, 0]].concat();
+    let mut auto = Decoder::new(Framing::Auto);
+    let mut ids = vec![];
+    auto.feed(&bytes, &d, |e, _| {
+        ids.push(e.id);
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(auto.mode, Framing::None);
+    assert_eq!(ids, [1000, 1092, 1024]);
+
+    let noisy = [&[0x05, 0x00, 0xaa][..], &bytes].concat();
+    for width in 1..=noisy.len() {
+        let mut decoder = Decoder::new(Framing::None);
+        let mut good = vec![];
+        for chunk in noisy.chunks(width) {
+            decoder
+                .feed(chunk, &d, |event, range| {
+                    if event.level != "RAW" {
+                        good.push((event.id, range));
+                    }
+                    Ok(())
+                })
+                .unwrap();
+        }
+        assert!(!decoder.lost());
+        assert_eq!(good, [(1000, 3..10), (1092, 11..15), (1024, 15..19)]);
+    }
+}
+
+#[test]
 fn framed_recovery_and_padding() {
     let d=Dictionary::parse(String::new(),br#"{"0":{"Type":"TRICE0","Strg":"boot"},"1000":{"Type":"TRICE8_1","Strg":"msg:%u"},"1001":{"Type":"TRICE32","Strg":"msg:{x:%d%d}"}}"#,br#"{"20":{"File":"old.c","Line":10}}"#).unwrap();
     let base = [0xe8, 0x43, 0xc0, 1, 7];

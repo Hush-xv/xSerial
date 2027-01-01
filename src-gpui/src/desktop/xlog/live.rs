@@ -1020,6 +1020,7 @@ impl Live {
                 stream.status.clone()
             };
             self.clear_rows();
+            self.trigger.table_replaced(self.replay_bytes);
             self.replacing = false;
         }
         let begin=self.lines.len();
@@ -1124,7 +1125,7 @@ impl Live {
             while next<end && self.lines[next].wire==line.wire {next+=1;}
             let group=&self.lines[start..next];
             if (start>0 && self.cuts.partition_point(|c|*c<=line.wire.start)!=self.cuts.partition_point(|c|*c<=self.lines[start-1].wire.start))
-                || group.iter().any(|l|l.event.extra.contains_key("cycle_jump")||l.event.level=="RAW"){scope.interrupt();for t in &mut scope.extra{t.interrupt()}}
+                || group.iter().any(|l|l.event.extra.contains_key("cycle_jump")||l.event.extra.contains_key("cycle_boundary")||l.event.level=="RAW"){scope.interrupt();for t in &mut scope.extra{t.interrupt()}}
             let ms=line.ms as i64-self.lines[0].ms as i64;
             missing.clear();
             for track in std::iter::once(&scope).chain(&scope.extra){

@@ -1,3 +1,4 @@
+pub(super) mod csv_events;
 pub(super) mod text;
 pub(super) mod timeline;
 use serial_core::Document;
@@ -72,6 +73,7 @@ pub struct Trace {
     pub serial_csv: bool,
     pub(super) colors: std::collections::BTreeMap<usize, super::ansi::Runs>,
     pub csv_crc: u32,
+    pub(super) csv_cuts: Vec<(u32, u8)>,
     pub csv_warning: String,
     pub(super) source_rows: Vec<usize>,
     pub rows: Vec<Record>,
@@ -248,10 +250,14 @@ impl Trace {
         self.source_rows.get(i).copied().unwrap_or(i + 1)
     }
     pub(super) fn load_csv(path: &Path) -> Result<Self, String> {
-        Self::csv_file(path, false)
+        Self::csv_file(path, false, false)
     }
 
-    fn csv_file(path: &Path, allow_text: bool) -> Result<Self, String> {
+    pub(super) fn replay_csv(path: &Path) -> Result<Self, String> {
+        Self::csv_file(path, false, true)
+    }
+
+    fn csv_file(path: &Path, allow_text: bool, replay: bool) -> Result<Self, String> {
         let mut text = Vec::new();
         const MAX: u64 = 64 * 1024 * 1024;
         File::open(path)
@@ -274,6 +280,10 @@ impl Trace {
             _ if allow_text => return text::read_csv(&text),
             _ => return Err("需要 xSerial 串口 CSV，表头 time_ms,direction,length,hex 或 time,direction,length,hex".into()),
         };
+        let events = if replay { csv_events::offsets(path, &text) } else { Default::default() };
+        let mut csv_cuts = Vec::new();
+        let mut offset = text.split_inclusive(|&b| b == b'\n').next().map_or(0, |s| s.len() as u64);
+        let mut reasons = events.get(&0).copied().unwrap_or_default();
         let mut source_rows = Vec::new();
         let mut issues = Vec::new();
         let mut dropped = 0;
@@ -285,6 +295,8 @@ impl Trace {
         let mut prev = 0;
         let mut buf = Vec::new();
         for (i, bytes) in lines.enumerate() {
+            reasons |= events.get(&offset).copied().unwrap_or_default();
+            offset += bytes.len() as u64;
             if i >= 500_000 {
                 return Err("CSV 超过 50 万条，请按卷打开".into());
             }
@@ -378,6 +390,10 @@ impl Trace {
             match parse {
                 Ok(record) => {
                     rows.push(record);
+                    if reasons != 0 {
+                        csv_cuts.push(((rows.len() - 1) as u32, reasons));
+                        reasons = 0;
+                    }
                     source_rows.push(i + 2);
                 }
                 Err(error) => {
@@ -408,6 +424,7 @@ impl Trace {
             serial_csv: true,
             colors: color_messages(&mut rows, &raw, true),
             csv_crc: crc32fast::hash(&text),
+            csv_cuts,
             csv_warning,
             source_rows,
             rows,
@@ -431,7 +448,7 @@ impl Trace {
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("csv"))
         {
-            return Self::csv_file(path, true);
+            return Self::csv_file(path, true, true);
         }
         if !path
             .extension()
@@ -470,6 +487,7 @@ impl Trace {
             serial_csv: false,
             colors: color_messages(&mut rows, &raw, false),
             csv_crc: 0,
+            csv_cuts: Vec::new(),
             csv_warning: String::new(),
             source_rows: Vec::new(),
             capture: None,

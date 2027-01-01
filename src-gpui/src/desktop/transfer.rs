@@ -370,7 +370,7 @@ impl Tab {
         if self.timer.is_some() {
             return Err("请先停止定时任务");
         }
-        if !self.ready(cx) {
+        if !self.ready_for_task(cx) {
             return Err("等待写入完成");
         }
         Ok(settings)

@@ -147,7 +147,7 @@ impl TraceView {
             let r=&rows[i];
             let mut next=i+1;
             while next<rows.len() && rows[next].payload==r.payload{next+=1;}
-            if i>0 && cap.crosses(rows[i-1].payload.start,r.payload.start) || rows[i..next].iter().any(|r|r.event.as_ref().is_some_and(|e|e.extra.contains_key("cycle_jump")||e.level=="RAW")){scope.interrupt();}
+            if i>0 && cap.crosses(rows[i-1].payload.start,r.payload.start) || rows[i..next].iter().any(|r|r.event.as_ref().is_some_and(|e|e.extra.contains_key("cycle_jump")||e.extra.contains_key("cycle_boundary")||e.level=="RAW")){scope.interrupt();}
             if !r.payload.is_empty() && rows[i..next].iter().any(|r|r.event.as_ref().is_some_and(|e|!e.is_extension() && e.id==id)){
                 scope.packet(profile,cap.framing,&self.data.payload(i),i,r.millis-rows[0].millis,|j|j<next && rows[j].event.as_ref().is_some_and(|e|!e.is_extension() && e.id==id));
             }

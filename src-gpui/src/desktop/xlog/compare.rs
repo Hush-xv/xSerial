@@ -360,6 +360,7 @@ mod tests {
             serial_csv: false,
             colors: BTreeMap::new(),
             csv_crc: 0,
+            csv_cuts: Vec::new(),
             csv_warning: String::new(),
             source_rows: Vec::new(),
             rows,

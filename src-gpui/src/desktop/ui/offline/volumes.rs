@@ -17,17 +17,7 @@ pub(super) struct Volumes {
     damaged: usize,
 }
 
-pub(super) fn identity(path: &Path) -> Option<(&str, u64)> {
-    if !path.extension()?.eq_ignore_ascii_case("csv") {
-        return None;
-    }
-    let (key, part) = path.file_stem()?.to_str()?.rsplit_once("-part")?;
-    let (stamp, seq) = key.strip_prefix("xserial-")?.split_once('-')?;
-    stamp.parse::<u128>().ok()?;
-    seq.parse::<usize>().ok()?;
-    let n = part.parse::<u64>().ok()?;
-    (n > 0 && part == format!("{n:06}")).then_some((key, n))
-}
+pub(super) use crate::desktop::trp::csv_events::identity;
 
 impl Volumes {
     pub(super) fn discover(path: &Path) -> Option<Self> {
@@ -115,12 +105,12 @@ impl Volumes {
         self.skipped = 0;
         self.damaged = 0;
     }
-    fn read(&self, at: usize) -> Result<Trace, String> {
+    fn read(&self, at: usize, replay: bool) -> Result<Trace, String> {
         let path = &self.files[at].1;
         if !path.symlink_metadata().is_ok_and(|m| m.is_file()) {
             return Err("文件缺失或不是普通文件".into());
         }
-        Trace::load_csv(path)
+        if replay { Trace::replay_csv(path) } else { Trace::load_csv(path) }
     }
     fn scan(&mut self, query: &Query, cancel: &AtomicBool) -> Result<(), String> {
         self.clear();
@@ -128,7 +118,7 @@ impl Volumes {
             if cancel.load(Ordering::Relaxed) {
                 return Err("已取消跨卷查找".into());
             }
-            let Ok(trace) = self.read(i) else {
+            let Ok(trace) = self.read(i, false) else {
                 self.skipped += 1;
                 continue;
             };
@@ -277,7 +267,7 @@ impl Console {
                         return Err("已取消跨卷查找".to_owned());
                     }
                     let data = volumes
-                        .read(at)
+                        .read(at, true)
                         .map_err(|err| format!("第 {} 卷打开失败 · {err}", volumes.files[at].0))?;
                     let shown = query.project(&data);
                     let columns = message_columns(&data, &shown);

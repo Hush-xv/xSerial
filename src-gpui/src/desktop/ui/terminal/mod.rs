@@ -55,6 +55,28 @@ pub(in crate::desktop) struct TxQueue {
 }
 
 impl TxQueue {
+    pub(in crate::desktop) fn input(
+        &mut self,
+        ev: &TerminalEvent,
+        delay_ms: u64,
+        available: bool,
+    ) -> Result<(), &'static str> {
+        if !available {
+            return Err("端口忙 · 请先停止其他发送任务");
+        }
+        match ev {
+            TerminalEvent::SendImmediate(bytes) => self.push_immediate(bytes.clone()),
+            TerminalEvent::SendPaste { lines, bracketed } => {
+                self.push_paste(lines.clone(), delay_ms, *bracketed)
+            }
+            TerminalEvent::UrgentCtrlC => {
+                self.cancel_paste(true);
+                Ok(())
+            }
+            TerminalEvent::ExportText | TerminalEvent::StatusChanged => Ok(()),
+        }
+    }
+
     pub(in crate::desktop) fn accept_replies(
         &mut self,
         replies: Vec<Vec<u8>>,
@@ -171,7 +193,7 @@ impl TxQueue {
 
 #[cfg(test)]
 mod tx_tests {
-    use super::{TermConfig, Terminal, TxQueue};
+    use super::{TermConfig, Terminal, TerminalEvent, TxQueue};
     use std::time::Instant;
 
     #[test]
@@ -189,6 +211,28 @@ mod tx_tests {
             assert_eq!(sent, (active && !end).then(|| b"\x1b[0n".to_vec()));
             assert!(tx.is_empty());
         }
+    }
+
+    #[test]
+    fn busy_terminal_never_defers_ctrl_c_or_replaces_an_open_paste() {
+        let mut tx = TxQueue::default();
+        tx.submitted(true);
+        tx.push_immediate(vec![42]).unwrap();
+        for ev in [
+            TerminalEvent::UrgentCtrlC,
+            TerminalEvent::SendImmediate(vec![9]),
+            TerminalEvent::SendPaste {
+                lines: vec![vec![7]],
+                bracketed: true,
+            },
+        ] {
+            assert!(tx.input(&ev, 0, false).is_err());
+        }
+        assert_eq!(tx.pop_due(Instant::now()).unwrap().0, [42]);
+        assert!(tx.is_empty());
+        tx.input(&TerminalEvent::UrgentCtrlC, 0, true).unwrap();
+        assert_eq!(tx.pop_due(Instant::now()).unwrap().0, b"\x1b[201~\x03");
+        assert!(tx.is_empty());
     }
 
     #[test]
@@ -231,6 +275,14 @@ mod tx_tests {
             assert!(matches!(next(&peer), Event::Rx(_, d) if d == [0xff]));
             assert!(tx.is_empty());
         }
+        // A rejected interrupt must not reappear once the competing job releases TX.
+        assert!(tx.input(&TerminalEvent::UrgentCtrlC, 0, false).is_err());
+        tx.input(&TerminalEvent::SendImmediate(vec![0x7e]), 0, true).unwrap();
+        let (bytes, _, _) = tx.pop_due(Instant::now()).unwrap();
+        assert!(host.send(bytes));
+        assert!(matches!(next(&host), Event::Written(_, 1)));
+        assert!(matches!(next(&peer), Event::Rx(_, d) if d == [0x7e]));
+        assert!(tx.is_empty());
         host.close();
         peer.close();
     }

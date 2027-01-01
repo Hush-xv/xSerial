@@ -181,6 +181,8 @@ pub(in crate::desktop) struct TriggerState {
     pub status: String,
     pub error: String,
     checked_lines: usize,
+    // Unlike display indexes, RX offsets survive a dictionary or framing change.
+    checked_bytes: usize,
 }
 
 impl TriggerState {
@@ -188,10 +190,11 @@ impl TriggerState {
         self.rule.is_some()
     }
 
-    pub(in crate::desktop) fn arm(&mut self, current_lines: usize) -> Result<()> {
+    pub(in crate::desktop) fn arm(&mut self, current_lines: usize, received: usize) -> Result<()> {
         let compiled = CompiledRule::compile(&self.config)?;
         self.rule = Some(compiled);
         self.reset_cursor(current_lines);
+        self.checked_bytes = received;
         self.cooldown_until = None;
         self.error.clear();
         self.status = format!(
@@ -214,7 +217,15 @@ impl TriggerState {
 
     pub(in crate::desktop) fn reset_cursor(&mut self, current_lines: usize) {
         self.checked_lines = current_lines;
+        self.checked_bytes = 0;
         self.pending = None;
+        self.last_hit_line = None;
+    }
+
+    pub(super) fn table_replaced(&mut self, replay_bytes: usize) {
+        // Include buffered bytes that had not yet yielded any lines at retry.
+        self.checked_bytes = self.checked_bytes.max(replay_bytes);
+        self.checked_lines = 0;
         self.last_hit_line = None;
     }
 
@@ -225,23 +236,21 @@ impl TriggerState {
         lines: &[super::live::Line],
         now: Instant,
     ) -> Option<(usize, bool, String)> {
-        if self.checked_lines > lines.len() {
-            self.checked_lines = lines.len();
-        }
-        let Some(rule) = &self.rule else {
-            self.checked_lines = lines.len();
-            return None;
-        };
-        if self.pending.is_some() || self.saving {
-            self.checked_lines = lines.len();
-            return None;
-        }
-        if self.cooldown_until.is_some_and(|until| now < until) {
-            self.checked_lines = lines.len();
-            return None;
-        }
-        let start = self.checked_lines;
+        let start = self.checked_lines.min(lines.len());
+        let boundary = self.checked_bytes;
         self.checked_lines = lines.len();
+        if let Some(last) = lines.last() {
+            self.checked_bytes = boundary.max(last.wire.end);
+        }
+        let rule = self.rule.as_ref()?;
+        if self.pending.is_some() || self.saving
+            || self.cooldown_until.is_some_and(|until| now < until)
+        {
+            return None;
+        }
+        // All rows in a multi-record packet share its end. Test the old boundary
+        // once per batch, never advance it between sibling records.
+        let start = start + lines[start..].partition_point(|l| l.wire.end <= boundary);
         for (offset, line) in lines[start..].iter().enumerate() {
             if let Some(reason) = rule.matches(&line.event) {
                 let hit_line = start + offset;
@@ -454,7 +463,7 @@ mod tests {
         live.select(Some(profile.clone())).unwrap();
         live.trigger.config.pre_secs = 10;
         live.trigger.config.post_secs = 0;
-        live.trigger.arm(0).unwrap();
+        live.trigger.arm(0, 0).unwrap();
         let ms = 1_700_000_000_000;
         // The first block ends halfway through a record. Do not include its earlier record.
         live.receive(ms, &[1, 0x40, 0xc0, 2, 42, 0, 1, 0x40, 0xc0, 2]);
@@ -540,10 +549,45 @@ mod tests {
     }
 
     #[test]
+    fn replay_cannot_trigger_on_old_bytes_or_skip_new_packet_siblings() {
+        let line = |start, end, level: &str| xlog::live::Line {
+            event: Arc::new(Event {
+                level: level.into(),
+                ..Default::default()
+            }),
+            wire: start..end,
+            ms: 123,
+        };
+        let now = Instant::now();
+        let mut state = TriggerState::default();
+        state.arm(1, 4).unwrap();
+        state.table_replaced(12);
+        let mut rows = vec![
+            line(0, 4, "INFO"),
+            line(4, 12, "ERROR"),
+            line(4, 12, "ERROR"),
+        ];
+        assert!(state.inspect_new_lines(&rows, now).is_none());
+        rows.push(line(12, 16, "INFO"));
+        assert!(state.inspect_new_lines(&rows, now).is_none());
+        state.table_replaced(16);
+        let compact = [
+            line(0, 16, "ERROR"),
+            line(16, 24, "INFO"),
+            line(16, 24, "ERROR"),
+        ];
+        assert_eq!(state.inspect_new_lines(&compact, now).unwrap().0, 2);
+        assert_eq!(state.hits, 1);
+        state.table_replaced(24);
+        assert!(state.pending.is_some());
+        assert!(state.last_hit_line.is_none());
+    }
+
+    #[test]
     fn rearming_invalidates_the_previous_hit_location() {
         let mut state = TriggerState::default();
         state.last_hit_line = Some(3);
-        state.arm(6).unwrap();
+        state.arm(6, 24).unwrap();
         assert_eq!(state.last_hit_line, None);
         assert_eq!(state.checked_lines, 6);
         state.last_hit_line = Some(8);
@@ -556,7 +600,7 @@ mod tests {
         let mut st = TriggerState::default();
         st.config.post_secs = 5;
         st.config.continuous = true;
-        st.arm(0).unwrap();
+        st.arm(0, 0).unwrap();
 
         let t0 = Instant::now();
         let lines = vec![crate::desktop::xlog::live::Line {

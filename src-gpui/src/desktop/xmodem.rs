@@ -301,6 +301,11 @@ impl Sender {
                             self.queue_frame(hdr, State::WaitHeaderAck, now);
                         }
                     }
+                    Mode::Xmodem1K if b == NAK => {
+                        self.finish(Outcome::Failed(
+                            "接收端请求校验和，请改用 XMODEM-128".into(),
+                        ));
+                    }
                     Mode::Xmodem128 | Mode::Xmodem1K => {
                         if b == CRC_REQ || b == NAK {
                             self.use_crc = b == CRC_REQ;
@@ -401,7 +406,11 @@ impl Sender {
         match self.state {
             State::WaitHandshake => {
                 self.finish(Outcome::Failed(
-                    "握手超时（30 s 未收到接收端 'C' 或 NAK）".into(),
+                    if self.mode == Mode::Xmodem128 {
+                        "握手超时（30 s 未收到接收端 'C' 或 NAK）"
+                    } else {
+                        "握手超时（30 s 未收到接收端 'C'）"
+                    }.into(),
                 ));
             }
             State::WaitHeaderAck => {
@@ -434,7 +443,7 @@ impl Sender {
             State::WaitHandshake => {
                 let rem = self.deadline.saturating_duration_since(now);
                 let secs = rem.as_secs() + u64::from(rem.subsec_millis() > 0);
-                let expect = if self.mode == Mode::Ymodem {
+                let expect = if self.mode != Mode::Xmodem128 {
                     "'C'"
                 } else {
                     "'C' 或 NAK"
@@ -556,6 +565,26 @@ mod tests {
         assert_eq!(&received[..payload.len()], payload.as_slice());
         // Tail padding must be 0x1A
         assert!(received[payload.len()..].iter().all(|&b| b == PAD));
+    }
+
+    #[test]
+    fn xmodem1k_requires_crc_but_still_retries_on_data_nak() {
+        let now = Instant::now();
+        for len in [128, 129, 1024] {
+            let bytes = vec![7; len];
+            let new = || Sender::new(Mode::Xmodem1K, "fw.bin".into(), len, now);
+            let mut rejected = new();
+            rejected.on_rx(&[NAK, CRC_REQ], &bytes, now);
+            assert!(rejected.take_tx().is_none());
+            assert!(matches!(rejected.outcome(), Some(Outcome::Failed(s)) if s.contains("128")));
+            let mut ok = new();
+            ok.on_rx(&[CRC_REQ], &bytes, now);
+            let frame = ok.take_tx().unwrap();
+            assert_eq!(frame.len(), 3 + if len <= 128 { 128 } else { 1024 } + 2);
+            ok.on_written(true, now);
+            ok.on_rx(&[NAK], &bytes, now);
+            assert_eq!(ok.take_tx().unwrap(), frame);
+        }
     }
 
     #[test]

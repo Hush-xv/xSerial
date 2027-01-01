@@ -44,10 +44,73 @@ pub(in crate::desktop) struct ProjectModal {
     note: String,
 }
 
-struct PendingFileChange {
-    stamp: FilePairStamp,
+const MAX_FILE_RETRIES: u8 = 2;
+
+struct PendingFileChange<T> {
+    stamp: T,
     since: Instant,
     retries: u8,
+}
+
+impl<T> PendingFileChange<T> {
+    fn new(stamp: T, now: Instant) -> Self {
+        Self { stamp, since: now, retries: 0 }
+    }
+
+    fn observe(&mut self, stamp: T, now: Instant) -> bool
+    where
+        T: PartialEq,
+    {
+        if self.stamp != stamp {
+            *self = Self::new(stamp, now);
+        }
+        self.ready(now)
+    }
+
+    fn failed(&mut self, now: Instant) {
+        self.retries = self.retries.saturating_add(1);
+        self.since = now;
+    }
+
+    fn ready(&self, now: Instant) -> bool {
+        let delay = if self.retries == 0 { DEBOUNCE_MS } else { RETRY_AFTER_MS };
+        self.retries <= MAX_FILE_RETRIES
+            && now.saturating_duration_since(self.since) >= Duration::from_millis(delay)
+    }
+}
+
+#[cfg(test)]
+mod watcher_tests {
+    use super::{DEBOUNCE_MS, PendingFileChange, WATCH_POLL_MS, projects};
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn invalid_file_exhausts_retries_until_the_stamp_changes() {
+        let dir = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
+        let path = dir.path().join("til.json");
+        std::fs::write(&path, b"{").unwrap();
+        let start = Instant::now();
+        let entry =
+            projects::ProjectEntry::edited(None, "Example".into(), path.clone(), None, true, true);
+        let mut p = PendingFileChange::new(entry.stamp(), start);
+        let mut attempts = 0;
+        for tick in 0..100 {
+            let now = start + Duration::from_millis(WATCH_POLL_MS * tick);
+            if p.observe(entry.stamp(), now) {
+                attempts += 1;
+                assert!(projects::load_project_profile(&entry).is_err());
+                p.failed(now);
+            }
+        }
+        assert_eq!(attempts, 3);
+        std::fs::write(&path, br#"{"100":{"Type":"TRICE0","Strg":"ok"}}"#).unwrap();
+        let stamp = entry.stamp();
+        assert_ne!(p.stamp, stamp);
+        let now = start + Duration::from_secs(60);
+        assert!(!p.observe(stamp, now));
+        assert!(p.observe(stamp, now + Duration::from_millis(DEBOUNCE_MS)));
+        assert_eq!(projects::load_project_profile(&entry).unwrap().stamp, stamp);
+    }
 }
 
 /// Window-local coordinator for `projects.json` + debounced `til.json`/`li.json` watching.
@@ -56,7 +119,8 @@ pub(in crate::desktop) struct ProjectWatcher {
     registry_stamp: Option<FileStamp>,
     last_poll: Instant,
     /// Per-project debounce state for file changes awaiting stable read.
-    pending_files: HashMap<String, PendingFileChange>,
+    pending_files: HashMap<String, PendingFileChange<FilePairStamp>>,
+    registry_failure: Option<PendingFileChange<FileStamp>>,
     /// A stamp can recur while an older request is still reading the file.
     inflight: HashMap<String, (FilePairStamp, u64)>,
     next_reload: u64,
@@ -74,6 +138,7 @@ impl ProjectWatcher {
     /// main-window trigger input synchronization on the next loop tick.
     pub(in crate::desktop) fn mark_registry_saved(&mut self) {
         self.registry_stamp = None;
+        self.registry_failure = None;
         self.source_cache.clear();
         self.trigger_sync_pending = true;
     }
@@ -90,6 +155,7 @@ impl Default for ProjectWatcher {
             registry_stamp,
             last_poll: Instant::now() - Duration::from_secs(1),
             pending_files: HashMap::new(),
+            registry_failure: None,
             inflight: HashMap::new(),
             next_reload: 0,
             source_cache: HashMap::new(),
@@ -282,6 +348,8 @@ impl Console {
     }
 
     fn refresh_project_registry(&mut self) {
+        self.project_watcher.registry_failure = None;
+        self.project_watcher.pending_files.clear();
         let stamp = projects::registry_stamp();
         if let Ok(reg) = projects::load_registry() {
             self.project_watcher.registry = reg;
@@ -369,6 +437,7 @@ impl Console {
             Ok(updated) => {
                 self.project_watcher.registry = updated;
                 self.project_watcher.registry_stamp = None;
+                self.project_watcher.registry_failure = None;
                 self.project_watcher.source_cache.clear();
                 Ok(())
             }
@@ -749,11 +818,22 @@ impl Console {
 
         // 1. Detect external Way B (`xserial-trice register`) updates to projects.json.
         let reg_stamp = projects::registry_stamp();
-        if Some(reg_stamp) != self.project_watcher.registry_stamp {
+        if self.project_watcher.registry_failure.as_ref().is_some_and(|p| p.stamp != reg_stamp) {
+            self.project_watcher.registry_failure = None;
+        }
+        if Some(reg_stamp) != self.project_watcher.registry_stamp
+            && self.project_watcher.registry_failure.as_ref().is_none_or(|p| p.ready(now))
+        {
             if let Ok(new_reg) = projects::load_registry() {
+                self.project_watcher.registry_failure = None;
                 self.project_watcher.registry_stamp = Some(reg_stamp);
                 self.project_watcher.source_cache.clear();
                 let changed = new_reg != self.project_watcher.registry;
+                if changed {
+                    self.project_watcher.pending_files.retain(|name, _| {
+                        new_reg.get(name) == self.project_watcher.registry.get(name)
+                    });
+                }
                 self.project_watcher.registry = new_reg;
                 // Auto-load on enabled tabs that still have no dictionary.
                 for idx in 0..self.tabs.len() {
@@ -767,8 +847,10 @@ impl Console {
                 }
                 cx.notify();
             } else {
-                // Keep the old stamp and retry. A temporary read failure is not an empty registry.
-                return;
+                // Keep the last valid bindings and continue polling their dictionaries.
+                self.project_watcher.registry_failure
+                    .get_or_insert_with(|| PendingFileChange::new(reg_stamp, now))
+                    .failed(now);
             }
         }
 
@@ -791,6 +873,7 @@ impl Console {
             }
             let current_stamp = entry.stamp();
             if !current_stamp.til.exists {
+                self.project_watcher.pending_files.remove(&name);
                 continue;
             }
             // Skip re-reading disk if every bound tab already holds either this exact
@@ -813,29 +896,22 @@ impl Console {
                 observed.stamp != current_stamp || *observed.registration != entry
             });
             if !needs_reload {
-                self.project_watcher.pending_files.remove(&name);
+                // A transient busy tab must not replenish an exhausted retry budget.
+                if self.project_watcher.pending_files.get(&name)
+                    .is_some_and(|p| p.stamp != current_stamp || p.retries == 0)
+                {
+                    self.project_watcher.pending_files.remove(&name);
+                }
                 continue;
             }
             if self.project_watcher.inflight.get(&name).is_some_and(|(stamp, _)| *stamp == current_stamp) {
                 continue;
             }
             let ready = match self.project_watcher.pending_files.get_mut(&name) {
-                Some(pending) if pending.stamp == current_stamp => {
-                    let wait = if pending.retries == 0 {
-                        Duration::from_millis(DEBOUNCE_MS)
-                    } else {
-                        Duration::from_millis(RETRY_AFTER_MS)
-                    };
-                    now.saturating_duration_since(pending.since) >= wait
-                }
+                Some(pending) => pending.observe(current_stamp, now),
                 _ => {
                     self.project_watcher.pending_files.insert(
-                        name.clone(),
-                        PendingFileChange {
-                            stamp: current_stamp,
-                            since: now,
-                            retries: 0,
-                        },
+                        name.clone(), PendingFileChange::new(current_stamp, now),
                     );
                     false
                 }
@@ -898,17 +974,12 @@ impl Console {
                             }
                         }
                         Err(_) => {
-                            // Likely half-written JSON from external build tool: keep current
-                            // dictionary silently and retry up to 2 times.
-                            if let Some(pending) =
-                                s.project_watcher.pending_files.get_mut(&dispatch_name)
+                            // Keep the exhausted stamp. Removing it would restart the budget
+                            // on the next poll even though the broken file never changed.
+                            if let Some(pending) = s.project_watcher.pending_files.get_mut(&dispatch_name)
+                                && pending.stamp == current_stamp
                             {
-                                if pending.retries < 2 {
-                                    pending.retries += 1;
-                                    pending.since = Instant::now();
-                                } else {
-                                    s.project_watcher.pending_files.remove(&dispatch_name);
-                                }
+                                pending.failed(Instant::now());
                             }
                         }
                     }

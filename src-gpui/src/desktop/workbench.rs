@@ -279,7 +279,10 @@ impl Replay {
         }
         let t = Instant::now();
         let mut total = 0;
-        let mut feed = |bytes: &[u8], ms: u64, elapsed: u64| -> Result<(), String> {
+        let mut feed = |bytes: &[u8], ms: u64, elapsed: u64, reasons: u8| -> Result<(), String> {
+            if reasons != 0 {
+                x.boundary(reasons);
+            }
             let at = t
                 .checked_add(Duration::from_millis(elapsed))
                 .ok_or("时间越界")?;
@@ -312,23 +315,28 @@ impl Replay {
                 if n + count > 64 * 1024 * 1024 {
                     return Err("BIN 超过 64 MiB，请分卷解析".into());
                 }
-                feed(&buf[..count], n as u64, n as u64)?;
+                feed(&buf[..count], n as u64, n as u64, 0)?;
                 n += count;
             }
         } else {
-            let trace = trp::Trace::load_csv(path)?;
+            let trace = trp::Trace::replay_csv(path)?;
             if !trace.csv_warning.is_empty() {
                 return Err(trace.csv_warning);
             }
             let mut first = None;
             let mut prev = 0;
+            let mut cuts = trace.csv_cuts.iter().peekable();
             for (i, r) in trace.rows.iter().enumerate().filter(|(_, r)| r.id == 0) {
+                let mut reasons = 0;
+                while let Some(&(_, flags)) = cuts.next_if(|(row, _)| *row as usize <= i) {
+                    reasons |= flags;
+                }
                 let ms = u64::try_from(r.millis).map_err(|_| "无效时间")?;
                 if ms < prev {
                     return Err("RX 时间倒退，请检查源文件".into());
                 }
                 prev = ms;
-                feed(&trace.payload(i), ms, ms - *first.get_or_insert(ms))?;
+                feed(&trace.payload(i), ms, ms - *first.get_or_insert(ms), reasons)?;
             }
         }
         if total == 0 {

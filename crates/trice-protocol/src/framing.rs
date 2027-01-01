@@ -170,12 +170,92 @@ impl Workspace {
         Ok(&self.data)
     }
 }
+// A leading zero can be either alignment or the low byte of a real ID.
+// Only compare competing headers at such boundaries. NONE has no packet end:
+// never commit to a large length while a second known header is still possible.
+fn padding_skip(
+    rest: &[u8],
+    pad: usize,
+    profile: &Dictionary,
+    doubled: bool,
+    framed: bool,
+) -> Result<Option<usize>> {
+    if pad == 0 || rest.first() != Some(&0) {
+        return Ok(Some(0));
+    }
+    let opt = profile.options;
+    if rest.len() < 2 {
+        return Ok(if framed { Some(0) } else { None });
+    }
+    if rest.iter().take(pad).any(|&b| b != 0) {
+        return Ok(Some(0));
+    }
+    let head = opt.word(rest);
+    if head >> 14 == 0 {
+        // Consume a run of pad bytes incrementally, including across RX chunks.
+        return Ok(Some(pad.min(rest.len() - 1)));
+    }
+    if rest.len() < pad + 2 {
+        return Ok(if framed { Some(0) } else { None });
+    }
+    let shifted = &rest[pad..];
+    let next = opt.word(shifted);
+    let compact_known = profile.templates.contains_key(&(head & 0x3fff));
+    let aligned_known = next >> 14 != 0 && profile.templates.contains_key(&(next & 0x3fff));
+    if !compact_known {
+        // Preserve NONE recovery for unknown IDs. A framed unknown can still
+        // be walked by length if it fits inside the packet.
+        let compact_fits = framed
+            && record_len(rest, doubled, opt)
+                .ok()
+                .flatten()
+                .is_some_and(|n| n <= rest.len());
+        return Ok(Some(if aligned_known || !compact_fits {
+            pad
+        } else {
+            0
+        }));
+    }
+    if next >> 14 == 0 {
+        return Ok(Some(0));
+    }
+    let viable = |bytes: &[u8]| match record_len(bytes, doubled, opt) {
+        Ok(Some(n)) => {
+            Some(valid_size(bytes, n, profile, doubled) && (!framed || n <= bytes.len()))
+        }
+        Ok(None) if !framed => None,
+        _ => Some(false),
+    };
+    if !aligned_known {
+        // Even a partial dictionary must not make an impossible known ID
+        // consume the following unknown row as a long payload.
+        return Ok(viable(rest).map(|fits| if fits { 0 } else { pad }));
+    }
+    match (viable(rest), viable(shifted)) {
+        (Some(false), _) => Ok(Some(pad)),
+        (_, Some(false)) => Ok(Some(0)),
+        (a, b) => {
+            let complete = |s: &[u8]| {
+                record_len(s, doubled, opt)
+                    .ok()
+                    .flatten()
+                    .is_some_and(|n| n <= s.len())
+            };
+            if (a.is_none() || b.is_none()) && !complete(rest) && !complete(shifted) {
+                return Ok(None);
+            }
+            bail!("TREX 记录对齐歧义，保留原始数据")
+        }
+    }
+}
+
 fn split(
     mut payload: &[u8],
-    opt: Options,
+    profile: &Dictionary,
     doubled: bool,
     mut emit: impl FnMut(&[u8]) -> Result<()>,
 ) -> Result<()> {
+    let opt = profile.options;
     let max_pad = if opt.xtea.is_some() { 7 } else { 3 };
     while !payload.is_empty() {
         if payload.len() <= max_pad && payload.iter().all(|&b| b == 0) {
@@ -204,26 +284,11 @@ fn split(
             emit(row)?;
         }
         let pad = (4 - n % 4) % 4;
-        payload = if pad > 0
-            && rest.len() >= pad
-            && rest[..pad].iter().all(|&v| v == 0)
-            && (rest.len() == pad
-                || (opt.xtea.is_some()
-                    && rest.len() <= 7
-                    && rest.iter().all(|&v| v == 0))
-                || rest.get(usize::from(!opt.big)).is_some_and(|b| b >> 6 == 0)
-                || rest
-                    .get(pad + usize::from(!opt.big))
-                    .is_some_and(|b| b >> 6 != 0)
-                    && record_len(rest, doubled, opt)
-                        .ok()
-                        .flatten()
-                        .is_some_and(|n| n > rest.len()))
-        {
-            &rest[pad..]
-        } else {
-            rest
-        };
+        if rest.len() <= max_pad && rest.iter().all(|&b| b == 0) {
+            break;
+        }
+        let skip = padding_skip(rest, pad, profile, doubled, true)?.unwrap_or(0);
+        payload = &rest[skip..];
     }
     Ok(())
 }
@@ -282,7 +347,7 @@ fn probe_row(row: &[u8], profile: &Dictionary, doubled: bool) -> Result<bool> {
 // Do not emit a standard prefix and then retry it as a doubled packet.
 // The direct (one record) common case only inspects the first header.
 fn packet_needs_d16(data: &[u8], profile: &Dictionary) -> bool {
-    let normal = split(data, profile.options, false, |row| {
+    let normal = split(data, profile, false, |row| {
         if repeated_head(row, profile) {
             probe_row(row, profile, false)?;
         }
@@ -290,7 +355,7 @@ fn packet_needs_d16(data: &[u8], profile: &Dictionary) -> bool {
     });
     if normal.is_ok() { return false; }
     let mut repeated = false;
-    split(data, profile.options, true, |row| {
+    split(data, profile, true, |row| {
         repeated |= repeated_head(row, profile);
         probe_row(row, profile, true)?;
         Ok(())
@@ -299,7 +364,7 @@ fn packet_needs_d16(data: &[u8], profile: &Dictionary) -> bool {
 
 fn probe_packet(data: &[u8], profile: &Dictionary, doubled: bool) -> Result<usize> {
     let mut hits = 0;
-    split(data, profile.options, doubled, |r| {
+    split(data, profile, doubled, |r| {
         hits += usize::from(probe_row(r, profile, doubled)?);
         Ok(())
     })?;
@@ -323,24 +388,17 @@ impl Candidate {
         profile: &Dictionary,
         work: &mut Workspace,
     ) -> Result<()> {
-        let row = &data[self.start..];
+        let mut row = &data[self.start..];
         if mode.unframed() {
             ensure!(profile.options.xtea.is_none(), "XTEA 仅支持 COBS/TCOBS 封帧");
             if self.padding > 0 {
-                if row.len() < 2 {
+                let Some(skip) = padding_skip(row, self.padding, profile, false, false)? else {
                     return Ok(());
-                }
-                if row[0] == 0
-                    && (profile.options.word(row) >> 14 == 0
-                        || !profile
-                            .templates
-                            .contains_key(&(profile.options.word(row) & 0x3fff)))
-                {
-                    self.start += 1;
-                    self.padding -= 1;
-                    return Ok(());
-                }
-                self.padding = 0;
+                };
+                self.start += skip;
+                self.padding = if skip == 0 { 0 } else { self.padding - skip };
+                if self.padding != 0 { return Ok(()); }
+                row = &row[skip..];
             }
             if row.len() == 2 && profile.options.word(row) >> 14 != 0 {
                 let id = profile.options.word(row) & 0x3fff;
@@ -608,31 +666,19 @@ impl Decoder {
                 continue;
             };
             let pad = (4 - n % 4) % 4;
-            let mut matched = false;
-            for skip in [0, pad] {
-                if skip > 0
-                    && !r
-                        .get(n..n + skip)
-                        .is_some_and(|z| z.iter().all(|&b| b == 0))
-                {
-                    continue;
-                }
-                let next = n + skip;
-                if next + 4 > r.len() {
-                    continue;
-                }
-                let Ok(Some(m)) = record_len(&r[next..], d, profile.options) else {
-                    continue;
-                };
-                if next + m <= r.len()
-                    && trex::record(&r[..n], profile, d).is_ok()
-                    && trex::record(&r[next..next + m], profile, d).is_ok()
-                {
-                    matched = true;
-                    break;
-                }
-            }
-            if !matched {
+            let Some(rest) = r.get(n..) else { continue };
+            let Ok(Some(skip)) = padding_skip(rest, pad, profile, d, false) else {
+                continue;
+            };
+            let next = &rest[skip..];
+            let Ok(Some(m)) = record_len(next, d, profile.options) else {
+                continue;
+            };
+            if next.len() < m
+                || profile.options.word(next) >> 14 == 0
+                || trex::record(&r[..n], profile, d).is_err()
+                || trex::record(&next[..m], profile, d).is_err()
+            {
                 continue;
             }
             let tail = buf.split_off(i);
@@ -690,19 +736,24 @@ impl Decoder {
             return Ok(());
         }
         if self.mode.unframed() {
-            if self.padding > 0 && self.pending.len() >= 2 {
-                if self.pending[0] == 0
-                    && (profile.options.word(&self.pending) >> 14 == 0
-                        || !profile
-                            .templates
-                            .contains_key(&(profile.options.word(&self.pending) & 0x3fff)))
-                {
-                    self.pending.remove(0);
-                    self.start += 1;
-                    self.padding -= 1;
-                    return Ok(());
+            if self.padding > 0 {
+                match padding_skip(&self.pending, self.padding, profile, self.mode.doubled(), false) {
+                    Ok(None) => return Ok(()),
+                    Ok(Some(skip)) => {
+                        self.pending.drain(..skip);
+                        self.start += skip;
+                        self.padding = if skip == 0 { 0 } else { self.padding - skip };
+                        if self.padding != 0 { return Ok(()); }
+                    }
+                    Err(e) => {
+                        self.padding = 0;
+                        self.lost = true;
+                        self.pending.clear();
+                        self.start = self.end;
+                        emit(Event::issue(e.to_string()), range)?;
+                        return Ok(());
+                    }
                 }
-                self.padding = 0;
             }
             let range = self.start..self.end;
             if self.auto_layout && !self.mode.doubled() && repeated_head(&self.pending, profile) {
@@ -772,7 +823,7 @@ impl Decoder {
                         }
                         let d = self.mode.doubled();
                         let mut failure = None;
-                        let parsed = split(data, profile.options, d, |r| {
+                        let parsed = split(data, profile, d, |r| {
                             if let Err(e) =
                                 emit(self.cycle.decode(r, profile, d, &self.watch), range.clone())
                             {
@@ -871,6 +922,10 @@ impl Cycle {
             if step == 1 {
                 self.counting = true;
             } else if current == 0xc0 {
+                if self.counting {
+                    // A restart and missing records are indistinguishable here.
+                    event.extra.insert("cycle_boundary".into(), true.into());
+                }
                 self.counting = false;
             } else if self.counting {
                 event.extra.insert(
@@ -987,6 +1042,6 @@ fn visit_numeric(
             wire.strip_suffix(&[0]).context("缺少结束符")?,
             profile.options,
         )?;
-        split(packet, profile.options, doubled, &mut visit)
+        split(packet, profile, doubled, &mut visit)
     }
 }

@@ -519,6 +519,7 @@ impl Capture {
             text_encoding: None,
             serial_csv: false,
             csv_crc: 0,
+            csv_cuts: Vec::new(),
             csv_warning: String::new(),
             colors: Default::default(),
             source_rows: Vec::new(),

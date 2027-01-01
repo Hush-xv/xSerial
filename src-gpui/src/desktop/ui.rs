@@ -2996,7 +2996,7 @@ impl Console {
                             } else {
                                 "按已应用的间隔与次数发送当前草稿"
                             })
-                            .disabled(!valid || tab.dirty_timer(cx))
+                            .disabled(!valid || tab.dirty_timer(cx) || !tab.term.tx.is_empty())
                             .on_click(cx.listener(|s, _, _, cx| {
                                 let can_start = !s.zen;
                                 let t = &mut s.tabs[s.active];
@@ -3004,7 +3004,7 @@ impl Console {
                                     && can_start
                                     && t.pending.is_none()
                                     && !t.draft.read(cx).is_composing()
-                                    && t.ready(cx)
+                                    && t.ready_for_task(cx)
                                     && let Ok(bytes) = t.payload(cx)
                                 {
                                     let mut summary = hexstr(&bytes[..bytes.len().min(12)]);

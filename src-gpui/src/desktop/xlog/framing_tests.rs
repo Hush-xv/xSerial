@@ -479,11 +479,15 @@ fn reconnect_preserves_raw_without_joining_partial_frames() {
 fn cycle_fixed_wrap_restart_and_loss() {
     let mut decoder = Decoder::new(Framing::None);
     let mut jumps = vec![];
-    for seq in [0xc0, 0xc0, 0xc0, 0xc1, 0xc4, 0xc0, 0xfe, 0xff, 0, 1] {
+    let mut boundaries = vec![];
+    for seq in [0xc0, 0xc0, 0xc0, 0xc1, 0xc4, 0xc0, 0xbe, 0xbf, 0xc0, 0xc1, 0xc0, 0xc0, 0xfe, 0xff, 0, 1] {
         let mut packet = PLAIN.to_vec();
         packet[2] = seq;
         decoder
             .feed(&packet, &profile(), |e, _| {
+                if e.extra.contains_key("cycle_boundary") {
+                    boundaries.push(seq);
+                }
                 if e.extra.contains_key("cycle_jump") {
                     jumps.push(e.extra["suspected_missing"].clone());
                 }
@@ -491,6 +495,7 @@ fn cycle_fixed_wrap_restart_and_loss() {
             })
             .unwrap();
     }
+    assert_eq!(boundaries, [0xc0, 0xc0]);
     assert_eq!(jumps, [serde_json::json!(2)]);
 }
 
@@ -1272,6 +1277,7 @@ fn a02_id_boundaries_and_x0_export_roundtrip() {
         text_encoding: None,
         serial_csv: false,
         csv_crc: 0,
+        csv_cuts: Vec::new(),
         csv_warning: String::new(),
         colors: Default::default(),
         source_rows: Vec::new(),

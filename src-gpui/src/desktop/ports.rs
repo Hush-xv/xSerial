@@ -657,8 +657,9 @@ impl Tab {
         let mut passive_len = 0;
         let mut term_disconnected = false;
         let mut terminal_status = None;
-        let can_reply = self.term.active && !self.opts.file.running
-            && !self.automation.active() && self.relay.is_none() && !self.serial.stopping;
+        // Open and the peer's first query can arrive in the same poll.
+        // A busy session must not release queued replies when a job ends mid-batch.
+        let can_reply = self.terminal_available(cx) || matches!(events.first(), Some(Event::Open));
         self.log.clone().update(cx, |l, _| {
             let before = l.sim().rx + l.sim().tx;
             for event in events {
@@ -920,6 +921,7 @@ impl Tab {
                 }
                 r
             });
+            let can_reply = can_reply && self.terminal_available(cx);
             self.term.tx.accept_replies(replies, can_reply, term_disconnected);
         }
         if term_disconnected {

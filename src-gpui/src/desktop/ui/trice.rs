@@ -1200,7 +1200,7 @@ impl Console {
                                         tab.trice.trigger.config.keyword = kw;
                                         tab.trice.trigger.config.ids = ids;
                                         let cfg = tab.trice.trigger.config.clone();
-                                        if let Err(e) = tab.trice.trigger.arm(cur_lines) {
+                                        if let Err(e) = tab.trice.trigger.arm(cur_lines, tab.trice.bytes) {
                                             tab.trice.trigger.error = e.to_string();
                                         } else {
                                             s.save_trice_trigger_config(cfg);

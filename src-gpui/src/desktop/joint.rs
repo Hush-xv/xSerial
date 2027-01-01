@@ -23,7 +23,7 @@ impl Target {
     }
 }
 fn target(t: &Tab, cx: &App) -> Result<Target, String> {
-    if !t.ready(cx)
+    if !t.ready_for_task(cx)
         || t.serial.link.is_none()
         || t.timer.is_some()
         || t.pending.is_some()

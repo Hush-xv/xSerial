@@ -190,7 +190,7 @@ impl Console {
                 t.automation.stats = Default::default();
                 return Ok(());
             }
-            if !t.ready(cx)
+            if !t.ready_for_task(cx)
                 || t.serial.link.is_none()
                 || t.timer.is_some()
                 || t.pending.is_some()

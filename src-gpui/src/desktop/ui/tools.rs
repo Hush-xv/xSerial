@@ -619,7 +619,7 @@ impl Console {
                     ))
                     .child(
                         btn("sequence", format!("启动 {} 条 → {}", n, t.target()))
-                            .disabled(live || t.dirty_timer(cx) || n == 0 || !t.ready(cx))
+                            .disabled(live || t.dirty_timer(cx) || n == 0 || !t.ready_for_task(cx))
                             .on_click(cx.listener(|s, _, _, cx| {
                                 let result = s.sequence(cx);
                                 s.tabs[s.active].opts.note = result.err().unwrap_or_default();
